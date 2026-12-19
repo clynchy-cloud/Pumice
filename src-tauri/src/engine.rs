@@ -394,6 +394,34 @@ fn spawn_in_job(cmd: &mut Command, name: String, kill: bool) -> io::Result<(Job,
     }
 }
 
+// Basalt reads these four against the config folder and every other path against its own working
+// folder. For the rest, only a file that exists beside the config, and not in `cwd`, is rewritten.
+fn absolute_paths(options: &mut serde_json::Map<String, Value>, folder: &Path, cwd: &Path) {
+    for (key, value) in options {
+        let key = key.trim().to_lowercase().replace('_', "-");
+        let key = key.trim_start_matches("--");
+        if key == "alias" {
+            continue;
+        }
+        let declared = matches!(key, "model" | "image-dir" | "tokenizer" | "ablate");
+        let items = match value {
+            Value::Array(items) => items.iter_mut().collect(),
+            item => vec![item],
+        };
+        for item in items {
+            let Some(text) = item.as_str().filter(|s| !s.trim().is_empty() && !s.starts_with('~')) else {
+                continue;
+            };
+            let full = folder.join(text);
+            if Path::new(text).is_relative()
+                && (declared || full.is_file() && !cwd.join(text).exists())
+            {
+                *item = json!(full);
+            }
+        }
+    }
+}
+
 fn command(file: &str) -> Result<Command, String> {
     let model = models()
         .into_iter()
@@ -443,6 +471,13 @@ fn command(file: &str) -> Result<Command, String> {
         return Ok(cmd);
     }
     let folder = required("models")?;
+    let exe = required("basalt")?;
+    let bin = exe.parent().ok_or("Invalid binary path")?;
+    let cwd = if bin.ends_with("bin") {
+        bin.parent().unwrap_or(bin)
+    } else {
+        bin
+    };
     let weights = folder.join(file);
     let mut path = folder.join("basalt_config.json");
     let mut config = if path.exists() {
@@ -471,20 +506,20 @@ fn command(file: &str) -> Result<Command, String> {
             .unwrap_or_else(|| json!({"max-context":131072}));
         row["model"] = json!(weights);
         config["models"] = json!([row]);
+        // The copy lives in another folder, so relative paths need their original base.
+        for section in ["/server", "/engine", "/models/0"] {
+            if let Some(options) = config.pointer_mut(section).and_then(Value::as_object_mut) {
+                absolute_paths(options, &folder, cwd);
+            }
+        }
         if config["server"].is_null() {
             config["server"] = json!({"host":"127.0.0.1","port":8080})
         }
         path = data().join("selected-basalt.json");
         fs::write(&path, config.to_string()).map_err(|e| e.to_string())?;
     }
-    let exe = required("basalt")?;
-    let bin = exe.parent().ok_or("Invalid binary path")?;
     let mut cmd = Command::new(&exe);
-    cmd.current_dir(if bin.ends_with("bin") {
-        bin.parent().unwrap_or(bin)
-    } else {
-        bin
-    })
+    cmd.current_dir(cwd)
     .env("PYTHONDONTWRITEBYTECODE", "1")
     .env("USERPROFILE", &folder)
     .env("TEMP", &folder)
@@ -838,6 +873,38 @@ mod tests {
             command(m["file"].as_str().unwrap()).unwrap();
         }
         assert!(command("../bad").is_err());
+    }
+    #[test]
+    fn copied_config_paths() {
+        let root = std::env::temp_dir().join(format!("pumice-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (folder, cwd) = (root.join("models"), root.join("app"));
+        fs::create_dir_all(folder.join("side")).unwrap();
+        fs::create_dir_all(&cwd).unwrap();
+        for name in ["side/mmproj.gguf", "draft.gguf", "steer.gguf", "both.txt", "name"] {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        fs::write(cwd.join("both.txt"), "").unwrap();
+        let mut entry = json!({
+            "model":"later.basalt", "alias":"name", "tokenizer":"tok", "--ablate":"missing.gguf",
+            "image_dir":["shots", r"C:\pictures"], "mmproj":"side/mmproj.gguf", "draft-model":"draft.gguf",
+            "control-vector-scaled":["steer.gguf", 0.5], "expert-profile":"both.txt",
+            "draft-vocab":"none", "vision":"dynamic", "kv":"int8", "max-context":131072, "home":"~/x"
+        });
+        let original = entry.clone();
+        absolute_paths(entry.as_object_mut().unwrap(), &folder, &cwd);
+        let at = |name: &str| json!(folder.join(name));
+        assert_eq!(entry["model"], at("later.basalt"));
+        assert_eq!(entry["tokenizer"], at("tok"));
+        assert_eq!(entry["--ablate"], at("missing.gguf"));
+        assert_eq!(entry["image_dir"], json!([folder.join("shots"), r"C:\pictures"]));
+        assert_eq!(entry["mmproj"], at("side/mmproj.gguf"));
+        assert_eq!(entry["draft-model"], at("draft.gguf"));
+        assert_eq!(entry["control-vector-scaled"], json!([folder.join("steer.gguf"), 0.5]));
+        for key in ["alias", "expert-profile", "draft-vocab", "vision", "kv", "max-context", "home"] {
+            assert_eq!(entry[key], original[key], "{key}");
+        }
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn fixture_server() {
