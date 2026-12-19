@@ -194,6 +194,112 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   app.w.close()
 }
 
+// Missing status fields and the source of the memory reading are visible.
+{
+  let status={attached:true,file:'m.basalt',id:'m',ram:1,vram:10345,vramTotal:12282,vramSource:'engine',kvCapacity:131072,missing:['context','vision'],caps:{basalt:true}}
+  const app=await boot(base,{inspect:()=>structuredClone(status)})
+  const poll=async()=>{app.w.document.dispatchEvent(new app.w.Event('visibilitychange'));await wait(15)}
+  const notice=app.el('#engineNotice')
+  assert.equal(notice.hidden,false)
+  assert.equal(notice.textContent,'Context assumed')
+  assert.match(notice.title,/Using 131,072 tokens/)
+  assert.match(app.el('#vram').title,/10345 \/ 12282 MiB, from the engine\nKV cache capacity: 131,072/)
+  status={...status,context:65536,missing:[],caps:{basalt:true,vision:true}}
+  await poll()
+  assert.equal(notice.hidden,true)
+  assert.match(app.el('#usage').textContent,/64K/)
+  // One failed poll keeps the limit the engine already gave.
+  status={...status,context:undefined,missing:['context','vision'],caps:{basalt:true,vision:null}}
+  await poll()
+  assert.equal(notice.hidden,true)
+  assert.match(app.el('#usage').textContent,/64K/)
+  // A switch seen by a poll blocks sending but keeps the gauges moving.
+  status={busy:true,file:null,id:null,ram:1,vram:2048,vramTotal:12282}
+  await poll()
+  assert.equal(app.el('#phase').textContent,'Switching…')
+  assert.equal(app.el('#vram').textContent,'VRAM 2.0G')
+  assert.equal(app.el('#engineError').hidden,true)
+  status={file:null,id:null,ram:1,vram:null,vramTotal:null}
+  await poll()
+  assert.match(app.el('#vram').title,/No GPU memory reading/)
+  app.w.close()
+}
+
+// Compacting a branched chat asks first, archives every branch and reports a refused trim.
+{
+  const turn=(id,parentId,role,text,total)=>[id,{id,parentId,turn:{role,text,...(total?{total}:{})}}]
+  const nodes=Object.fromEntries([
+    turn('u1',null,'user','one'),turn('a1','u1','assistant','first'),turn('b1','u1','assistant','other branch'),
+    turn('u2','a1','user','two'),turn('a2','u2','assistant','second'),turn('u3','a2','user','three'),turn('a3','u3','assistant','third',120000)
+  ])
+  const chat={id:'c',draft:'',files:[],turns:['u1','a1','u2','a2','u3','a3'].map(id=>nodes[id].turn),nodes,rootIds:['u1'],
+    activeChild:{__root__:'u1',u1:'a1',a1:'u2',u2:'a2',a2:'u3',u3:'a3'},leafId:'a3'}
+  const archived=[]
+  const app=await boot({...base,active:'c',chats:[chat],autoCompact:true},{
+    archive_compaction:({archive})=>{archived.push(archive);return 'archive.json'},
+    proxy:()=>{throw Error('Engine HTTP 409 Conflict: Request rejected')}
+  })
+  const reply=async total=>{
+    app.change('#draft','more','input')
+    app.click('#send')
+    await wait(20)
+    app.delta({content:'answer'})
+    app.emit({usage:{total_tokens:total,completion_tokens:5}})
+    app.finish()
+    await wait(30)
+  }
+  const dialog=app.el('#action')
+  const sent=app.streams.length
+  await reply(121000)
+  assert.equal(dialog.open,true)
+  assert.match(dialog.textContent,/has 2 branches/)
+  assert.match(dialog.textContent,/full copy is archived/)
+  app.click('#action button')
+  await wait(15)
+  await reply(122000)
+  assert.equal(dialog.open,false,'Declining applies for the rest of the session')
+  assert.equal(app.streams.length,sent+2)
+  assert.equal(archived.length,0)
+  app.click('#compact')
+  await wait(15)
+  assert.equal(dialog.open,true)
+  dialog.close('ok')
+  await wait(25)
+  app.delta({content:'Summary'})
+  app.finish()
+  await wait(40)
+  assert.equal(archived.length,1)
+  assert.ok(Object.values(archived[0].tree.nodes).some(n=>n.turn.text==='other branch'))
+  assert.equal(app.saved.chats[0].summary,'Summary')
+  assert.match(app.el('#toasts').textContent,/Engine cache not trimmed.*engine is busy/)
+  app.w.close()
+}
+
+// A failed project search is reported and the message still goes out.
+{
+  const project={id:'kb',name:'Docs',instructions:'',docs:[{id:'d',name:'a.md'}]}
+  let search=()=>{throw Error('Index unreadable')}
+  const app=await boot({...base,active:'c',chats:[{id:'c',draft:'',files:[],turns:[],projectId:'kb'}]},{
+    kb_list:()=>[project],kb_search:()=>search()
+  })
+  const ask=async()=>{
+    app.change('#draft','question','input')
+    app.click('#send')
+    await wait(25)
+    app.delta({content:'answer'})
+    app.finish()
+    await wait(25)
+  }
+  await ask()
+  assert.match(app.el('#toasts').textContent,/Project search failed.*Index unreadable/)
+  assert.equal(app.streams.length,1)
+  search=()=>({hits:[],latencyMs:1,chunkCount:1,indexBytes:1,warning:'Endpoint offline. Using CPU search.'})
+  await ask()
+  await ask()
+  assert.equal(app.el('#toasts').textContent.split('Project search limited').length,2,'Repeated fallback is announced once')
+  app.w.close()
+}
+
 // Only local models expose removal. Both entry points require the same confirmation.
 {
   let exists=true

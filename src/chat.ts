@@ -35,9 +35,23 @@ export async function exportSingleChat(chat:Chat,format:'md'|'json'){
   }
 }
 
+const keepBranches=new Set<string>()
 export async function runCompaction(auto:boolean){
   const chat=active()
   if(!chat||ui.failed||busy()||ui.attaching||!running())return
+  const {hasBranches,branches}=branchStats(chat)
+  if(hasBranches){
+    if(auto&&(keepBranches.has(chat.id)||document.querySelector('dialog[open]')))return
+    const copy=chat.temp?'This temporary chat has no archive, so they cannot be recovered.':'A full copy is archived first.'
+    const answer=await ask('Compact a chat with branches?','Compact',
+      `This chat has ${branches} branches. Compaction keeps the current one and removes the rest from the chat. ${copy}`+
+      (auto?' If you cancel, automatic compaction stays off for this chat until you reopen Pumice.':''))
+    if(answer===null){
+      if(auto)keepBranches.add(chat.id)
+      return
+    }
+    if(active()!==chat||busy()||ui.failed||ui.attaching||!running())return
+  }
   const savedLabel=get('saved')
   savedLabel.textContent='Compacting…'
   controls()

@@ -7,7 +7,8 @@ import {
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
-import {resetTreeToTurns} from './tree'
+import {branchStats,resetTreeToTurns} from './tree'
+import {toast} from './notify'
 
 const get=(id:string)=>document.getElementById(id)!
 const speed=get('speed'),latency=get('latency'),usage=get('usage')
@@ -450,6 +451,8 @@ export async function compact(
           system:chat.system??null,
           priorSummary:chat.summary??null,
           archivedTurns:chat.turns,
+          // Compaction drops inactive branches from the chat, so keep every message here.
+          ...(branchStats(chat).hasBranches?{tree:{nodes:chat.nodes,rootIds:chat.rootIds,activeChild:chat.activeChild,leafId:chat.leafId}}:{}),
           splitAt
         }
       })
@@ -475,7 +478,12 @@ export async function compact(
 
     if(engine.basalt){
       opts.onProgress('Trimming Basalt cache…')
-      try{await invoke('proxy',{path:'/v1/trim',body:{}})}catch{}
+      try{await invoke('proxy',{path:'/v1/trim',body:{}})}
+      catch(e){
+        toast('Engine cache not trimmed',/HTTP 409/.test(String(e))
+          ?'The engine is busy. Your chat is compacted, and the engine trims itself if memory runs low.'
+          :'Your chat is compacted, but the engine kept its old cache. '+e,'warn')
+      }
     }
     metrics(chat.turns.at(-1),afterTokens)
     return record

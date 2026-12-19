@@ -107,6 +107,7 @@ export async function addFiles(items:File[]){
   finally{ui.attaching=false;showFiles();draft.focus()}
 }
 
+let ragWarning=''
 export type SubmitOpts={keepDraft?:boolean,existingUser?:boolean,parentId?:string|null,steeredTurn?:Turn}
 export async function submit(opts:SubmitOpts={}){
   if(ui.failed||!running()||busy()||ui.attaching)return
@@ -139,7 +140,13 @@ export async function submit(opts:SubmitOpts={}){
       const res=await invoke<KbSearchResult>('kb_search',{kbId:activeProj.id,query:queryText,topK:5})
       retrieved=res.hits??[]
       get('kbStatus').textContent=`${res.chunkCount} chunks · ${formatBytes(res.indexBytes)} · ${res.latencyMs} ms · ${res.warning||(res.hybrid?'Hybrid':'CPU')}`
-    }catch{}
+      // The same fallback repeats on every message. Say it once.
+      if(res.warning&&res.warning!==ragWarning)toast('Project search limited',res.warning,'warn')
+      ragWarning=res.warning??''
+    }catch(e){
+      get('kbStatus').textContent='Search failed: '+e
+      toast('Project search failed','Sending without project sources. '+e,'warn')
+    }
   }
   // Keep system prompt byte-identical across turns for KV cache reuse; append RAG chunks to the current user turn only (capped at 4,096 tokens).
   const ragBlock=buildRagUserContext(retrieved)
