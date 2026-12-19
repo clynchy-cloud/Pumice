@@ -26,7 +26,7 @@ export async function wireConnection(){
     const input=document.createElement('input')
     input.name=name
     input.oninput=()=>{input.title=input.value}
-    input.placeholder=name==='backup'?'Default · data/backups':'Optional'
+    input.placeholder=name==='backup'?'Default · data/backups':name==='gguf'?'Default · data/models/gguf':'Optional'
     const pick=document.createElement('button')
     pick.type='button'
     pick.textContent='Browse'

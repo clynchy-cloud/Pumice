@@ -446,12 +446,15 @@ pub(crate) fn safe_name(path: &str) -> Result<&str> {
     Ok(name)
 }
 pub(crate) fn model_folder(name: &str) -> Option<PathBuf> {
-    if name.to_ascii_lowercase().ends_with(".gguf") {
-        if let Some(root) = connection::path("gguf") {
-            return Some(root);
-        }
+    connection::path(if name.to_ascii_lowercase().ends_with(".gguf") { "gguf" } else { "models" })
+}
+// Pumice creates its own default folder. A missing custom folder stays an error.
+fn download_folder(name: &str) -> Result<PathBuf> {
+    let root = model_folder(name).ok_or("Choose a models folder first.")?;
+    if root == connection::default_gguf() {
+        fs::create_dir_all(&root).map_err(err)?;
     }
-    connection::path("models")
+    Ok(root)
 }
 
 // Only a known Hub URL can identify a hashed partial. Never glob the models folder.
@@ -584,7 +587,6 @@ async fn files(hub: &str, repo: &str) -> Result<Vec<ModelFile>> {
 }
 fn describe(list: &[Variant], capacity: (u64, u64)) -> Vec<Value> {
     let best = recommend(list, capacity);
-    let no_gguf = connection::path("gguf").is_none();
     let mut order: Vec<_> = (0..list.len()).collect();
     order.sort_by_key(|&i| {
         let v = &list[i];
@@ -605,8 +607,7 @@ fn describe(list: &[Variant], capacity: (u64, u64)) -> Vec<Value> {
                 "urls":v.files.iter().map(|f|f.url.as_str()).collect::<Vec<_>>(),
                 "expected":v.expected,"complete":v.complete(),"auxiliary":v.auxiliary(),
                 "fit":fit(v.size(),capacity),"recommended":Some(i)==best,
-                "done":done,"installed":cfg!(windows)&&installed,"folder":folder,
-                "fallback":no_gguf&&v.path().to_ascii_lowercase().ends_with(".gguf")
+                "done":done,"installed":cfg!(windows)&&installed,"folder":folder
             })
         })
         .collect()
@@ -849,16 +850,28 @@ pub async fn discover_download(id: String, key: String, channel: Channel<Value>)
         .find(|v| v.files[0].key() == key)
         .cloned()
         .ok_or("Refresh the repository first.")?;
-    let root = model.files[0].folder().ok_or("Choose a models folder first.")?;
     let _guard = crate::uninstall::MUTATION
         .try_lock()
         .map_err(|_| "A model file is being changed.")?;
+    let root = download_folder(model.path())?;
     run(id, download_all(&model, &root, |p| channel.send(p).map_err(err))).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_gguf_folder_is_created_and_scanned() {
+        let root = connection::default_gguf();
+        let _ = fs::remove_dir_all(&root);
+        assert!(destination(&root, "new-Q4_0.gguf").is_err());
+        assert!(download_folder("new.basalt").is_err());
+        assert_eq!(download_folder("dir/new-Q4_0.gguf").unwrap(), root);
+        fs::write(destination(&root, "new-Q4_0.gguf").unwrap(), b"hi").unwrap();
+        let found = crate::models();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(found.iter().any(|m| m["file"] == "new-Q4_0.gguf" && m["engine"] == "llama.cpp"));
+    }
     use std::{
         io::{BufRead, BufReader},
         net::TcpListener,

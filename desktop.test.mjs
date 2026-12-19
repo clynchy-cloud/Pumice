@@ -576,7 +576,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
 // Discover lists one entry per model, so a split model has several shards.
 const variant=(quant,size,more={})=>({
   key:quant,quant,size,path:`m-${quant}.gguf`,shards:[`m-${quant}.gguf`],urls:['https://huggingface.co/a/m/'+quant],expected:1,
-  complete:true,auxiliary:false,fit:'gpu',recommended:false,done:0,installed:false,folder:'D:\\gguf',fallback:false,...more
+  complete:true,auxiliary:false,fit:'gpu',recommended:false,done:0,installed:false,folder:'D:\\gguf',...more
 })
 const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2,updated:'2026-01-02T00:00:00.000Z',...more})
 
@@ -704,7 +704,7 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   let finish,channel,picked=false
   const GiB=2**30
   const big={expected:4,shards:[1,2,3,4].map(n=>`m-Q3-0000${n}-of-00004.gguf`)}
-  const folder=()=>picked?{folder:'E:\\gguf',fallback:false}:{folder:'D:\\basalt',fallback:true}
+  const folder=()=>({folder:picked?'E:\\gguf':'D:\\data\\models\\gguf'})
   const app=await boot(base,{
     discover_search:()=>[repository('author/model')],
     discover_files:()=>({gpu:12*GiB,ram:31.9*GiB,files:[
@@ -741,13 +741,16 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   click('#hubFiles [data-key=UD-Q3_K_XL]')
   assert.match(el('#hubFiles [data-key=UD-Q3_K_XL]').textContent,/4 shards.*Hybrid GPU \+ RAM/)
   assert.equal(el('#hubSelected').textContent,'UD-Q3_K_XL · 4 shards · 24.8 GiB')
-  // The GGUF folder is picked here, and the choice stays on the same file.
-  assert.equal(el('#hubChoose').textContent,'Choose GGUF Folder…')
-  assert.equal(el('#hubFallback').hidden,false)
+  // The default folder works without a choice.
+  assert.equal(el('#hubDestination').textContent,'Save to D:\\data\\models\\gguf')
+  assert.equal(el('#hubDownload').disabled,false)
+  assert.equal(el('#localPaths input[name=gguf]').value,'')
+  // Another GGUF folder is picked here, and the choice stays on the same file.
+  assert.equal(el('#hubChoose').textContent,'Change folder…')
+  assert.equal(el('#hubChoose').hidden,false)
   click('#hubChoose')
   await wait(20)
   assert.equal(el('#hubDestination').textContent,'Save to E:\\gguf')
-  assert.equal(el('#hubFallback').hidden,true)
   assert.equal(el('#localPaths input[name=gguf]').value,'E:\\gguf')
   assert.equal(el('#hubSelected').textContent,'UD-Q3_K_XL · 4 shards · 24.8 GiB')
   click('#hubLink')
@@ -967,6 +970,27 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   click('#settingsClose')
   assert.equal(el('#preferences').hidden,true)
   w.close()
+}
+
+// Reset restores both sampling sets and Max output, keeps the system prompt, and can be repeated.
+{
+  const custom={temperature:.1,topP:.2,topK:3,presencePenalty:-1}
+  const app=await boot({...base,effort:'High',maxOutput:99,system:'Keep me',direct:{...custom},thinking:{...custom}})
+  const {click,el}=app
+  const shown=()=>['maxOutput','temperature','topP','topK','presencePenalty'].map(id=>el('#'+id).value)
+  assert.deepEqual(shown(),['99','0.1','0.2','3','-1'])
+  for(let i=0;i<2;i++){
+    click('#resetGeneration')
+    await wait(10)
+    assert.deepEqual(shown(),['16384','1','0.95','20','0'])
+    assert.equal(app.saved.maxOutput,16384)
+    assert.deepEqual(app.saved.direct,{temperature:.7,topP:.8,topK:20,presencePenalty:1.5})
+    assert.deepEqual(app.saved.thinking,{temperature:1,topP:.95,topK:20,presencePenalty:0})
+    assert.equal(app.saved.system,'Keep me')
+    // Editing afterwards must not change the defaults themselves.
+    app.change('#temperature','0.3')
+  }
+  app.w.close()
 }
 
 // Every setting explains itself, and one shared tooltip shows and hides.

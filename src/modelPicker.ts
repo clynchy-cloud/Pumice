@@ -15,7 +15,7 @@ const picker=get('picker'),filter=get<HTMLInputElement>('modelFilter'),note=get(
 function problem(model:Model){
   if(model.shards&&model.found!==undefined&&model.found<model.shards)
     return `Incomplete: ${model.found} of ${model.shards} files. Finish the download in Discover.`
-  return model.storageOnly?'Saved in the Basalt folder. Set a GGUF folder in Discover or Settings, and move this file there to load it.':''
+  return model.storageOnly?'Saved in the Basalt folder. Move this file to your GGUF folder to load it. Discover shows where that is.':''
 }
 function select(file:string){
   state.selected=file

@@ -10,7 +10,7 @@ type Repo={id:string,author:string,downloads:number,likes:number,updated?:string
 type Variant={
   key:string,path:string,quant:string,size:number,shards:string[],urls:string[],expected:number,
   complete:boolean,auxiliary:boolean,fit:Fit,recommended:boolean,
-  done:number,installed:boolean,folder?:string,fallback?:boolean
+  done:number,installed:boolean,folder?:string
 }
 type Listing={gpu:number,ram:number,files:Variant[]}
 type Progress={done:number,shard?:number,speed?:number,checking?:boolean}
@@ -180,10 +180,8 @@ export function wireDiscover(){
     get('hubSelected').textContent=[titled(file),file.expected>1?file.expected+' shards':'',size(file.size)].filter(Boolean).join(' · ')
     const target=get('hubDestination')
     target.textContent=target.title=file.folder?'Save to '+file.folder
-      :gguf?'Choose where to keep GGUF models.':'Set the Basalt models folder in Settings › Engine › Advanced paths.'
+      :'Set the Basalt models folder in Settings › Engine › Advanced paths.'
     folder.hidden=!gguf
-    folder.textContent=!file.folder||file.fallback?'Choose GGUF Folder…':'Change folder…'
-    get('hubFallback').hidden=!file.folder||!file.fallback
     remove.hidden=!file.installed
     download.hidden=file.installed
     download.disabled=!file.folder||!file.complete

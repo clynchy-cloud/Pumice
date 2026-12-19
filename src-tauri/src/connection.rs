@@ -28,6 +28,25 @@ pub fn powershell() -> PathBuf {
 // Settings load once per launch. Folders and engines chosen through a button apply straight away.
 static LIVE: std::sync::RwLock<BTreeMap<String, Option<PathBuf>>> = std::sync::RwLock::new(BTreeMap::new());
 pub fn path(key: &str) -> Option<PathBuf> {
+    or_default(key, chosen(key))
+}
+// Downloads and scanning need a GGUF folder before anyone has picked one.
+fn or_default(key: &str, chosen: Option<PathBuf>) -> Option<PathBuf> {
+    chosen.or_else(|| (key == "gguf").then(default_gguf))
+}
+pub(crate) fn default_gguf() -> PathBuf {
+    data().join("models").join("gguf")
+}
+// Earlier versions saved GGUF files in the Basalt folder when no GGUF folder was set.
+#[cfg(windows)]
+pub(crate) fn old_gguf_folder() -> Option<PathBuf> {
+    if chosen("gguf").is_some() {
+        return None;
+    }
+    path("models")
+}
+// Only what the user set, without the default.
+fn chosen(key: &str) -> Option<PathBuf> {
     if let Some(chosen) = LIVE.read().ok().and_then(|live| live.get(key).cloned()) {
         return chosen;
     }
@@ -228,6 +247,13 @@ pub fn port() -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gguf_folder_has_a_default() {
+        let custom = std::env::temp_dir();
+        assert_eq!(or_default("gguf", None), Some(data().join("models").join("gguf")));
+        assert_eq!(or_default("gguf", Some(custom.clone())), Some(custom));
+        assert_eq!(or_default("models", None), None);
+    }
     #[test]
     fn storing_a_folder_keeps_other_settings() {
         let dir = std::env::temp_dir().join(format!("pumice-folder-test-{}", std::process::id()));

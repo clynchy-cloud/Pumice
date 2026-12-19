@@ -158,8 +158,7 @@
     <div id="hubChoice">
       <div>
         <strong id="hubSelected"></strong>
-        <div id="hubPlace"><small id="hubDestination"></small><button id="hubChoose">Choose GGUF Folder…</button></div>
-        <small id="hubFallback" hidden>No GGUF folder is set, so this would go to your Basalt folder, where llama.cpp cannot load it.</small>
+        <div id="hubPlace"><small id="hubDestination"></small><button id="hubChoose">Change folder…</button></div>
       </div>
       <div id="hubButtons">
         <button id="hubCopy">Copy link</button>
@@ -231,6 +230,7 @@
   <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
   <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>
   <label>Presence penalty<input id="presencePenalty" type="number" min="-2" max="2" step="0.1"></label>
+  <button type="button" id="resetGeneration">Reset to defaults</button>
   <h2>New chat preset</h2>
   <select aria-label="Preset" id="preset"><option>Custom</option><option>Default</option><option>Concise</option><option>Developer</option></select>
   <label for="system">System prompt</label><textarea id="system" rows="6" placeholder="Optional instructions"></textarea>

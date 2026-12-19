@@ -177,8 +177,15 @@ mod local {
         }
         Ok(json!({"freed":freed,"warnings":warnings}))
     }
+    // The model menu also lists GGUF files that an earlier version saved in the Basalt folder.
+    fn located(file: &str, dir: PathBuf, old: Option<PathBuf>) -> PathBuf {
+        let has = |root: &Path| discover::destination(root, file).is_ok_and(|p| p.is_file());
+        old.filter(|old| file.to_lowercase().ends_with(".gguf") && !has(&dir) && has(old))
+            .unwrap_or(dir)
+    }
     fn configured(file: &str) -> Result<PathBuf, String> {
         let dir = discover::model_folder(file).ok_or("No configured models directory.")?;
+        let dir = located(file, dir, connection::old_gguf_folder());
         let root = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
         for key in ["strataData", "profiles"] {
             if connection::path(key)
@@ -227,6 +234,17 @@ mod local {
                 fs::create_dir(&path).unwrap();
                 Self(path)
             }
+        }
+        #[test]
+        fn finds_gguf_files_saved_by_earlier_versions() {
+            let (new, old) = (Temp::new(), Temp::new());
+            let find = |old: Option<&Temp>| located("m.gguf", new.0.clone(), old.map(|t| t.0.clone()));
+            assert_eq!(find(Some(&old)), new.0);
+            fs::write(old.0.join("m.gguf"), "old").unwrap();
+            assert_eq!(find(Some(&old)), old.0);
+            assert_eq!(find(None), new.0);
+            fs::write(new.0.join("m.gguf"), "new").unwrap();
+            assert_eq!(find(Some(&old)), new.0);
         }
         impl Drop for Temp {
             fn drop(&mut self) {

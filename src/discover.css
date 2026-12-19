@@ -94,7 +94,6 @@
 #hubPlace{display:flex;align-items:center;gap:8px;margin-top:3px}
 #discover #hubDestination{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #discover #hubChoose{flex:none;padding:3px 9px;font-size:12px;color:var(--accent);border:1px solid rgb(from var(--accent) r g b/.4);border-radius:8px}
-#discover #hubFallback{display:block;color:var(--warn);margin-top:4px}
 #hubButtons{flex:none;display:flex;gap:8px}
 #hubButtons button,#hubCancel{padding:9px 14px;border:1px solid var(--edge)}
 #discover #hubDownload{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}

@@ -213,16 +213,16 @@ pub async fn models() -> Result<Vec<Value>, String> {
         },
         None => {
             let mut rows = crate::models();
-            // Discover can save GGUF files in the Basalt folder before llama.cpp is configured.
-            // Keep them out of the launch catalog used by the engine.
+            // Keep GGUF files in the Basalt folder out of the launch catalog used by the engine.
             #[cfg(windows)]
-            if crate::connection::path("gguf").is_none() {
-                if let Some(dir) = crate::connection::path("models") {
-                    for mut row in crate::gguf_models(&dir) {
-                        row["engine"] = json!("GGUF");
-                        row["storageOnly"] = json!(true);
-                        rows.push(row);
+            if let Some(dir) = crate::connection::old_gguf_folder() {
+                for mut row in crate::gguf_models(&dir) {
+                    if rows.iter().any(|r| r["file"] == row["file"]) {
+                        continue;
                     }
+                    row["engine"] = json!("GGUF");
+                    row["storageOnly"] = json!(true);
+                    rows.push(row);
                 }
             }
             Ok(rows)

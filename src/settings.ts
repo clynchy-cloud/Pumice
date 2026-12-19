@@ -1,4 +1,4 @@
-import {state, effort, fields, get, ui, save, error, systemPrompt, compactBtn, exportMdBtn, active, exportJsonBtn, preferences} from './state'
+import {state, effort, fields, defaults, get, ui, save, error, systemPrompt, compactBtn, exportMdBtn, active, exportJsonBtn, preferences} from './state'
 import {invoke} from './ipc'
 import {report} from './engine'
 
@@ -35,6 +35,14 @@ export function wireSettings(){
       if(input.value && input.checkValidity()){sampling()[field]=input.valueAsNumber;save()}
       showSampling()
     }
+  }
+  get('resetGeneration').onclick=()=>{
+    state.maxOutput=defaults.maxOutput
+    state.direct={...defaults.direct}
+    state.thinking={...defaults.thinking}
+    maxOutput.value=String(state.maxOutput)
+    showSampling()
+    save()
   }
   systemPrompt.value=state.system
   const preset=get<HTMLSelectElement>('preset')
