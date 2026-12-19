@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0-beta.1
+
+First public beta candidate for Windows x64.
+
+- Added managed and HTTP engine adapters with capability-dependent controls.
+- Split conversation storage into an index, chat files and shared attachment blobs. Added migration checks and recovery backups.
+- Preserved the Ember Pro interface, conversation branches, project retrieval and opt-in tools.
+- Capped PDF decompression, pending stream events and tool output. Python and MCP child processes now end with their call, and terminal commands stop theirs on timeout. Python output is UTF-8. MCP servers no longer inherit your full environment, so set any required variables under env in data\tools\mcp.json.
+- Added portable packaging, a per-user installer and Windows CI.
+
+See [release notes](docs/releases/v0.1.0-beta.1.md) for tests and limitations.

@@ -1,0 +1,5 @@
+* text=auto
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.ico binary
+src-tauri/THIRD_PARTY_LICENSES.txt text whitespace=-trailing-space

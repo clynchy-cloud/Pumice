@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pumice</title>
+<meta name="description" content="Lightweight local LLM desktop.">
+<link rel="stylesheet" href="/src/theme.css">
+</head>
+<body>
+<aside>
+  <header><img src="/pumice.png" alt="">Pumice<button id="collapse" title="Collapse sidebar" data-icon="panel"></button></header>
+  <div class="newrow">
+    <button id="new"><span data-icon="plus"></span>New chat<kbd>Ctrl N</kbd></button>
+    <button id="newTemp" title="Temporary chat (Ctrl+Shift+N) — not saved" data-icon="ghost"></button>
+  </div>
+  <label class="search"><span data-icon="search"></span><input id="search" placeholder="Search chats &amp; tags" aria-label="Search chats"><kbd>Ctrl K</kbd></label>
+  <div id="tagBar" hidden></div>
+  <div class="navhead"><h2>Chats</h2><button id="newFolder" title="New folder" data-icon="folder"></button></div>
+  <nav></nav>
+  <footer>
+    <button id="workspaceBtn" aria-controls="workspace" aria-expanded="false"><span data-icon="code"></span>Code workspace</button>
+    <button id="toolsBtn" aria-controls="tools" aria-expanded="false"><span data-icon="wrench"></span>Tools &amp; MCP</button>
+    <button id="knowledgeBtn" aria-controls="knowledge" aria-expanded="false"><span data-icon="database"></span>Memory &amp; KB</button>
+    <button id="extensionsBtn" aria-controls="extensions" aria-expanded="false"><span data-icon="puzzle"></span>Skills &amp; plugins</button>
+    <button id="settings" aria-controls="preferences" aria-expanded="false"><span data-icon="gear"></span>Settings</button>
+  </footer>
+</aside>
+<main>
+  <header>
+    <button id="expand" title="Open sidebar" data-icon="panel"></button>
+    <button id="models" popovertarget="picker"><span data-icon="layers"></span><span id="selection">Select model</span><span data-icon="down"></span></button>
+    <button id="launch" disabled>Launch</button>
+    <span class="status"><i></i><span id="phase" role="status">No model loaded</span></span>
+    <span id="tempBadge" hidden><span data-icon="ghost"></span>Temporary<button id="keepTemp" title="Save this temporary chat">Keep</button></span>
+    <button id="unload" hidden>Free GPU</button>
+    <button id="findBtn" hidden title="Find in conversation (Ctrl+F)" data-icon="search"></button>
+    <button id="branchBtn" hidden aria-controls="branches" aria-expanded="false" title="Branch navigator"><span data-icon="branch"></span><span id="branchCount"></span></button>
+    <button id="mini" aria-pressed="false" title="Mini window (always on top)" data-icon="mini"></button>
+    <button id="options" aria-controls="preferences" aria-expanded="false" title="Settings" data-icon="sliders"></button>
+  </header>
+  <div id="updateBanner" hidden aria-live="polite">
+    <div><strong id="updateTitle"></strong><button id="dismissUpdate" title="Dismiss update" aria-label="Dismiss update" data-icon="close"></button></div>
+    <p id="updateNotes"></p>
+    <div><small id="updateAction"></small><button id="installUpdate">Download, install &amp; restart</button></div>
+  </div>
+  <dialog id="updateProgress" aria-labelledby="updateProgressTitle">
+    <strong id="updateProgressTitle">Preparing update…</strong>
+    <p>Saving your work, downloading and checking the signed installer. Pumice will restart automatically.</p>
+    <progress aria-label="Preparing update"></progress>
+  </dialog>
+  <div id="findBar" hidden>
+    <span data-icon="search"></span>
+    <input id="findInput" placeholder="Find in conversation…" aria-label="Find in conversation">
+    <span id="findCount">0 / 0</span>
+    <button id="findPrev" title="Previous match (Shift+Enter)">↑</button>
+    <button id="findNext" title="Next match (Enter)">↓</button>
+    <button id="findClose" data-icon="close" title="Close search (Esc)"></button>
+  </div>
+  <div id="recovery" role="status" hidden><span></span><button id="recoveryResume">Resume</button><button id="recoveryRestore">Restore</button></div>
+  <div id="thread" hidden aria-label="Conversation" tabindex="0"><div id="messages"></div></div>
+  <button id="latest" hidden>↓ Latest</button>
+  <section>
+    <div id="terrain" aria-hidden="true"></div>
+    <h1>What can I help with?</h1>
+    <div role="group" id="kvNotice" hidden aria-label="KV cache estimate">
+      <div role="status"><strong>Likely cold KV cache</strong> <span id="kvCost"></span></div>
+      <div><button id="kvCompact">Compact now</button><button id="kvNew">New chat</button><button id="kvDismiss">Dismiss</button></div>
+    </div>
+    <div class="composer">
+      <div id="attachments"></div>
+      <input id="files" type="file" multiple hidden>
+      <textarea aria-label="Message" placeholder="Ask anything…" rows="2" id="draft" disabled></textarea>
+      <div class="controls">
+        <button id="attach" data-icon="clip" title="Attach images or text files"></button>
+        <button id="mic" data-icon="mic" title="Dictate (click again to stop)"></button>
+        <button id="promptsBtn" popovertarget="prompts" data-icon="book" title="Prompt library"></button>
+        <label class="effort"><span data-icon="brain"></span><select id="effort" aria-label="Reasoning effort"><option>Off</option><option>Low</option><option>High</option><option>XHigh</option></select><span data-icon="down"></span></label>
+        <button id="agentToggle" title="Toggle multi-step agent tool loop">Agent</button>
+        <button id="kbPill" hidden title="Active project knowledge base &amp; memory"></button>
+        <span id="saved" role="status"></span>
+        <button id="steer" hidden title="Send steering message mid-generation (Enter)">Steer</button>
+        <button id="agentPause" hidden title="Pause or resume agent loop">Pause</button>
+        <button id="answer" hidden>Answer Now</button>
+        <button id="stop" hidden title="Stop (Esc)">Stop</button>
+        <button id="send" disabled title="Send (Enter)" data-icon="up"></button>
+      </div>
+    </div>
+    <div class="starters">
+      <button data-prompt="Help me write code to "><span data-icon="code"></span>Code</button>
+      <button data-prompt="Draft a "><span data-icon="pen"></span>Write</button>
+      <button data-prompt="Brainstorm ideas for "><span data-icon="bulb"></span>Brainstorm</button>
+      <button data-prompt="Summarize the following text:&#10;&#10;"><span data-icon="lines"></span>Summarize</button>
+    </div>
+  </section>
+  <footer class="metrics"><span data-icon="pulse"></span><span id="speed">— tok/s</span><span id="latency">TTFT —</span><span id="usage">— / 128K</span><button id="compact" hidden title="Summarize older turns and free context">Compact</button><span id="mtp" hidden title="Speculative token acceptance"></span><span id="vram">VRAM —</span><span id="ram">RAM —</span></footer>
+</main>
+<div id="picker" popover><h2>Local models</h2><div id="catalog"></div><small>Choose a model, then click Launch.</small></div>
+<div id="preferences" role="complementary" aria-label="Settings" hidden>
+  <header>Settings<button data-icon="close" title="Close settings"></button></header>
+  <button id="connectionOpen">Engine &amp; storage settings</button>
+  <h2>Appearance</h2>
+  <label>Theme<select id="theme"></select></label>
+  <div id="accents" class="accent-row" role="group" aria-label="Accent color"></div>
+  <label>Custom accent<span class="accent-row"><input id="accentPick" type="color" aria-label="Pick accent color"><input id="accentHex" maxlength="7" spellcheck="false" placeholder="#ffa472" aria-label="Accent hex"></span></label>
+  <label>Font<input id="fontFamily" list="fonts" maxlength="80" spellcheck="false"></label>
+  <datalist id="fonts"><option>Segoe UI</option><option>Calibri</option><option>Verdana</option><option>Georgia</option><option>Cambria</option><option>Consolas</option><option>Cascadia Code</option></datalist>
+  <label><span>Text size <output id="chatSizeOut"></output></span><input id="chatSize" type="range" min="12" max="22" step="1"></label>
+  <label><span>Chat width <output id="chatWidthOut"></output></span><input id="chatWidth" type="range" min="600" max="1400" step="20"></label>
+  <h2>Generation defaults</h2>
+  <label>Max output<input id="maxOutput" type="number" min="1" max="32768" step="1" title="1–32,768 tokens, including thinking"></label>
+  <label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.01"></label>
+  <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
+  <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>
+  <label for="preset">New chat preset<select id="preset"><option>Custom</option><option>Default</option><option>Concise</option><option>Developer</option></select></label>
+  <label for="system">System prompt for new chats</label><textarea id="system" rows="3" placeholder="Optional instructions"></textarea>
+  <h2>Context &amp; alerts</h2>
+  <label class="toggle"><span>Auto-compact at 90%</span><input id="autoCompact" type="checkbox"></label>
+  <small class="hint">Summarizes older turns at 90% context. Originals archive locally.</small>
+  <label class="toggle"><span>Desktop notifications</span><input id="notifications" type="checkbox"></label>
+  <label class="toggle"><span>Completion chime</span><input id="sound" type="checkbox"></label>
+  <h2>Desktop</h2>
+  <label>Quick chat shortcut<input id="shortcut" readonly placeholder="Off" title="Press a key combination. Backspace turns it off."></label>
+  <small id="shortcutStatus" class="hint" role="status"></small>
+  <h2>Updates</h2>
+  <label class="toggle"><span>Check for updates</span><input id="checkUpdates" type="checkbox" autocomplete="off"></label>
+  <small class="hint">Check GitHub Releases at launch, at most once a day. Installation always requires a click.</small>
+  <button id="checkNow">Check now</button>
+  <small id="updateStatus" class="hint" role="status"></small>
+  <h2>Speech</h2>
+  <label class="stack">Voice input command<input id="sttCommand" spellcheck="false" placeholder="Blank uses Windows speech"></label>
+  <label class="stack">Read aloud command<input id="ttsCommand" spellcheck="false" placeholder="Blank uses a Windows voice"></label>
+  <small class="hint">Optional local programs. {wav} is the audio file, for example <code>whisper-cli.exe -m model.bin -nt -np -f {wav}</code> or <code>piper.exe -m voice.onnx -f {wav}</code>.</small>
+  <h2>Local storage</h2>
+  <label>Automatic backup<select id="backupHours"><option value="0">Off</option><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="24">Daily</option><option value="168">Weekly</option></select></label>
+  <label>Automatic copies to keep<input id="backupKeep" type="number" min="1" max="100" step="1"></label>
+  <small id="backupStatus" class="hint" role="status"></small>
+  <button id="backup"><span data-icon="download"></span>Back up workspace</button>
+  <div class="exportrow"><button id="exportMd" title="Export active chat as Markdown">Export .md</button><button id="exportJson" title="Export active chat as JSON">Export .json</button></div>
+  <button id="restoreOpen">Restore a backup…</button>
+  <small id="result" role="status">Backup folder</small>
+</div>
+<div id="preview" role="complementary" aria-label="HTML Preview" hidden>
+  <header>
+    <span>HTML Preview</span>
+    <span class="badge">Sandboxed</span>
+    <button id="previewReload" data-icon="refresh" title="Reload preview"></button>
+    <button id="previewClose" data-icon="close" title="Close preview"></button>
+  </header>
+  <iframe id="previewFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Sandboxed HTML preview"></iframe>
+</div>
+<div id="branches" role="complementary" aria-label="Branch Navigator" hidden>
+  <header>
+    <span>Branches</span>
+    <button id="branchClose" data-icon="close" title="Close branch navigator"></button>
+  </header>
+  <div id="branchGraph"></div>
+</div>
+<div id="extensions" role="complementary" aria-label="Skills &amp; Plugins" hidden>
+  <header>
+    <span>Skills &amp; Plugins</span>
+    <button id="extClose" data-icon="close" title="Close skills &amp; plugins"></button>
+  </header>
+  <div class="ext-actions">
+    <input id="extFile" type="file" accept=".md,.markdown,.txt,.json" hidden>
+    <button id="extInstall"><span data-icon="plus"></span>Install .md skill / .json plugin</button>
+    <button id="extCreate">Create skill</button>
+  </div>
+  <div class="ext-url">
+    <input id="extUrl" type="url" aria-label="Paste URL" placeholder="Paste URL" autocomplete="off" spellcheck="false" maxlength="4096">
+    <button id="extUrlInstall" type="button">Install</button>
+  </div>
+  <small id="extUrlStatus" class="hint" role="status">GitHub blob, raw GitHub or raw Gist · 256 KiB max</small>
+  <small class="hint">Installed skills inject instructions into chat requests. Plugin prompts appear in the prompt library.</small>
+  <div id="extList"></div>
+</div>
+<dialog id="extReview" aria-labelledby="extReviewHeading">
+  <h3 id="extReviewHeading">Review extension</h3>
+  <strong id="extReviewFile"></strong>
+  <small id="extReviewSource"></small>
+  <p id="extReviewMeta"></p>
+  <p id="extReviewDesc"></p>
+  <pre id="extReviewBody" tabindex="0" aria-label="Downloaded file contents"></pre>
+  <p id="extReviewWarning"></p>
+  <footer>
+    <button id="extReviewCancel" type="button" autofocus>Cancel</button>
+    <button id="extReviewConfirm" type="button">Install and enable</button>
+  </footer>
+</dialog>
+<div id="knowledge" role="complementary" aria-label="Memory &amp; Knowledge" hidden>
+  <header>
+    <span>Memory &amp; KB</span>
+    <button id="kbClose" data-icon="close" title="Close memory &amp; knowledge"></button>
+  </header>
+  <div class="kb-tabs">
+    <button id="tabMem" class="active">Memory</button>
+    <button id="tabKb">Projects &amp; KB</button>
+  </div>
+  <div id="memPane" class="kb-pane">
+    <div class="kb-row">
+      <label class="kb-inline">This chat<select id="chatMemoryMode"><option value="all">All enabled</option><option value="custom">Selected only</option><option value="none">Off</option></select></label>
+      <button id="addMemory"><span data-icon="plus"></span>Add</button>
+    </div>
+    <div id="memList"></div>
+  </div>
+  <div id="kbPane" class="kb-pane" hidden>
+    <div class="kb-row">
+      <select id="kbSelect" aria-label="Knowledge project"></select>
+      <button id="kbNew" title="New project" data-icon="plus"></button>
+      <button id="kbEdit" title="Edit project">Edit</button>
+      <button id="kbDelete" title="Delete project">×</button>
+    </div>
+    <label class="kb-bind"><input id="kbBindChat" type="checkbox"><span>Use project KB &amp; RAG in active chat</span></label>
+    <div id="kbMeta" class="kb-meta"></div>
+    <details id="embeddingPanel">
+      <summary>Dense embeddings <span id="embeddingMode">Off</span></summary>
+      <fieldset id="embeddingFields" disabled>
+        <label class="kb-bind"><input type="checkbox" id="embeddingEnabled">Enable hybrid search for all projects</label>
+        <small>When enabled, the server receives indexed text and search queries, including project chat prompts. Choose a CPU-only server to avoid GPU use.</small>
+        <label>Base URL<input id="embeddingUrl" type="url" spellcheck="false" placeholder="http://127.0.0.1:11434/v1"></label>
+        <label>Embedding model<input id="embeddingModel" spellcheck="false" placeholder="nomic-embed-text"></label>
+        <label>API key (optional)<input id="embeddingKey" type="password" autocomplete="new-password" placeholder="Stored in Windows Credential Manager"></label>
+        <label class="kb-bind"><input id="embeddingClear" type="checkbox">Remove saved key for this URL</label>
+        <div class="kb-row">
+          <button id="embeddingTest">Test embedding endpoint</button>
+          <button id="embeddingSave">Save</button>
+        </div>
+        <button id="kbReindex" disabled>Re-index project</button>
+      </fieldset>
+      <small role="status" id="embeddingFeedback"></small>
+    </details>
+    <small class="hint" id="embeddingStatus" role="status"></small>
+    <div class="kb-row">
+      <input id="kbFile" type="file" multiple accept=".pdf,.md,.markdown,.txt,.rs,.ts,.tsx,.js,.jsx,.py,.json,.toml,.yaml,.yml,.html,.css,.sql,.c,.cpp,.h,.go,.lua,.luau" hidden>
+      <button id="kbUpload"><span data-icon="plus"></span>Ingest files</button>
+      <button id="kbPathBtn">Ingest path / folder</button>
+    </div>
+    <small id="kbStatus" class="hint">CPU hashing · 256 dimensions</small>
+    <div id="kbDocs"></div>
+    <div class="kb-search">
+      <input id="kbQuery" placeholder="Semantic search in project…" aria-label="Search knowledge base">
+      <button id="kbSearchBtn">Search</button>
+    </div>
+    <div id="kbHits"></div>
+  </div>
+</div>
+<dialog id="citeModal">
+  <header><strong id="citeTitle">Source</strong><button id="citeClose" data-icon="close" title="Close"></button></header>
+  <small id="citeMeta"></small>
+  <pre id="citeBody"></pre>
+</dialog>
+<div id="workspace" role="complementary" aria-label="Coding Workspace" hidden>
+  <header>
+    <span>Workspace</span>
+    <span id="wsCtxBadge" class="badge" hidden></span>
+    <button id="wsRunWeb" title="Run active HTML/CSS/JS in sandbox" hidden>Run sandbox</button>
+    <button id="wsClose" data-icon="close" title="Close workspace"></button>
+  </header>
+  <div class="ws-dirbar">
+    <input id="wsDirInput" placeholder="Workspace folder path" aria-label="Workspace directory">
+    <button id="wsOpenDir">Open</button>
+    <button id="wsRefresh" data-icon="refresh" title="Refresh tree"></button>
+  </div>
+  <div class="ws-tabs">
+    <button id="wsTabEditor" class="active">Editor</button>
+    <button id="wsTabDiffs">Diffs <span id="wsDiffCount"></span></button>
+    <button id="wsTabSnaps">Snapshots</button>
+    <button id="wsTabTerm">Terminal</button>
+  </div>
+  <div class="ws-body">
+    <div id="wsTree" class="ws-tree"></div>
+    <div class="ws-main">
+      <div id="wsEditorPane" class="ws-pane">
+        <div class="ws-edbar">
+          <span id="wsFilePath">Select a file</span>
+          <label class="ws-ctx-chk" title="Include file in multi-file chat context"><input id="wsIncludeFile" type="checkbox" disabled>Context</label>
+          <button id="wsSaveFile" disabled>Save</button>
+        </div>
+        <div class="ws-editor-wrap">
+          <pre id="wsHighlight" aria-hidden="true"><code></code></pre>
+          <textarea id="wsEditor" spellcheck="false" disabled placeholder="Open a workspace directory and select a file…"></textarea>
+        </div>
+      </div>
+      <div id="wsDiffPane" class="ws-pane" hidden>
+        <div id="wsDiffList"></div>
+      </div>
+      <div id="wsSnapPane" class="ws-pane" hidden>
+        <div id="wsSnapList"></div>
+      </div>
+      <div id="wsTermPane" class="ws-pane" hidden>
+        <div id="wsApproval" class="ws-approval" hidden>
+          <strong>Approve command?</strong>
+          <code id="wsPendingCmd"></code>
+          <div class="ws-app-btns">
+            <button id="wsApproveCmd" class="ok">Approve &amp; Run</button>
+            <button id="wsRejectCmd">Reject</button>
+          </div>
+        </div>
+        <div class="ws-term-bar">
+          <input id="wsCmdInput" placeholder="Enter PowerShell command (requires approval)…" aria-label="Terminal command">
+          <button id="wsQueueCmd">Queue</button>
+        </div>
+        <pre id="wsTermOut" class="ws-term-out"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="prompts" popover>
+  <div class="prompts-head">
+    <h2>Prompt library</h2>
+    <button id="newPrompt"><span data-icon="plus"></span>New</button>
+  </div>
+  <input id="promptSearch" placeholder="Filter prompts…" aria-label="Filter prompts">
+  <div id="promptList"></div>
+  <small>Use <code>{{variable}}</code> or <code>{{var:default}}</code> for fill-in fields.</small>
+</div>
+<dialog id="promptModal">
+  <form method="dialog">
+    <h3 id="pmTitle">Prompt</h3>
+    <div id="pmFields"></div>
+    <footer>
+      <button value="cancel" type="button" id="pmCancel">Cancel</button>
+      <button value="ok" id="pmOk">Insert</button>
+    </footer>
+  </form>
+</dialog>
+<div id="tools" role="complementary" aria-label="Tools &amp; MCP" hidden>
+  <header>
+    <span>Tools &amp; MCP</span>
+    <button id="toolsClose" data-icon="close" title="Close tools"></button>
+  </header>
+  <div class="kb-tabs four">
+    <button id="toolsTabPerms" class="active">Perms</button>
+    <button id="toolsTabMcp">MCP</button>
+    <button id="toolsTabWf">Workflows</button>
+    <button id="toolsTabRun">Run</button>
+  </div>
+  <div id="toolsPermsPane" class="kb-pane">
+    <div class="kb-row">
+      <label class="kb-inline">Max agent steps<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
+    </div>
+    <small class="hint">Saved in data\tools\permissions.json. Destructive actions always confirm exact arguments.</small>
+    <div id="permsList"></div>
+  </div>
+  <div id="toolsMcpPane" class="kb-pane" hidden>
+    <div class="kb-row">
+      <button id="mcpAdd"><span data-icon="plus"></span>Add stdio MCP server</button>
+    </div>
+    <small class="hint">Configured in data\tools\mcp.json. Clean process shutdown after each call. Servers receive only basic system variables. Add tokens or proxy settings under env.</small>
+    <div id="mcpList"></div>
+  </div>
+  <div id="toolsWfPane" class="kb-pane" hidden>
+    <div class="kb-row">
+      <button id="wfAdd"><span data-icon="plus"></span>New agent workflow</button>
+    </div>
+    <small class="hint">Saved in data\tools\workflows.json. Supports {{variables}} and custom max steps.</small>
+    <div id="wfList"></div>
+  </div>
+  <div id="toolsRunPane" class="kb-pane" hidden>
+    <div class="kb-row">
+      <select id="toolRunSelect" aria-label="Select tool"></select>
+      <button id="toolRunExec">Execute</button>
+    </div>
+    <textarea id="toolRunArgs" rows="5" spellcheck="false" aria-label="Tool JSON arguments"></textarea>
+    <div class="kb-row">
+      <small id="toolRunScope" class="hint"></small>
+      <button id="toolInsertDraft" hidden>Insert to draft</button>
+    </div>
+    <pre id="toolRunOut" class="ws-term-out"></pre>
+  </div>
+</div>
+<dialog id="toolApprovalModal" aria-labelledby="taTitle">
+  <header><strong id="taTitle">Approve tool action?</strong><span id="taBadge" class="badge"></span></header>
+  <small id="taScope"></small>
+  <pre id="taArgs"></pre>
+  <footer>
+    <button id="taDeny" type="button">Deny</button>
+    <button id="taApprove" type="button" class="ok">Approve &amp; Execute</button>
+  </footer>
+</dialog>
+<dialog id="quit" aria-labelledby="quitTitle" aria-describedby="quitHint">
+  <h3 id="quitTitle">Quit Pumice?</h3>
+  <p id="quitHint">An engine is running. Choose what happens when this window closes.</p>
+  <button id="quitUnload">Unload engine &amp; quit<small>Release GPU memory and stop the server.</small></button>
+  <button id="quitKeep">Keep engine running &amp; quit<small>Reconnect next time. GPU memory stays in use.</small></button>
+  <p id="quitStatus" role="status" hidden></p>
+  <button id="quitCancel" autofocus>Cancel</button>
+</dialog>
+<dialog id="restoreModal" aria-labelledby="restoreTitle">
+  <h3 id="restoreTitle">Restore a backup</h3>
+  <p>This replaces your chats and settings. The current workspace is saved first and appears in this list.</p>
+  <div id="restoreList"></div>
+  <button id="restoreClose">Close</button>
+</dialog>
+<dialog id="action"><form method="dialog"><h3></h3><input aria-label="Chat name" maxlength="120"><p></p><footer><button value="cancel" type="button">Cancel</button><button value="ok">Save</button></footer></form></dialog>
+<div id="toasts" aria-live="polite"></div>
+<div id="engineError" role="alert" hidden></div>
+<div id="error" role="alert" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+<dialog id="connection" aria-labelledby="connectionTitle">
+  <form id="connectionForm">
+    <small>CONNECTION</small><h2 id="connectionTitle">Choose your engine</h2>
+    <p>Connect a server or launch locally. Models stay unloaded until you choose one.</p>
+    <div id="detected"></div>
+    <label>Backend<select name="kind">
+      <option value="managed">Local binaries · Basalt / Strata / llama.cpp</option>
+      <option value="basalt">Basalt server</option><option value="strata">Strata server</option>
+      <option value="llama">llama.cpp · llama-server</option><option value="studio">LM Studio</option>
+      <option value="ollama">Ollama</option><option value="compatible">OpenAI compatible</option>
+    </select></label>
+    <div id="localPaths"></div>
+    <div id="endpointFields">
+      <label>Server URL<input name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
+      <label>API key<input id="serverSecret" type="password" autocomplete="off" placeholder="Optional · Windows Credential Manager"></label>
+      <label>Remove saved key<input id="clearSecret" type="checkbox"></label>
+      <label>Fallback context<input name="context" type="number" min="256" max="16777216" placeholder="4096"></label>
+      <p>Remote servers receive chat content, attachments, memory and retrieved text. Only connect to a trusted server.</p>
+    </div>
+    <div id="backupPath"></div>
+    <p id="connectionFeedback" role="status">Changes apply next launch.</p>
+    <div class="connectionActions"><button type="button" id="connectionLater">Close</button><button type="submit">Save connection</button></div>
+  </form>
+</dialog>
+</body>
+</html>

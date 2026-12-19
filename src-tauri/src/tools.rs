@@ -1,0 +1,1186 @@
+use crate::{data, engine, read_json, sanitize_slug, utc_stamps, workspace};
+use reqwest::{blocking::Client, redirect::Policy};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::IpAddr,
+
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+const MAX_READ_BYTES: usize = 512 * 1024;
+const MAX_WEB_BYTES: usize = 256 * 1024;
+const MAX_PY_STDOUT: usize = 16 * 1024;
+const MAX_PY_STDERR: usize = 8 * 1024;
+const PY_TIMEOUT_SECS: u64 = 15;
+const MCP_TIMEOUT_SECS: u64 = 15;
+const MAX_MCP_LINE: usize = 4 * 1024 * 1024;
+const MAX_SEARCH_HITS: usize = 50;
+
+static TOOLS_LOCK: Mutex<()> = Mutex::new(());
+static ACTIVE_RUN: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
+
+fn register_run(run_id: Option<&str>) -> Arc<AtomicBool> {
+    let flag = Arc::new(AtomicBool::new(false));
+    if let Some(id) = run_id {
+        if let Ok(mut slot) = ACTIVE_RUN.lock() {
+            *slot = Some((id.to_owned(), Arc::clone(&flag)));
+        }
+    }
+    flag
+}
+
+fn clear_run(run_id: Option<&str>) {
+    if let Some(id) = run_id {
+        if let Ok(mut slot) = ACTIVE_RUN.lock() {
+            if slot.as_ref().is_some_and(|(k, _)| k == id) {
+                *slot = None;
+            }
+        }
+    }
+}
+
+pub fn cancel_active_run(run_id: Option<&str>) -> bool {
+    if let Ok(slot) = ACTIVE_RUN.lock() {
+        if let Some((k, flag)) = slot.as_ref() {
+            if run_id.is_none() || run_id == Some(k.as_str()) {
+                flag.store(true, Ordering::SeqCst);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn tools_dir(base: &Path) -> PathBuf {
+    base.join("tools")
+}
+
+pub fn write_atomic(path: &Path, val: &Value) -> Result<(), String> {
+    if let Some(p) = path.parent() {
+        fs::create_dir_all(p).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("tmp");
+    let file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    serde_json::to_writer_pretty(&file, val).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())?;
+    drop(file);
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+// --- Permissions (data\tools\permissions.json) ---
+pub fn default_permissions() -> Value {
+    json!({
+        "fs_read": "allow",
+        "fs_list": "allow",
+        "fs_search": "allow",
+        "fs_write": "ask",
+        "fs_delete": "ask",
+        "python_exec": "ask",
+        "web_search": "disabled",
+        "web_fetch": "disabled",
+        "mcp_read": "ask",
+        "mcp_write": "ask"
+    })
+}
+
+pub fn permissions_get_in(base: &Path) -> Value {
+    let mut merged = default_permissions();
+    if let Some(stored) = read_json(&tools_dir(base).join("permissions.json")) {
+        if let (Some(dst), Some(src)) = (merged.as_object_mut(), stored.as_object()) {
+            for (k, v) in src {
+                if matches!(v.as_str(), Some("allow" | "ask" | "disabled")) {
+                    dst.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    merged
+}
+
+pub fn permissions_save_in(base: &Path, perms: &Value) -> Result<Value, String> {
+    let obj = perms.as_object().ok_or("Permissions must be a JSON object.")?;
+    let mut clean = default_permissions();
+    let dst = clean.as_object_mut().unwrap();
+    for (k, v) in obj {
+        let Some(mode) = v.as_str() else { continue };
+        if matches!(mode, "allow" | "ask" | "disabled") {
+            dst.insert(k.clone(), json!(mode));
+        }
+    }
+    write_atomic(&tools_dir(base).join("permissions.json"), &clean)?;
+    Ok(clean)
+}
+
+fn check_permission(base: &Path, key: &str, destructive: bool, approved: bool) -> Result<(), String> {
+    let perms = permissions_get_in(base);
+    let mode = perms[key].as_str().unwrap_or("ask");
+    if mode == "disabled" {
+        return Err(format!("Tool '{key}' is disabled in permissions."));
+    }
+    if (mode == "ask" || destructive) && !approved {
+        return Err(format!("Explicit approval required for '{key}'."));
+    }
+    Ok(())
+}
+
+// --- MCP Config & Stdio JSON-RPC Client (data\tools\mcp.json) ---
+pub fn mcp_config_get_in(base: &Path) -> Value {
+    read_json(&tools_dir(base).join("mcp.json"))
+        .filter(|v| v["servers"].is_array())
+        .unwrap_or_else(|| json!({"servers": []}))
+}
+
+pub fn mcp_config_save_in(base: &Path, cfg: &Value) -> Result<Value, String> {
+    let servers = cfg["servers"]
+        .as_array()
+        .ok_or("MCP config requires a \"servers\" array.")?;
+    let mut clean = Vec::new();
+    for s in servers {
+        let name = s["name"].as_str().unwrap_or("").trim();
+        let command = s["command"].as_str().unwrap_or("").trim();
+        if name.is_empty() || command.is_empty() {
+            return Err("Each MCP server requires non-empty name and command.".into());
+        }
+        let id = s["id"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| sanitize_slug(name, "mcp"));
+        let args: Vec<String> = s["args"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let env = s["env"].as_object().cloned().unwrap_or_default();
+        clean.push(json!({
+            "id": id,
+            "name": name,
+            "command": command,
+            "args": args,
+            "env": env,
+            "enabled": s["enabled"].as_bool().unwrap_or(true)
+        }));
+    }
+    let out = json!({"servers": clean});
+    write_atomic(&tools_dir(base).join("mcp.json"), &out)?;
+    Ok(out)
+}
+
+fn find_mcp_server(base: &Path, server_id: &str) -> Result<Value, String> {
+    let cfg = mcp_config_get_in(base);
+    cfg["servers"]
+        .as_array()
+        .and_then(|a| a.iter().find(|s| s["id"] == server_id))
+        .cloned()
+        .ok_or_else(|| format!("MCP server '{server_id}' not found."))
+}
+
+// Enough for npx, uvx and similar launchers. Other variables may hold secrets and must be set per server.
+const MCP_ENV: &[&str] = &[
+    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "USERPROFILE",
+    "HOMEDRIVE", "HOMEPATH", "USERNAME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
+    "PROGRAMFILES(X86)", "PROGRAMW6432", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+    "HOME", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "TMPDIR",
+];
+
+fn mcp_rpc_session(server: &Value, request: Value, cancelled: &AtomicBool) -> Result<Value, String> {
+    if server["enabled"].as_bool() == Some(false) {
+        return Err("MCP server is disabled.".into());
+    }
+    let command = server["command"].as_str().ok_or("Missing MCP command")?;
+    let args: Vec<String> = server["args"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let mut cmd = Command::new(command);
+    cmd.args(&args)
+        .env_clear()
+        .envs(MCP_ENV.iter().filter_map(|k| Some((k, std::env::var_os(k)?))))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if let Some(env) = server["env"].as_object() {
+        for (k, v) in env {
+            if let Some(val) = v.as_str() {
+                cmd.env(k, val);
+            }
+        }
+    }
+    let (job, mut child) = engine::spawn_contained(&mut cmd)
+        .map_err(|e| format!("Failed to start MCP server '{command}': {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("MCP stdin unavailable")?;
+    let stdout = child.stdout.take().ok_or("MCP stdout unavailable")?;
+
+    let (tx, rx) = mpsc::channel::<Result<Value, String>>();
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        loop {
+            let mut line = Vec::new();
+            match reader.by_ref().take(MAX_MCP_LINE as u64 + 1).read_until(b'\n', &mut line) {
+                Ok(0) => break,
+                Ok(n) if n > MAX_MCP_LINE => {
+                    let _ = tx.send(Err("message exceeds 4 MiB limit.".into()));
+                    break;
+                }
+                Ok(_) => {
+                    if let Ok(v) = serde_json::from_slice::<Value>(&line) {
+                        if tx.send(Ok(v)).is_err() {
+                            break;
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(Err(e.to_string()));
+                    break;
+                }
+            }
+        }
+    });
+
+    let send_msg = |stdin: &mut std::process::ChildStdin, msg: &Value| -> Result<(), String> {
+        let mut line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
+        line.push('\n');
+        stdin.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        stdin.flush().map_err(|e| e.to_string())
+    };
+
+    let wait_id = |target_id: u64, timeout: Duration| -> Result<Value, String> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if cancelled.load(Ordering::SeqCst) {
+                return Err("MCP tool call cancelled.".into());
+            }
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err("MCP server timed out.".into());
+            }
+            match rx.recv_timeout(rem.min(Duration::from_millis(80))) {
+                Ok(Ok(msg)) => {
+                    if msg["id"].as_u64() == Some(target_id) {
+                        if !msg["error"].is_null() {
+                            let err_msg = msg["error"]["message"]
+                                .as_str()
+                                .unwrap_or("MCP error");
+                            return Err(format!("MCP error: {err_msg}"));
+                        }
+                        return Ok(msg["result"].clone());
+                    }
+                }
+                Ok(Err(e)) => return Err(format!("MCP read failed: {e}")),
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("MCP server closed before responding.".into())
+                }
+            }
+        }
+    };
+
+    let outcome = (|| -> Result<Value, String> {
+        send_msg(
+            &mut stdin,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pumice", "version": env!("CARGO_PKG_VERSION")}
+                }
+            }),
+        )?;
+        let _ = wait_id(1, Duration::from_secs(10))?;
+        send_msg(
+            &mut stdin,
+            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        )?;
+        send_msg(&mut stdin, &request)?;
+        let req_id = request["id"].as_u64().unwrap_or(2);
+        wait_id(req_id, Duration::from_secs(MCP_TIMEOUT_SECS))
+    })();
+
+    // Clean shutdown: drop stdin, wait briefly, terminate child so no orphan remains.
+    drop(stdin);
+    let wait_end = Instant::now() + Duration::from_millis(250);
+    while Instant::now() < wait_end {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    let _ = child.kill();
+    drop(job);
+    let _ = child.wait();
+    outcome
+}
+
+pub fn mcp_list_tools_in(base: &Path, server_id: &str) -> Result<Value, String> {
+    let server = find_mcp_server(base, server_id)?;
+    let flag = AtomicBool::new(false);
+    let res = mcp_rpc_session(
+        &server,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
+        &flag,
+    )?;
+    Ok(res)
+}
+
+pub fn mcp_call_tool_in(
+    base: &Path,
+    server_id: &str,
+    tool_name: &str,
+    arguments: Value,
+    destructive: bool,
+    approved: bool,
+    cancelled: &AtomicBool,
+) -> Result<Value, String> {
+    let perm_key = if destructive { "mcp_write" } else { "mcp_read" };
+    check_permission(base, perm_key, true, approved)?;
+    let server = find_mcp_server(base, server_id)?;
+    mcp_rpc_session(
+        &server,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments}
+        }),
+        cancelled,
+    )
+}
+
+// --- Scoped Local Filesystem Tools ---
+fn canonical_root(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return Err("Select a workspace directory first.".into());
+    }
+    let root = fs::canonicalize(Path::new(trimmed))
+        .map_err(|e| format!("Workspace root unavailable: {e}"))?;
+    if !root.is_dir() {
+        return Err("Workspace root must be a directory.".into());
+    }
+    Ok(root)
+}
+
+fn resolve_scoped(root: &Path, rel: &str, allow_empty: bool) -> Result<(PathBuf, String), String> {
+    let cleaned = rel.trim().replace('\\', "/");
+    if cleaned.is_empty() {
+        if allow_empty {
+            return Ok((root.to_path_buf(), String::new()));
+        }
+        return Err("Relative path required.".into());
+    }
+    let mut norm = PathBuf::new();
+    for comp in Path::new(&cleaned).components() {
+        match comp {
+            Component::Normal(s) => norm.push(s),
+            Component::CurDir => (),
+            _ => return Err("Path traversal blocked: path escapes workspace root.".into()),
+        }
+    }
+    if norm.as_os_str().is_empty() {
+        if allow_empty {
+            return Ok((root.to_path_buf(), String::new()));
+        }
+        return Err("Invalid path.".into());
+    }
+    let full=crate::boundary::inside(root,&norm)?;
+    Ok((full, norm.to_string_lossy().replace('\\', "/")))
+}
+
+pub fn fs_list_in(base: &Path, raw_root: &str, rel: &str, approved: bool) -> Result<Value, String> {
+    check_permission(base, "fs_list", false, approved)?;
+    let root = canonical_root(raw_root)?;
+    let (target, rel_str) = resolve_scoped(&root, rel, true)?;
+    if !target.is_dir() {
+        return Err("Target is not a directory.".into());
+    }
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&target).map_err(|e| e.to_string())?.flatten() {
+        if crate::boundary::skip(&entry.path()){continue}
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let meta = entry.metadata().ok();
+        let dir = meta.as_ref().is_some_and(|m| m.is_dir());
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        entries.push(json!({"name": name, "dir": dir, "size": size}));
+    }
+    entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Ok(json!({"path": rel_str, "entries": entries}))
+}
+
+pub fn fs_read_in(base: &Path, raw_root: &str, rel: &str, approved: bool) -> Result<Value, String> {
+    check_permission(base, "fs_read", false, approved)?;
+    let root = canonical_root(raw_root)?;
+    let (full, rel_str) = resolve_scoped(&root, rel, false)?;
+    let meta = fs::metadata(&full).map_err(|e| format!("Cannot read {rel_str}: {e}"))?;
+    if meta.len() as usize > MAX_READ_BYTES {
+        return Err(format!("{rel_str} exceeds 512 KiB limit."));
+    }
+    let bytes = fs::read(&full).map_err(|e| e.to_string())?;
+    let content = String::from_utf8(bytes).map_err(|_| "Binary or non-UTF-8 file.")?;
+    Ok(json!({"path": rel_str, "content": content}))
+}
+
+fn search_walk(root: &Path, dir: &Path, needle: &str, hits: &mut Vec<Value>) {
+    if hits.len() >= MAX_SEARCH_HITS {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if crate::boundary::skip(&entry.path()){continue}
+        if hits.len() >= MAX_SEARCH_HITS {
+            break;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        if path.is_dir() {
+            if !matches!(
+                name.to_ascii_lowercase().as_str(),
+                ".git" | "node_modules" | "target" | "dist" | ".venv" | ".sdk"
+            ) {
+                search_walk(root, &path, needle, hits);
+            }
+        } else if path.is_file() {
+            if path.metadata().map(|m| m.len() as usize).unwrap_or(MAX_READ_BYTES + 1)
+                > MAX_READ_BYTES
+            {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            for (i, line) in text.lines().enumerate() {
+                if line.to_ascii_lowercase().contains(needle) {
+                    hits.push(json!({
+                        "path": rel,
+                        "line": i + 1,
+                        "text": line.chars().take(200).collect::<String>()
+                    }));
+                    if hits.len() >= MAX_SEARCH_HITS {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn fs_search_in(
+    base: &Path,
+    raw_root: &str,
+    query: &str,
+    rel: &str,
+    approved: bool,
+) -> Result<Value, String> {
+    check_permission(base, "fs_search", false, approved)?;
+    let q = query.trim().to_ascii_lowercase();
+    if q.is_empty() {
+        return Err("Search query required.".into());
+    }
+    let root = canonical_root(raw_root)?;
+    let (start, _) = resolve_scoped(&root, rel, true)?;
+    let mut hits = Vec::new();
+    search_walk(&root, &start, &q, &mut hits);
+    Ok(json!({"query": query, "hits": hits}))
+}
+
+pub fn fs_write_in(
+    base: &Path,
+    raw_root: &str,
+    rel: &str,
+    content: &str,
+    approved: bool,
+) -> Result<Value, String> {
+    check_permission(base, "fs_write", true, approved)?;
+    workspace::write_in(base, raw_root, rel, content, "tool-write")
+}
+
+pub fn fs_delete_in(
+    base: &Path,
+    raw_root: &str,
+    rel: &str,
+    approved: bool,
+) -> Result<Value, String> {
+    check_permission(base, "fs_delete", true, approved)?;
+    let root = canonical_root(raw_root)?;
+    let (full, rel_str) = resolve_scoped(&root, rel, false)?;
+    if !full.is_file() {
+        return Err(format!("File not found: {rel_str}"));
+    }
+    // Snapshot prior content before deleting so rollback remains possible.
+    if fs::metadata(&full).map_err(|e| e.to_string())?.len() > MAX_READ_BYTES as u64 {
+        return Err("File exceeds snapshot size limit".into());
+    }
+    let prev=fs::read_to_string(&full).map_err(|_|"Cannot back up this file for deletion")?;
+    workspace::snapshot_before_delete(base,raw_root,&rel_str,&prev)?;
+    crate::boundary::inside(&root,Path::new(&rel_str))?;
+    fs::remove_file(&full).map_err(|e| e.to_string())?;
+    let (iso, _) = utc_stamps();
+    Ok(json!({"deleted": rel_str, "at": iso}))
+}
+
+// --- Optional Web Search & Webpage Extraction (disabled by default, SSRF-safe) ---
+fn public_ip(ip:IpAddr)->bool{
+    match ip {
+        IpAddr::V4(v)=>{
+            let [a,b,c,_]=v.octets();
+            !(v.is_loopback()||v.is_private()||v.is_link_local()||v.is_documentation()||
+                a==0||a>=224||(a==100&&(64..128).contains(&b))||
+                (a==198&&matches!(b,18|19))||(a==192&&b==0&&c==0))
+        }
+        IpAddr::V6(v)=>{
+            let s=v.segments();
+            (s[0]&0xe000)==0x2000 && s[0]!=0x2002 && !(s[0]==0x2001&&(s[1]<=0x1ff||s[1]==0xdb8))
+        }
+    }
+}
+pub fn validate_public_url(url:&str)->Result<String,String>{
+    let parsed=reqwest::Url::parse(url.trim()).map_err(|_|"Invalid URL")?;
+    if !matches!(parsed.scheme(),"http"|"https") || !parsed.username().is_empty()||parsed.password().is_some(){
+        return Err("Only HTTP(S) URLs without credentials are accepted.".into())
+    }
+    let host=parsed.host_str().ok_or("Missing host")?.trim_matches(['[',']']).trim_end_matches('.');
+    if host=="localhost"||host.ends_with(".localhost")||host.ends_with(".local")||host.parse::<IpAddr>().is_ok_and(|ip|!public_ip(ip)){
+        return Err("Blocked non-public address.".into())
+    }
+    Ok(parsed.into())
+}
+
+pub fn html_to_readable_text(html: &str) -> String {
+    // Strip <script> and <style> blocks first.
+    let mut cleaned = String::with_capacity(html.len().min(32_768));
+    let bytes = html.as_bytes();
+    let lower = html.to_ascii_lowercase();
+    let mut i = 0;
+    while i < html.len() {
+        if lower[i..].starts_with("<script") {
+            if let Some(end) = lower[i..].find("</script>") {
+                i += end + 9;
+                continue;
+            }
+            break;
+        }
+        if lower[i..].starts_with("<style") {
+            if let Some(end) = lower[i..].find("</style>") {
+                i += end + 8;
+                continue;
+            }
+            break;
+        }
+        if bytes[i] == b'<' {
+            if let Some(end) = html[i..].find('>') {
+                let tag = &lower[i + 1..i + end];
+                if matches!(
+                    tag.split_whitespace().next().unwrap_or("").trim_start_matches('/'),
+                    "p" | "div" | "br" | "li" | "h1" | "h2" | "h3" | "h4" | "tr" | "section" | "article"
+                ) {
+                    cleaned.push('\n');
+                }
+                i += end + 1;
+                continue;
+            }
+        }
+        if let Some(ch) = html[i..].chars().next() {
+            cleaned.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let decoded = cleaned
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ");
+    let mut lines = Vec::new();
+    for line in decoded.lines() {
+        let collapsed: String = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !collapsed.is_empty() {
+            lines.push(collapsed);
+        }
+    }
+    lines.join("\n").chars().take(12_000).collect()
+}
+
+pub(crate) fn check_public_addresses(addrs: &[std::net::SocketAddr]) -> Result<(), String> {
+    if addrs.is_empty() || addrs.iter().any(|addr| !public_ip(addr.ip())) {
+        return Err("Non-public destination".into());
+    }
+    Ok(())
+}
+
+// Resolve once, check every answer, then pin the connection to the checked set.
+pub(crate) fn public_response(url: &str) -> Result<reqwest::blocking::Response, String> {
+    use std::net::ToSocketAddrs;
+    let parsed=reqwest::Url::parse(&validate_public_url(url)?).map_err(|_|"Invalid URL")?;
+    let host=parsed.host_str().ok_or("Missing host")?.trim_matches(['[',']']);
+    let port=parsed.port_or_known_default().ok_or("Missing port")?;
+    let addrs:Vec<_>=(host,port).to_socket_addrs().map_err(|e|e.to_string())?.collect();
+    check_public_addresses(&addrs)?;
+    let client = Client::builder()
+        .no_proxy()
+        .resolve_to_addrs(host,&addrs)
+        .redirect(Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
+        .user_agent("Pumice/0.1 (Local Desktop Assistant)")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(url)
+        .send()
+        .map_err(|e| format!("Network request failed: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("HTTP error: {e}"))?;
+    if resp.status().is_redirection(){return Err("Redirects are disabled".into())}
+    Ok(resp)
+}
+
+fn fetch_capped(url: &str) -> Result<String, String> {
+    let resp = public_response(url)?;
+    let mut buf = Vec::new();
+    resp.take(MAX_WEB_BYTES as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+pub fn web_fetch_in(base: &Path, url: &str, approved: bool) -> Result<Value, String> {
+    check_permission(base, "web_fetch", false, approved)?;
+    let safe_url = validate_public_url(url)?;
+    let raw = fetch_capped(&safe_url)?;
+    let text = html_to_readable_text(&raw);
+    Ok(json!({"url": safe_url, "chars": text.len(), "text": text}))
+}
+
+pub fn web_search_in(base: &Path, query: &str, approved: bool) -> Result<Value, String> {
+    check_permission(base, "web_search", false, approved)?;
+    let q = query.trim();
+    if q.is_empty() {
+        return Err("Search query required.".into());
+    }
+    let encoded: String = q
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            b' ' => "+".into(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let url = format!("https://html.duckduckgo.com/html/?q={encoded}");
+    let raw = fetch_capped(&url)?;
+    let text = html_to_readable_text(&raw);
+    Ok(json!({"query": q, "text": text}))
+}
+
+// --- Sandboxed Python Execution Tool ---
+fn find_python() -> String {
+    let uv_python = std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_default().join("uv/python");
+    if let Ok(entries) = fs::read_dir(uv_python) {
+        for e in entries.flatten() {
+            let cand = e.path().join("python.exe");
+            if cand.is_file() {
+                return cand.display().to_string();
+            }
+        }
+    }
+    "python".into()
+}
+
+pub fn python_exec_in(
+    base: &Path,
+    code: &str,
+    approved: bool,
+    cancelled: &AtomicBool,
+) -> Result<Value, String> {
+    check_permission(base, "python_exec", true, approved)?;
+    if code.trim().is_empty() {
+        return Err("Python code is empty.".into());
+    }
+    if code.len() > 64 * 1024 {
+        return Err("Python script exceeds 64 KiB limit.".into());
+    }
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let sandbox = std::env::temp_dir().join(format!("pumice-py-sandbox-{}-{nonce}", std::process::id()));
+    fs::create_dir_all(&sandbox).map_err(|e| e.to_string())?;
+    let script_path = sandbox.join("run.py");
+    fs::write(&script_path, code.as_bytes()).map_err(|e| e.to_string())?;
+
+    let py = find_python();
+    let mut cmd = Command::new(&py);
+    cmd.current_dir(&sandbox)
+        // Explicit environment allowlist — strips user secrets, tokens, API keys.
+        .env_clear()
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("PYTHONNOUSERSITE", "1")
+        .env("TEMP", &sandbox)
+        .env("TMP", &sandbox);
+    for key in ["SYSTEMROOT", "WINDIR", "COMSPEC"] {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    // Isolated mode ignores PYTHONIOENCODING, so request UTF-8 with a flag.
+    cmd.args(["-I", "-X", "utf8", "-u"])
+        .arg(&script_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let (job, mut child) = match engine::spawn_contained(&mut cmd) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&sandbox);
+            return Err(format!("Failed to start Python ({py}): {e}"));
+        }
+    };
+
+    // Four bytes per retained character, the UTF-8 maximum.
+    let out = workspace::drain_capped(child.stdout.take().ok_or("Missing stdout")?, MAX_PY_STDOUT * 4);
+    let err = workspace::drain_capped(child.stderr.take().ok_or("Missing stderr")?, MAX_PY_STDERR * 4);
+    let deadline = Instant::now() + Duration::from_secs(PY_TIMEOUT_SECS);
+    let mut timed_out = false;
+    let mut was_cancelled = false;
+    loop {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(_) => break,
+            None => {
+                if cancelled.load(Ordering::SeqCst) {
+                    let _ = child.kill();
+                    was_cancelled = true;
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    timed_out = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(30));
+            }
+        }
+    }
+    // End descendants first. They can hold the pipes and the sandbox directory open.
+    drop(job);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let stdout = out.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+    let stderr = err.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+    let _ = fs::remove_dir_all(&sandbox);
+    if was_cancelled {
+        return Err("Python execution cancelled.".into());
+    }
+    let stdout = stdout.chars().take(MAX_PY_STDOUT).collect::<String>();
+    let stderr = stderr.chars().take(MAX_PY_STDERR).collect::<String>();
+    let code = status.code().unwrap_or(if timed_out { -1 } else { 1 });
+    Ok(json!({
+        "code": code,
+        "timedOut": timed_out,
+        "stdout": stdout,
+        "stderr": stderr,
+        "sandbox": sandbox.display().to_string()
+    }))
+}
+
+// --- Persistent Agent Workflows (data\tools\workflows.json) ---
+pub fn workflows_get_in(base: &Path) -> Value {
+    read_json(&tools_dir(base).join("workflows.json"))
+        .filter(|v| v["workflows"].is_array())
+        .unwrap_or_else(|| json!({"workflows": []}))
+}
+
+pub fn workflows_save_in(base: &Path, data: &Value) -> Result<Value, String> {
+    let list = data["workflows"]
+        .as_array()
+        .ok_or("Workflows config requires a \"workflows\" array.")?;
+    let (iso, _) = utc_stamps();
+    let mut clean = Vec::new();
+    for w in list {
+        let name = w["name"].as_str().unwrap_or("").trim();
+        let prompt = w["prompt"].as_str().unwrap_or("").trim();
+        if name.is_empty() || prompt.is_empty() {
+            return Err("Each workflow requires a non-empty name and prompt.".into());
+        }
+        let id = w["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| sanitize_slug(name, "workflow"));
+        let max_steps = w["maxSteps"].as_u64().unwrap_or(6).clamp(1, 16);
+        let tools: Vec<String> = w["tools"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        clean.push(json!({
+            "id": id,
+            "name": name,
+            "description": w["description"].as_str().unwrap_or("").trim(),
+            "prompt": prompt,
+            "maxSteps": max_steps,
+            "tools": tools,
+            "updatedAt": w["updatedAt"].as_str().unwrap_or(&iso)
+        }));
+    }
+    let out = json!({"workflows": clean});
+    write_atomic(&tools_dir(base).join("workflows.json"), &out)?;
+    Ok(out)
+}
+
+// --- Tauri Commands ---
+#[tauri::command]
+pub async fn tool_permissions_get() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        Ok(permissions_get_in(data()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn tool_permissions_save(permissions: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        permissions_save_in(data(), &permissions)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mcp_config_get() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        Ok(mcp_config_get_in(data()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mcp_config_save(config: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        mcp_config_save_in(data(), &config)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mcp_list_tools(server_id: String,approved:bool) -> Result<Value, String> {
+    check_permission(data(),"mcp_read",true,approved)?;
+    tauri::async_runtime::spawn_blocking(move || mcp_list_tools_in(data(), &server_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mcp_call_tool(
+    server_id: String,
+    tool_name: String,
+    arguments: Value,
+    destructive: bool,
+    approved: bool,
+    run_id: Option<String>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let flag = register_run(run_id.as_deref());
+        let res = mcp_call_tool_in(
+            data(),
+            &server_id,
+            &tool_name,
+            arguments,
+            destructive,
+            approved,
+            &flag,
+        );
+        clear_run(run_id.as_deref());
+        res
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn tool_execute(
+    tool: String,
+    args: Value,
+    workspace_root: Option<String>,
+    approved: bool,
+    run_id: Option<String>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = data();
+        let root = workspace_root.unwrap_or_default();
+        let flag = register_run(run_id.as_deref());
+        let res = match tool.as_str() {
+            "fs_list" => fs_list_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
+            "fs_read" => fs_read_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
+            "fs_search" => fs_search_in(
+                data,
+                &root,
+                args["query"].as_str().unwrap_or(""),
+                args["path"].as_str().unwrap_or(""),
+                approved,
+            ),
+            "fs_write" => fs_write_in(
+                data,
+                &root,
+                args["path"].as_str().unwrap_or(""),
+                args["content"].as_str().unwrap_or(""),
+                approved,
+            ),
+            "fs_delete" => fs_delete_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
+            "web_search" => web_search_in(data, args["query"].as_str().unwrap_or(""), approved),
+            "web_fetch" => web_fetch_in(data, args["url"].as_str().unwrap_or(""), approved),
+            "python_exec" => python_exec_in(data, args["code"].as_str().unwrap_or(""), approved, &flag),
+            _ => Err(format!("Unknown built-in tool: {tool}")),
+        };
+        clear_run(run_id.as_deref());
+        res
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn tool_cancel(run_id: Option<String>) -> bool {
+    cancel_active_run(run_id.as_deref())
+}
+
+#[tauri::command]
+pub async fn workflows_get() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        Ok(workflows_get_in(data()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn workflows_save(data: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = TOOLS_LOCK.lock().map_err(|e| e.to_string())?;
+        workflows_save_in(crate::data(), &data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permissions_scoped_fs_web_ssrf_and_python_sandbox() {
+        let base = std::env::temp_dir().join(format!("pumice-tools-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("repo");
+        let data = base.join("data");
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&data).unwrap();
+        fs::write(repo.join("notes.txt"), "alpha beta gamma\n").unwrap();
+        let root = repo.to_str().unwrap();
+
+        // Permissions default: web disabled, fs_write ask
+        let perms = permissions_get_in(&data);
+        assert_eq!(perms["web_search"], "disabled");
+        assert_eq!(perms["web_fetch"], "disabled");
+        assert_eq!(perms["fs_write"], "ask");
+        assert!(web_fetch_in(&data, "https://example.com", true).is_err());
+
+        // Scoped FS: traversal blocked, read/list/search allowed, write/delete require approval
+        assert!(fs_read_in(&data, root, "../escape.txt", true).is_err());
+        assert_eq!(fs_read_in(&data, root, "notes.txt", false).unwrap()["content"], "alpha beta gamma\n");
+        assert_eq!(fs_search_in(&data, root, "beta", "", false).unwrap()["hits"].as_array().unwrap().len(), 1);
+        assert!(fs_write_in(&data, root, "out.txt", "hi", false).is_err());
+        fs_write_in(&data, root, "out.txt", "hi", true).unwrap();
+        assert_eq!(fs_read_in(&data, root, "out.txt", false).unwrap()["content"], "hi");
+        assert!(fs_delete_in(&data, root, "out.txt", false).is_err());
+        fs_delete_in(&data, root, "out.txt", true).unwrap();
+        assert!(!repo.join("out.txt").exists());
+
+        // Web SSRF protection + HTML extraction
+        assert!(validate_public_url("http://127.0.0.1:8080/v1/status").is_err());
+        assert!(validate_public_url("http://localhost:8080/").is_err());
+        assert!(validate_public_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_public_url("https://example.com/page").is_ok());
+        for url in ["http://[::1]/","https://[fd00::1]/","http://127.1/","http://100.64.1.2/","http://localhost./"]{
+            assert!(validate_public_url(url).is_err());
+        }
+        let txt = html_to_readable_text("<html><head><style>body{color:red}</style><script>alert(1)</script></head><body><h1>Title</h1><p>Hello &amp; world</p></body></html>");
+        assert!(txt.contains("Title"));
+        assert!(txt.contains("Hello & world"));
+        assert!(!txt.contains("alert(1)"));
+
+        // Sandboxed Python: requires approval, env allowlist strips arbitrary secrets, isolated cwd, cooperative cancel
+        let no_cancel = AtomicBool::new(false);
+        assert!(python_exec_in(&data, "print(1+1)", false, &no_cancel).is_err());
+        let py_res = python_exec_in(
+            &data,
+            "import os; print('PY_OK', 2+3, 'USERPROFILE' in os.environ, os.getcwd())",
+            true,
+            &no_cancel,
+        )
+        .unwrap();
+        assert_eq!(py_res["code"], 0);
+        let out = py_res["stdout"].as_str().unwrap();
+        assert!(out.contains("PY_OK 5 False"));
+        assert!(out.contains("pumice-py-sandbox-"));
+
+        // Cooperative cancellation kills active Python subprocess promptly
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let trigger = Arc::clone(&cancel_flag);
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(120));
+            trigger.store(true, Ordering::SeqCst);
+        });
+        let cancel_res = python_exec_in(&data, "import time; time.sleep(10)", true, &cancel_flag);
+        assert!(cancel_res.unwrap_err().contains("cancelled"));
+
+        // Persistent workflows round-trip
+        let saved_wf = workflows_save_in(
+            &data,
+            &json!({"workflows":[{"name":"Audit Repo","description":"Scan code","prompt":"Inspect {{dir}}","maxSteps":8,"tools":["fs_list","fs_search"]}]}),
+        )
+        .unwrap();
+        assert_eq!(saved_wf["workflows"][0]["id"], "audit-repo");
+        assert_eq!(workflows_get_in(&data)["workflows"].as_array().unwrap().len(), 1);
+
+        // Stdio MCP client handshake + tools/list + tools/call using a tiny inline Python mock MCP server
+        let mock_mcp = base.join("mock_mcp.py");
+        fs::write(
+            &mock_mcp,
+            r#"import sys, json
+for line in sys.stdin:
+    msg = json.loads(line)
+    m = msg.get("method")
+    mid = msg.get("id")
+    if m == "initialize":
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"mock","version":"1.0"}}}), flush=True)
+    elif m == "tools/list":
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"echo","description":"Echo text","inputSchema":{"type":"object"}}]}}), flush=True)
+    elif m == "tools/call":
+        txt = msg["params"]["arguments"].get("text","")
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":"ECHO:"+txt}]}}), flush=True)
+"#,
+        )
+        .unwrap();
+        mcp_config_save_in(
+            &data,
+            &json!({"servers":[{"id":"mock","name":"Mock MCP","command":find_python(),"args":[mock_mcp.to_str().unwrap()],"enabled":true}]}),
+        )
+        .unwrap();
+        let listed = mcp_list_tools_in(&data, "mock").unwrap();
+        assert_eq!(listed["tools"][0]["name"], "echo");
+        assert!(mcp_call_tool_in(&data, "mock", "echo", json!({"text":"hi"}), true, false, &no_cancel).is_err());
+        let called = mcp_call_tool_in(&data, "mock", "echo", json!({"text":"hi"}), true, true, &no_cancel).unwrap();
+        assert_eq!(called["content"][0]["text"], "ECHO:hi");
+
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    // Spawns a grandchild that reports its start, then writes "escaped" unless it is killed first.
+    const GRANDCHILD: &str = r#"
+import subprocess, sys
+subprocess.Popen([sys.executable, "-c", "import sys,time,pathlib; d=pathlib.Path(sys.argv[1]); (d/'started').touch(); time.sleep(2); (d/'escaped').touch()", DIR])
+"#;
+    fn fixture(name: &str) -> (PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("pumice-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let script = format!("DIR = {}\n{GRANDCHILD}", json!(dir.to_str().unwrap()));
+        (dir, script)
+    }
+    fn assert_contained(dir: &Path) {
+        assert!(dir.join("started").exists(), "grandchild never ran");
+        thread::sleep(Duration::from_millis(2500));
+        assert!(!dir.join("escaped").exists(), "grandchild outlived its tool call");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn python_output_is_drained_and_capped() {
+        let dir = std::env::temp_dir().join("pumice-no-permissions-file");
+        let res = python_exec_in(
+            &dir,
+            "import sys\nsys.stderr.write('\u{e9}'*2000000)\nsys.stdout.write('\u{e9}'*2000000)",
+            true,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(res["timedOut"], false);
+        assert_eq!(res["code"], 0);
+        assert_eq!(res["stdout"], "\u{e9}".repeat(MAX_PY_STDOUT));
+        assert_eq!(res["stderr"], "\u{e9}".repeat(MAX_PY_STDERR));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn python_cancel_ends_descendants() {
+        let (dir, script) = fixture("py-tree");
+        let flag = Arc::new(AtomicBool::new(false));
+        let (trigger, started) = (Arc::clone(&flag), dir.join("started"));
+        thread::spawn(move || {
+            while !started.exists() {
+                thread::sleep(Duration::from_millis(20));
+            }
+            trigger.store(true, Ordering::SeqCst);
+        });
+        let res = python_exec_in(&dir, &format!("{script}\nimport time; time.sleep(12)"), true, &flag);
+        assert!(res.unwrap_err().contains("cancelled"));
+        assert_contained(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn mcp_env_line_cap_and_descendants() {
+        let (dir, script) = fixture("mcp-tree");
+        let path = dir.join("server.py");
+        let body = r#"
+import json, os, pathlib, time
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "id" not in msg: continue
+    if msg["method"] == "tools/call" and msg["params"]["name"] == "flood":
+        sys.stdout.write("x" * (5 * 1024 * 1024)); sys.stdout.flush(); continue
+    while not (pathlib.Path(DIR) / "started").exists(): time.sleep(0.02)
+    print(json.dumps({"id": msg["id"], "result": dict(os.environ)}), flush=True)
+"#;
+        fs::write(&path, format!("{script}{body}")).unwrap();
+        let server = json!({"command": find_python(), "args": [path], "env": {"PUMICE_EXPLICIT": "yes"}});
+        let call = |name: &str| {
+            let request = json!({"id": 2, "method": "tools/call", "params": {"name": name}});
+            mcp_rpc_session(&server, request, &AtomicBool::new(false))
+        };
+        // Cargo sets this for the test process, so it stands in for an inherited secret.
+        assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+        let env = call("env").unwrap();
+        assert_eq!(env["PUMICE_EXPLICIT"], "yes");
+        assert!(env["PATH"].is_string() && env["SYSTEMROOT"].is_string());
+        assert!(env["CARGO_MANIFEST_DIR"].is_null());
+        assert!(call("flood").unwrap_err().contains("4 MiB"));
+        assert_contained(&dir);
+    }
+}

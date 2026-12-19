@@ -1,0 +1,375 @@
+use reqwest::Url;
+use serde_json::{json, Value};
+use std::sync::{Mutex, OnceLock};
+
+static ACTIVE: Mutex<Option<Value>> = Mutex::new(None);
+pub fn settings() -> &'static Value {
+    static CONFIG: OnceLock<Value> = OnceLock::new();
+    CONFIG.get_or_init(|| {
+        crate::read_json(&crate::data().join("connections.json"))
+            .unwrap_or_else(|| json!({"kind":"managed"}))
+    })
+}
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Kind {
+    Basalt,
+    Strata,
+    Llama,
+    Studio,
+    Ollama,
+    Compatible,
+}
+use Kind::*;
+pub trait EngineAdapter {
+    fn capabilities(self) -> Value;
+    fn catalog(self, reply: &Value) -> Vec<Value>;
+    fn prepare(self, body: &mut Value);
+    fn lifecycle(self, id: &str, load: bool) -> Option<(&'static str, Value)>;
+}
+impl EngineAdapter for Kind {
+    fn capabilities(self) -> Value {
+        json!({"basalt":self==Basalt,"count":matches!(self,Basalt|Llama),
+        "reasoning":matches!(self,Basalt|Strata|Llama),"topK":matches!(self,Basalt|Strata|Llama),
+        "unload":self.lifecycle("",false).is_some()})
+    }
+    fn catalog(self, reply: &Value) -> Vec<Value> {
+        let (list, key, name) = match self {
+            Studio => ("models", "key", "LM Studio"),
+            Ollama => ("models", "name", "Ollama"),
+            Llama => ("data", "id", "llama.cpp"),
+            Basalt => ("data", "id", "Basalt"),
+            Strata => ("data", "id", "Strata"),
+            Compatible => ("data", "id", "OpenAI compatible"),
+        };
+        reply[list]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                if row["type"] == "embedding" {
+                    return None;
+                }
+                let id = row[key].as_str().filter(|v| !v.is_empty())?;
+                Some(
+                    json!({"engine":name,"file":format!("endpoint/{id}"),"name":id,
+            "context":row["context_length"].as_u64().or(row["max_model_len"].as_u64()),
+            "vision":row["capabilities"]["vision"],"instance":row["loaded_instances"][0]}),
+                )
+            })
+            .collect()
+    }
+    fn prepare(self, body: &mut Value) {
+        if let Some(map) = body.as_object_mut() {
+            if self != Basalt {
+                map.remove("session_id");
+            }
+            if !matches!(self, Basalt | Strata | Llama) {
+                for key in [
+                    "top_k",
+                    "reasoning_effort",
+                    "chat_template_kwargs",
+                    "cache_prompt",
+                ] {
+                    map.remove(key);
+                }
+            }
+            if self == Llama {
+                map.remove("reasoning_effort");
+            }
+        }
+    }
+    fn lifecycle(self, id: &str, load: bool) -> Option<(&'static str, Value)> {
+        Some(match (self, load) {
+            (Studio, true) => (
+                "/api/v1/models/load",
+                json!({"model":id,"echo_load_config":true}),
+            ),
+            (Studio, false) => ("/api/v1/models/unload", json!({"instance_id":id})),
+            (Ollama, _) => (
+                "/api/generate",
+                json!({"model":id,"stream":false,"keep_alive":if load{-1}else{0}}),
+            ),
+            (Basalt | Strata, true) => ("/v1/load", json!({"model":id})),
+            (Basalt | Strata, false) => ("/v1/unload", json!({"model":id})),
+            _ => return None,
+        })
+    }
+}
+pub fn native(file: &str) -> Kind {
+    let name = file.to_lowercase();
+    if name.ends_with(".basalt") {
+        Basalt
+    } else if name.ends_with(".gguf") {
+        Llama
+    } else {
+        Strata
+    }
+}
+pub fn props() -> Result<Value, String> {
+    api("/props", None)
+}
+pub fn endpoint() -> Option<Kind> {
+    match settings()["kind"].as_str() {
+        Some("managed") | None => None,
+        Some("studio") => Some(Studio),
+        Some("ollama") => Some(Ollama),
+        Some("llama") => Some(Llama),
+        Some("basalt") => Some(Basalt),
+        Some("strata") => Some(Strata),
+        _ => Some(Compatible),
+    }
+}
+pub fn validate(input: &str) -> Result<String, String> {
+    let u = Url::parse(input.trim()).map_err(|_| "Invalid server URL")?;
+    let local = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    if !(u.scheme() == "https" || local && u.scheme() == "http")
+        || !u.username().is_empty()
+        || u.password().is_some()
+        || u.query().is_some()
+        || u.fragment().is_some()
+    {
+        return Err("Use HTTPS or loopback HTTP without credentials, query or fragment.".into());
+    }
+    Ok(u.as_str()
+        .trim_end_matches('/')
+        .trim_end_matches("/v1")
+        .to_owned())
+}
+pub fn url(path: &str) -> Result<String, String> {
+    let Some(kind) = endpoint() else {
+        return Ok(format!("http://127.0.0.1:8080{path}"));
+    };
+    let raw = settings()["url"].as_str().ok_or("No server URL")?;
+    let base = validate(raw)?;
+    if kind == Compatible
+        && !raw.trim_end_matches('/').ends_with("/v1")
+        && Url::parse(raw).map_err(|_| "Invalid URL")?.path() != "/"
+    {
+        return Ok(format!(
+            "{base}{}",
+            path.strip_prefix("/v1").unwrap_or(path)
+        ));
+    }
+    Ok(format!("{base}{path}"))
+}
+fn api(path: &str, body: Option<Value>) -> Result<Value, String> {
+    let c = crate::transport::client(if body.is_some() { 300 } else { 5 })?;
+    let url = url(path)?;
+    let request = if let Some(body) = body {
+        c.post(url).json(&body)
+    } else {
+        c.get(url)
+    };
+    request
+        .headers(crate::credentials::headers()?)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.json())
+        .map_err(|e| e.to_string())
+}
+pub fn llama_count(prompt: &str) -> Result<u64, String> {
+    api(
+        "/tokenize",
+        Some(json!({"content":prompt,"parse_special":true})),
+    )?["tokens"]
+        .as_array()
+        .map(|a| a.len() as u64)
+        .ok_or("Missing tokens".into())
+}
+fn discover(kind: Kind) -> Result<Vec<Value>, String> {
+    let path = match kind {
+        Studio => "/api/v1/models",
+        Ollama => "/api/tags",
+        _ => "/v1/models",
+    };
+    Ok(kind.catalog(&api(path, None)?))
+}
+#[tauri::command]
+pub async fn models() -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(|| match endpoint() {
+        Some(k) => {
+            let rows=discover(k)?;
+            if matches!(k,Basalt|Strata){
+                static FIRST:std::sync::Once=std::sync::Once::new();
+                FIRST.call_once(||{
+                    if let Ok(v)=api("/v1/status",None){
+                        if v["loaded"]==true{
+                            if let Some(row)=rows.iter().find(|row|row["name"]==v["model"]){
+                                let mut status=json!({"file":row["file"],"id":row["name"],"attached":true,
+                                    "context":settings()["context"].as_u64().unwrap_or(4096)});
+                                status_fields(k,&mut status,&v);
+                                if let Ok(mut active)=ACTIVE.lock(){*active=Some(status)}
+                            }
+                        }
+                    }
+                });
+            }
+            Ok(rows)
+        },
+        None => Ok(crate::models()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn same_instance(kind: Kind, active: &Value, next: &Value) -> bool {
+    kind == Studio && next["instance"]["id"].is_string()
+        && active["id"] == next["instance"]["id"] && active["file"] == next["file"]
+}
+pub fn change(kind: Kind, file: Option<String>) -> Result<(), String> {
+    let mut active = ACTIVE.lock().map_err(|_| "Connection unavailable")?;
+    let next = if let Some(f) = file {
+        Some(
+            discover(kind)?
+                .into_iter()
+                .find(|v| v["file"] == f)
+                .ok_or("Unknown model")?,
+        )
+    } else {
+        None
+    };
+    if let Some(row) = active.as_ref() {
+        // Re-selecting the active instance must not unload it and reuse a stale ID.
+        if next.as_ref().is_some_and(|n| same_instance(kind, row, n)) {
+            return Ok(());
+        }
+        if let Some((path, body)) =
+            kind.lifecycle(row["id"].as_str().ok_or("Missing model")?, false)
+        {
+            let reply = api(path, Some(body))?;
+            if reply["loaded"] == true || reply["status"] == "busy" || reply["success"] == false {
+                return Err("Server did not release the current model".into());
+            }
+        }
+        *active = None;
+    }
+    let Some(row) = next else { return Ok(()) };
+    let name = row["name"].as_str().ok_or("Missing model")?;
+    let mut id = name.to_owned();
+    let mut context = row["context"].as_u64();
+    let mut caps = kind.capabilities();
+    caps["vision"] = row["vision"].clone();
+    if kind == Studio && row["instance"]["id"].is_string() {
+        id = row["instance"]["id"].as_str().unwrap().into();
+        context = row["instance"]["config"]["context_length"].as_u64();
+    } else if let Some((p, b)) = kind.lifecycle(name, true) {
+        let response = api(p, Some(b))?;
+        if kind == Studio {
+            id = response["instance_id"]
+                .as_str()
+                .ok_or("Missing LM Studio instance ID")?
+                .into();
+            context = response["load_config"]["context_length"].as_u64();
+        }
+    }
+    if kind == Llama {
+        if let Ok(props) = api("/props", None) {
+            context = props["default_generation_settings"]["n_ctx"]
+                .as_u64()
+                .or(context);
+            caps["vision"] = props["modalities"]["vision"].clone();
+        }
+    } else if kind == Ollama {
+        if let Ok(ps) = api("/api/ps", None) {
+            context = ps["models"]
+                .as_array()
+                .and_then(|a| a.iter().find(|v| v["name"] == name))
+                .and_then(|v| v["context_length"].as_u64());
+        }
+        if let Ok(info) = api("/api/show", Some(json!({"model":name}))) {
+            if let Some(c) = info["capabilities"].as_array() {
+                caps["vision"] = json!(c.iter().any(|v| v == "vision"))
+            }
+        }
+    }
+    *active = Some(json!({"file":row["file"],"id":id,"caps":caps,
+        "context":context.or(settings()["context"].as_u64()).unwrap_or(4096)}));
+    if matches!(kind, Basalt | Strata) {
+        if let Ok(v) = api("/v1/status", None) {
+            status_fields(kind, active.as_mut().unwrap(), &v)
+        }
+    }
+    Ok(())
+}
+pub fn status_fields(kind: Kind, s: &mut Value, v: &Value) {
+    let ctx = v["context"]["max_positions"]
+        .as_u64()
+        .or_else(|| v["context"]["native"].as_u64())
+        .or_else(|| {
+            [
+                "cache_max_tokens",
+                "context_length",
+                "n_ctx",
+                "max_context",
+                "ctx_size",
+                "context_size",
+            ]
+            .iter()
+            .find_map(|key| v[*key].as_u64())
+        });
+    if let Some(n) = ctx.filter(|&n| n > 0) {
+        s["context"] = json!(n)
+    }
+    s["caps"] = kind.capabilities();
+    s["caps"]["vision"] = v["vision"]["enabled"].clone();
+    s["mtp"] = v["ling32"]["mtp"]["acceptance"].clone();
+}
+pub fn status() -> Result<Value, String> {
+    Ok(ACTIVE
+        .try_lock()
+        .map_err(|_| "Server busy")?
+        .clone()
+        .unwrap_or_else(|| json!({"file":null,"id":null})))
+}
+pub fn running() -> Result<(), String> {
+    status()?["id"]
+        .as_str()
+        .map(|_| ())
+        .ok_or("Select a server model first".into())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn contracts() {
+        let model = json!({"file":"endpoint/m","instance":{"id":"m-1"}});
+        assert!(same_instance(Studio, &json!({"file":"endpoint/m","id":"m-1"}), &model));
+        assert!(!same_instance(Studio, &json!({"file":"endpoint/m","id":"m-2"}), &model));
+        assert_eq!(native("test.GGUF"), Llama);
+        assert_eq!(native("test.basalt"), Basalt);
+        assert_eq!(native("launch/a.json"), Strata);
+        let mut s = json!({});
+        status_fields(
+            Strata,
+            &mut s,
+            &json!({"context":{"native":65536},"vision":{"enabled":false},"ling32":{"mtp":{"acceptance":0.6}}}),
+        );
+        assert_eq!(s["context"], 65536);
+        assert_eq!(s["mtp"], 0.6);
+        assert_eq!(s["caps"]["vision"], false);
+        assert_eq!(
+            Studio.lifecycle("m", true).unwrap().1["echo_load_config"],
+            true
+        );
+        assert_eq!(
+            Studio.catalog(&json!({"models":[{"key":"m"}]}))[0]["file"],
+            "endpoint/m"
+        );
+        assert_eq!(
+            Ollama.catalog(&json!({"models":[{"name":"m"}]}))[0]["name"],
+            "m"
+        );
+        assert_eq!(Studio.lifecycle("x", false).unwrap().1["instance_id"], "x");
+        assert_eq!(Ollama.lifecycle("x", false).unwrap().1["keep_alive"], 0);
+        let mut b = json!({"session_id":"s","reasoning_effort":"none","top_k":20,"messages":[]});
+        Basalt.prepare(&mut b);
+        assert_eq!(b["session_id"], "s");
+        Compatible.prepare(&mut b);
+        assert_eq!(b, json!({"messages":[]}));
+        assert!(validate("http://example.com").is_err());
+        assert!(validate("https://secret@example.com").is_err());
+        assert_eq!(
+            validate("http://127.0.0.1:8080/v1/").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+    }
+}

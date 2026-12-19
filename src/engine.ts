@@ -1,0 +1,127 @@
+import {invoke} from './ipc'
+import {notify} from './notify'
+
+import {setContext} from './protocol'
+type Status = { pid?:number|null,mtp?:number,context?:number,vramTotal?:number,caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
+const launch=document.querySelector<HTMLButtonElement>('#launch')!
+const unload=document.querySelector<HTMLButtonElement>('#unload')!
+const phase=document.querySelector<HTMLElement>('#phase')!
+const alert=document.querySelector<HTMLElement>('#engineError')!
+let active:Status={file:null,id:null,vram:null,ram:null}
+let selection=''
+let onAttach:((file:string,id:string|null)=>void)|undefined
+let changing=''
+export const engineChanging=()=>Boolean(changing)
+let pendingLoad=false
+let timer:number|undefined
+let generation=0
+let engineEpoch=0
+let locked=false
+
+export function gauge(el:HTMLElement,ratio:number){
+  const pct=Math.min(100,ratio*100)
+  el.style.setProperty('--fill',pct+'%')
+  el.classList.toggle('warn',pct>=72&&pct<90)
+  el.classList.toggle('crit',pct>=90)
+}
+export function running(){
+  if(changing||!active.file||!active.id||active.file!==selection)return null
+  return {model:active.id,cacheKey:JSON.stringify([active.file,active.id,active.pid,engineEpoch]),vision:active.caps?.vision,count:active.caps?.count,basalt:active.caps?.basalt??active.file.toLowerCase().endsWith('.basalt')}
+}
+export function lockEngine(value:boolean){
+  locked=value
+  document.querySelector<HTMLButtonElement>('#models')!.disabled=value
+  display()
+}
+
+function display(){
+  launch.textContent=active.file?'Switch':'Launch'
+  launch.hidden=!!active.file && active.file===selection
+  launch.disabled=locked || !!changing || !selection || active.file===selection
+  unload.hidden=!active.file||active.caps?.unload===false
+  document.getElementById('topK')!.parentElement!.hidden=active.caps?.topK===false
+  document.getElementById('effort')!.parentElement!.hidden=active.caps?.reasoning===false
+  unload.disabled=locked || !!changing
+  document.dispatchEvent(new Event('enginechange'))
+  phase.textContent=changing || (active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')
+  phase.title=active.id || phase.textContent
+  const mtp=document.getElementById('mtp')!
+  mtp.hidden=typeof active.mtp!=='number'
+  if(!mtp.hidden)mtp.textContent='MTP '+Math.round(active.mtp!*100)+'%'
+  phase.parentElement!.classList.toggle('ready',!!active.id && !changing)
+  phase.parentElement!.classList.toggle('busy',!!changing || !!active.file && !active.id)
+  for(const key of ['vram','ram'] as const){
+    const value=active[key]
+    document.getElementById(key)!.textContent=key.toUpperCase()+' '+(value===null?'—':(value/1024).toFixed(1)+'G')
+  }
+  gauge(document.getElementById('vram')!,active.vramTotal?(active.vram??0)/active.vramTotal:0)
+}
+export function selectionChanged(file:string){
+  selection=file
+  display()
+}
+export function report(reason:unknown){
+  const text=String(reason)
+  alert.textContent=text
+  alert.title='Dismiss'
+  alert.hidden=false
+  notify({title:'Pumice error',body:text,kind:'error',onlyUnfocused:true})
+}
+async function refresh(){
+  const cycle=++generation
+  clearTimeout(timer)
+  if(document.hidden || changing) return
+  try{
+    const status=await invoke<Status>('inspect')
+    if(cycle!==generation)return
+    const wasLoading=pendingLoad || (!!active.file && !active.id)
+    const connected=status.attached && status.file && active.file!==status.file
+    if(active.id!==status.id||active.file!==status.file||active.pid!==status.pid)engineEpoch++
+    active=status
+    setContext(status.context)
+    if(!locked){
+      const usage=document.getElementById('usage')!
+      const size=status.context||131072
+      usage.textContent=(usage.textContent??'—').split(' / ')[0]+' / '+(size%1024===0?size/1024+'K':size.toLocaleString('en-US'))
+    }
+    if(connected&&status.file)onAttach?.(status.file,status.id)
+    if(status.id && wasLoading){
+      pendingLoad=false
+      notify({title:'Model loaded',body:status.id,kind:'ok'})
+    }else if(!status.file){
+      pendingLoad=false
+    }
+  }catch(reason){
+    if(cycle!==generation)return
+    pendingLoad=false
+    active={...active,file:null,id:null}
+    report(reason)
+  }
+  display()
+  if(!document.hidden)timer=window.setTimeout(refresh,active.file && !active.id?1500:5000)
+}
+async function change(file:string|null){
+  if(changing||locked)return
+  ++generation
+  engineEpoch++
+  clearTimeout(timer)
+  alert.hidden=true
+  pendingLoad=!!file
+  changing=file?(active.file?'Switching…':'Starting…'):'Freeing GPU…'
+  display()
+  try{await invoke('control',{file})}
+  catch(reason){pendingLoad=false;report(reason)}
+  finally{
+    changing=''
+    display()
+    await refresh()
+  }
+}
+export function startMonitor(attached:(file:string,id:string|null)=>void){
+  onAttach=attached
+  alert.onclick=()=>alert.hidden=true
+  launch.onclick=()=>{if(selection)void change(selection)}
+  unload.onclick=()=>void change(null)
+  document.addEventListener('visibilitychange',refresh)
+  void refresh()
+}

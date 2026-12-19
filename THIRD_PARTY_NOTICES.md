@@ -1,0 +1,15 @@
+# Third-party notices
+
+The MIT grant in LICENSE covers original Pumice work. Third-party components retain their own terms. Pumice is an independent client. Engine and model names identify compatibility only.
+
+## Application artwork
+
+The project uses the supplied Pumice stone mark (pumice.png), squircle icons and installer artwork (src-tauri/icons), and inline controls and contours (src/art.ts). The Windows ICO includes dedicated small frames. Preserve the original ICO when regenerating other icon sizes. No third-party icon pack is required.
+
+## Software components
+
+See [the license inventory](src-tauri/THIRD_PARTY_LICENSES.txt) in the source tree, or THIRD_PARTY_LICENSES.txt beside the executable. Keep it with binary distributions. The inventory includes the Windows Rust dependency tree, frontend runtime packages, WebView2 loader notices and installer notices. It also includes some build-time components and alternative license options.
+
+Unmodified Mozilla Public License components include cssparser, cssparser-macros, dtoa-short, option-ext and selectors. Obtain corresponding source from the version-specific crates.io download links in the inventory. See [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). The distribution uses the system [WebView2 runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
+
+No weights, inference engines, GPU runtime packages or development kits are distributed. Obtain these separately under their respective terms. Recheck the inventory when dependencies or installer tools change.

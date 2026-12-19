@@ -1,0 +1,375 @@
+import {JSDOM,VirtualConsole} from 'jsdom'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {setTimeout as wait} from 'node:timers/promises'
+import {cleanAppearance,defaultAppearance,onAccent} from './src/appearance.ts'
+import {shortcutFromEvent} from './src/shortcut.ts'
+import {encodeWav} from './src/speech.ts'
+
+// Pure helpers
+const press=(code,mods={},key='')=>shortcutFromEvent({code,key,ctrlKey:false,altKey:false,shiftKey:false,metaKey:false,...mods})
+assert.equal(press('KeyB',{ctrlKey:true,altKey:true}),'Ctrl+Alt+B')
+assert.equal(press('Digit1',{metaKey:true,shiftKey:true}),'Shift+Super+1')
+assert.equal(press('ControlLeft',{ctrlKey:true}),null)
+assert.equal(press('Tab',{},'Tab'),null)
+assert.equal(press('KeyA',{shiftKey:true}),null)
+assert.equal(press('Backspace',{},'Backspace'),'')
+assert.equal(onAccent('#ffa472'),'#20170e')
+assert.equal(onAccent('#1b2a8a'),'#ffffff')
+assert.deepEqual(cleanAppearance(undefined),defaultAppearance)
+assert.deepEqual(cleanAppearance({theme:'toString',accent:'red',font:' ',size:NaN,width:9999}),{...defaultAppearance,width:1400})
+const wav=Buffer.from(encodeWav(new Float32Array([0,1,-2])))
+assert.equal(wav.toString('latin1',0,4)+wav.toString('latin1',8,16),'RIFFWAVEfmt ')
+assert.equal(wav.readUInt32LE(24),16000)
+assert.deepEqual([wav.length,wav.readInt16LE(44),wav.readInt16LE(46),wav.readInt16LE(48)],[50,0,32767,-32767])
+
+const html=readFileSync('dist/index.html','utf8')
+const bundle=readFileSync('dist'+html.match(/src="(\/assets\/[^"]+\.js)"/)[1],'utf8')
+const user=text=>({role:'user',text})
+async function boot(workspace,mocks={},storage={}){
+  const {window:w}=new JSDOM(html,{url:'http://tauri.localhost/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:new VirtualConsole()})
+  const app={w,log:[],streams:[],saved:null,channel:null}
+  app.el=q=>w.document.querySelector(q)
+  app.click=q=>app.el(q).click()
+  app.change=(q,value,event='change')=>{app.el(q).value=value;app.el(q).dispatchEvent(new w.Event(event))}
+  app.sent=cmd=>app.log.filter(([name])=>name===cmd).map(([,args])=>args)
+  app.emit=event=>app.channel.onmessage(event===''?'':JSON.stringify(event))
+  app.delta=d=>app.emit({choices:[{delta:d}]})
+  app.finish=()=>{app.channel.onmessage('[DONE]');app.emit('')}
+  app.vars=name=>w.document.documentElement.style.getPropertyValue(name)
+  w.HTMLDialogElement.prototype.showModal??=function(){this.open=true}
+  w.HTMLDialogElement.prototype.close??=function(){this.open=false}
+  w.structuredClone=structuredClone
+  w.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
+    app.log.push([cmd,structuredClone(cmd==='stream'?{}:args)])
+    if(cmd in mocks)return mocks[cmd](args)
+    switch(cmd){
+      case 'connection_info':return {kind:'managed'}
+      case 'workspace':return structuredClone(workspace)
+      case 'models':return [{file:'m.basalt',engine:'Basalt-Ada',name:'m'}]
+      case 'inspect':return {attached:true,file:'m.basalt',id:'m',ram:1,vram:1}
+      case 'save':app.saved=JSON.parse(JSON.stringify(args.state));return
+      case 'count':return 10
+      case 'stream':app.streams.push(JSON.parse(JSON.stringify(args.body)));app.channel=args.channel;return
+      case 'auto_backup':return {path:null,nextMs:3_600_000}
+      case 'journal_load':return null
+      case 'stop':app.emit('');return
+      case 'set_mini':case 'set_shortcut':case 'journal_save':case 'restore_backup':case 'proxy':case 'tool_cancel':return
+      case 'list_backups':return [{name:'pumice-auto-1.json',at:1,size:2048},{name:'pumice-before-restore-1.json',at:0,size:10}]
+    }
+    throw Error('Unmocked '+cmd)
+  }}
+  for(const [key,value] of Object.entries(storage))w.localStorage.setItem(key,value)
+  w.eval(bundle)
+  await wait(40)
+  return app
+}
+const base={revision:1,selected:'m.basalt',active:'',chats:[]}
+// KV notice uses existing telemetry only. No inference, inspection or save on dismissal.
+{
+  let pid=100
+  const turns=[user('first'),{role:'assistant',text:'reply'},user('next'),{role:'assistant',text:'long',total:84000}]
+  const app=await boot({...base,active:'big',chats:[{id:'big',draft:'',files:[],turns}]},{
+    inspect:()=>({attached:true,file:'m.basalt',id:'m',pid,ram:1,vram:1})
+  })
+  const notice=app.el('#kvNotice')
+  assert.equal(notice.hidden,false)
+  assert.equal(app.el('#kvCompact').disabled,false)
+  assert.equal(app.sent('stream').length,0)
+  assert.equal(app.sent('count').length,0)
+  const n=app.log.length
+  app.click('#kvDismiss')
+  app.w.document.dispatchEvent(new app.w.Event('enginechange'))
+  assert.equal(notice.hidden,true)
+  assert.equal(app.log.length,n)
+  app.change('#draft','more','input')
+  app.click('#send')
+  await wait(20)
+  assert.equal(notice.hidden,true)
+  app.delta({content:'answer'})
+  app.emit({usage:{total_tokens:84000,completion_tokens:5},timings:{prompt_per_second:6000,predicted_per_second:17}})
+  app.finish()
+  await wait(20)
+  assert.equal(notice.hidden,true)
+  pid++
+  app.w.document.dispatchEvent(new app.w.Event('visibilitychange'))
+  await wait(15)
+  assert.equal(notice.hidden,false)
+  assert.equal(app.el('#kvCost').textContent,'~84K tokens · est. ~14s prefill')
+  app.click('#kvNew')
+  assert.equal(notice.hidden,true)
+  app.w.close()
+}
+
+// Update checks must be local opt-in, even when importing a workspace.
+{
+  const offer={version:'1.2.3',notes:'<img src=x> Release notes',portable:false}
+  const mocks={check_update:()=>offer,install_update:()=>{throw Error('Signature rejected')}}
+  const a=await boot({...base,checkUpdates:true},mocks)
+  assert.equal(a.sent('check_update').length,0)
+  a.click('#checkNow')
+  await wait(10)
+  assert.equal(a.el('#checkUpdates').checked,false)
+  assert.match(a.el('#updateTitle').textContent,/1\.2\.3/)
+  assert.equal(a.el('#updateNotes').textContent,offer.notes)
+  assert.equal(a.el('#updateNotes img'),null)
+  assert.equal(a.sent('install_update').length,0)
+  a.click('#installUpdate')
+  await wait(10)
+  assert.equal(a.sent('install_update')[0].version,offer.version)
+  assert.match(a.el('#updateAction').textContent,/Signature rejected/)
+  assert.equal(a.el('#updateProgress').open,false)
+  a.click('#checkUpdates')
+  await wait(10)
+  assert.equal(a.w.localStorage.getItem('pumice.updates.enabled'),'yes')
+  assert.equal(a.sent('check_update').length,2)
+  a.w.close()
+  const consent={'pumice.updates.enabled':'yes'}
+  const b=await boot(base,mocks,{...consent,'pumice.updates.lastCheck':String(Date.now())})
+  assert.equal(b.sent('check_update').length,0)
+  b.w.close()
+  const c=await boot(base,{check_update:()=>({...offer,portable:true})},consent)
+  assert.equal(c.sent('check_update').length,1)
+  assert.equal(c.el('#installUpdate').hidden,true)
+  c.click('#dismissUpdate')
+  assert.equal(c.el('#updateBanner').hidden,true)
+  c.w.close()
+  const d=await boot(base,{check_update:()=>{throw Error('Updates are not configured for this build.')}})
+  d.click('#checkNow')
+  await wait(10)
+  assert.match(d.el('#updateStatus').textContent,/not configured/)
+  assert.equal(d.el('#updateBanner').hidden,true)
+  d.w.close()
+}
+
+
+// Loading metadata must not read an inactive conversation until it is opened.
+{
+  const chats=[{id:'lazy',_lazy:true,title:'Archived draft',_preview:'snippet'}]
+  const app=await boot({...base,chats},{
+    load_chat:({chatId})=>({id:chatId,draft:'restored from disk',turns:[],files:[]}),
+    save:()=>true,
+    inspect:()=>({attached:true,file:'m.basalt',id:'m',ram:null,vram:null,context:8192,
+      caps:{basalt:false,count:false,reasoning:false,topK:false,unload:false}})
+  })
+  assert.equal(app.sent('load_chat').length,0)
+  assert.ok(app.el('#effort').parentElement.hidden)
+  assert.ok(app.el('#topK').parentElement.hidden)
+  assert.ok(app.el('#unload').hidden)
+  assert.match(app.el('#usage').textContent,/8K/)
+  const pick=()=>[...app.w.document.querySelectorAll('nav button')].find(b=>b.textContent.includes('Archived draft')).click()
+  pick()
+  await wait(25)
+  assert.equal(app.el('#draft').value,'restored from disk')
+  app.click('#new')
+  await wait(25)
+  pick()
+  await wait(25)
+  assert.equal(app.sent('load_chat').length,2)
+  app.w.close()
+}
+
+// Closing without a running engine must flush a pending draft before exiting.
+{
+  const app=await boot(base,{quit:()=>{}})
+  app.change('#draft','draft survives exit','input')
+  app.w.dispatchEvent(new app.w.Event('pumice-flush'))
+  await wait(30)
+  assert.equal(app.saved.chats[0].draft,'draft survives exit')
+  assert.ok(app.log.findIndex(([k])=>k==='save')<app.log.findIndex(([k])=>k==='quit'))
+  app.w.close()
+}
+
+// Appearance, shortcut, mini window and backups
+{
+  const app=await boot(base)
+  const {el,click,change,vars}=app
+  assert.equal(vars('--page'),'#0c0c0e')
+  assert.equal(vars('--accent'),'#ffa472')
+  change('#theme','pine')
+  assert.equal(vars('--page'),'#0b0f0d')
+  assert.equal(vars('--accent'),'#7ed9a7')
+  change('#accentHex','1B2A8A')
+  assert.equal(vars('--accent'),'#1b2a8a')
+  assert.equal(vars('--on-accent'),'#ffffff')
+  change('#accentHex','nope')
+  assert.equal(el('#accentHex').value,'#1b2a8a')
+  change('#fontFamily','Bad"; Font')
+  assert.equal(vars('--font'),`"Bad; Font",'Segoe UI',sans-serif`)
+  // Dragging previews at once and saves on release.
+  await wait(10)
+  const revision=app.saved.revision
+  change('#chatWidth','1000','input')
+  assert.equal(vars('--measure'),'1000px')
+  await wait(10)
+  assert.equal(app.saved.revision,revision)
+  change('#chatWidth','1000')
+  change('#chatSize','18')
+  await wait(10)
+  assert.deepEqual(app.saved.appearance,{theme:'pine',accent:'#1b2a8a',font:'Bad"; Font',size:18,width:1000})
+
+  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+B'})
+  el('#shortcut').dispatchEvent(new app.w.KeyboardEvent('keydown',{code:'F9',key:'F9',altKey:true,cancelable:true}))
+  await wait(10)
+  assert.equal(app.saved.shortcut,'Alt+F9')
+  click('#mini')
+  await wait(10)
+  assert.ok(app.w.document.documentElement.classList.contains('mini'))
+  assert.deepEqual(app.sent('set_mini').at(-1),{on:true})
+  click('#mini')
+  await wait(10)
+  assert.ok(!app.w.document.documentElement.classList.contains('mini'))
+
+  assert.deepEqual(app.sent('auto_backup')[0],{hours:24,keep:10})
+  change('#backupHours','0')
+  await wait(10)
+  assert.match(el('#backupStatus').textContent,/off/)
+  assert.equal(app.sent('auto_backup').length,1)
+  click('#restoreOpen')
+  await wait(10)
+  assert.match(el('#restoreList').textContent,/Automatic · 2(\.0)? K.*Before a restore/)
+  click('.restore-row button')
+  await wait(20)
+  assert.deepEqual(app.sent('restore_backup'),[{name:'pumice-auto-1.json'}])
+  // No microphone API here, so voice input reports that and nothing breaks.
+  click('#mic')
+  await wait(10)
+  assert.match(el('#toasts').textContent,/Voice input is unavailable/)
+  app.w.close()
+}
+
+// Offline drive, a taken shortcut and a damaged workspace all degrade safely
+{
+  const app=await boot(base,{
+    auto_backup(){throw 'Backup drive unavailable.'},
+    set_shortcut(){throw 'Ctrl+Alt+B is already used by another app.'}
+  })
+  assert.match(app.el('#backupStatus').textContent,/unavailable.*Retrying/)
+  assert.match(app.el('#shortcutStatus').textContent,/already used/)
+  app.w.close()
+  const broken=await boot(base,{workspace(){throw 'expected value at line 1'}})
+  broken.click('#error button')
+  await wait(10)
+  assert.ok(broken.el('.restore-row'))
+  broken.click('.restore-row button')
+  await wait(10)
+  assert.equal(broken.sent('restore_backup').length,1)
+  assert.equal(broken.sent('save').length,0)
+  broken.w.close()
+}
+
+// The journal follows the stream and is removed only after the reply is saved
+{
+  const app=await boot(base)
+  app.change('#draft','Hi','input')
+  app.click('#send')
+  await wait(30)
+  app.delta({content:'partial '})
+  await wait(20)
+  const first=app.sent('journal_save').at(-1).entry
+  assert.equal(first.turn.text,'partial ')
+  assert.ok(app.saved.chats[0].nodes[first.nodeId])
+  app.delta({content:'fast'})
+  assert.equal(app.sent('journal_save').length,1)
+  await wait(520)
+  app.delta({content:' more'})
+  await wait(20)
+  assert.equal(app.sent('journal_save').at(-1).entry.turn.text,'partial fast more')
+  app.finish()
+  await wait(30)
+  assert.equal(app.sent('journal_save').at(-1).entry,null)
+  const order=app.log.map(([cmd])=>cmd)
+  assert.ok(order.lastIndexOf('save')<order.lastIndexOf('journal_save'))
+  assert.equal(app.saved.chats[0].turns.at(-1).text,'partial fast more')
+
+  // Temporary chats never reach the disk.
+  const before=app.sent('journal_save').length
+  app.click('#newTemp')
+  app.change('#draft','Secret','input')
+  app.click('#send')
+  await wait(30)
+  await wait(520)
+  app.delta({content:'hidden'})
+  await wait(20)
+  app.finish()
+  await wait(30)
+  assert.equal(app.sent('journal_save').length,before)
+  app.w.close()
+}
+
+// Interrupted replies
+const reply=(text,extra={})=>({role:'assistant',text,model:'m',...extra})
+const interrupted=()=>{
+  const u=user('Question'),a=reply('')
+  return {...base,active:'c',chats:[{id:'c',draft:'unsent',files:[],title:'Chat',turns:[u,a],
+    nodes:{u:{id:'u',parentId:null,turn:u},a:{id:'a',parentId:'u',turn:a}},rootIds:['u'],activeChild:{__root__:'u',u:'a'},leafId:'a'}]}
+}
+const journal=turn=>({journal_load:()=>({chatId:'c',nodeId:'a',title:'Chat',turn})})
+{
+  const app=await boot(interrupted(),journal(reply('Half an ans')))
+  assert.equal(app.el('#recovery').hidden,false)
+  assert.equal(app.sent('journal_save').length,0)
+  app.click('#recoveryRestore')
+  await wait(20)
+  assert.equal(app.el('#recovery').hidden,true)
+  assert.match(app.el('.assistant').textContent,/Half an ans[\s\S]*Interrupted/)
+  assert.equal(app.saved.chats[0].nodes.a.turn.text,'Half an ans')
+  assert.equal(app.sent('journal_save').at(-1).entry,null)
+  app.w.close()
+}
+{
+  const app=await boot(interrupted(),journal(reply('Half an ans')))
+  app.click('#recoveryResume')
+  await wait(40)
+  const sent=app.streams[0].messages
+  assert.deepEqual(sent.map(m=>m.role),['user','assistant','user'])
+  assert.equal(sent[1].content,'Half an ans')
+  assert.match(sent[2].content,/Continue exactly/)
+  assert.equal(app.el('#draft').value,'unsent')
+  app.delta({content:'wer.'})
+  app.finish()
+  await wait(30)
+  assert.deepEqual(app.saved.chats[0].turns.map(t=>t.text).filter((_,i)=>i%2),['Half an ans','wer.'])
+  app.w.close()
+}
+{
+  // Only reasoning arrived, so Resume asks the same question again.
+  const app=await boot(interrupted(),journal(reply('',{thought:'hmm'})))
+  app.click('#recoveryResume')
+  await wait(40)
+  assert.deepEqual(app.streams[0].messages.map(m=>m.content),['Question'])
+  app.finish()
+  await wait(20)
+  assert.equal(app.saved.chats[0].nodes.a.turn.thought,'hmm')
+  app.w.close()
+}
+{
+  // Sending something new first must not overwrite the recovered text.
+  const app=await boot(interrupted(),journal(reply('Half an ans')))
+  app.click('#send')
+  await wait(40)
+  app.delta({content:'New'})
+  app.finish()
+  await wait(30)
+  assert.equal(app.saved.chats[0].nodes.a.turn.text,'Half an ans')
+  app.w.close()
+}
+{
+  // The original chat is gone.
+  const app=await boot(base,journal(reply('Half an ans')))
+  app.click('#recoveryRestore')
+  await wait(20)
+  assert.equal(app.saved.chats[0].title,'Recovered · Chat')
+  assert.equal(app.saved.chats[0].turns[0].text,'Half an ans')
+  app.w.close()
+}
+{
+  // The reply was saved and only the cleanup was missed.
+  const done=interrupted()
+  done.chats[0].nodes.a.turn=reply('Complete answer',{total:20})
+  const app=await boot(done,journal(reply('Complete')))
+  assert.equal(app.el('#recovery').hidden,true)
+  assert.equal(app.sent('journal_save').at(-1).entry,null)
+  app.w.close()
+}
+console.log('Passed: Milestone 10 (appearance, shortcut, mini window, backups and restore, offline drive, damaged workspace, journal, Restore and Resume)')
