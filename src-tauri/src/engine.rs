@@ -1,7 +1,9 @@
 use crate::{data, listener, models, read_json, transport};
 use serde_json::{json, Value};
 use std::{
-    fs, io, mem,
+    fs,
+    io::{self, Write},
+    mem,
     net::TcpListener,
     os::windows::{
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -707,11 +709,48 @@ impl Manager {
                 status = state.report(None);
             }
         }
-        status["vramTotal"] = json!(total());
-        status["vram"] = json!(gpu());
-        status["ram"] = json!(ram());
+        hardware(&mut status);
         Ok(status)
     }
+}
+// Prefer the engine's own reading: it names the right card and covers AMD under Strata.
+fn hardware(status: &mut Value) {
+    if status["vramTotal"].is_null() {
+        let nvml = memory();
+        status["vram"] = json!(nvml.map(|v| v.0));
+        status["vramTotal"] = json!(nvml.map(|v| v.1));
+        status["vramSource"] = json!(nvml.map(|_| "NVIDIA driver"));
+    }
+    status["ram"] = json!(ram());
+}
+fn engine_hardware(status: &mut Value, reply: &Value) {
+    if let Some((used, total)) = crate::adapters::engine_memory(reply) {
+        status["vram"] = json!(used);
+        status["vramTotal"] = json!(total);
+        status["vramSource"] = json!("engine");
+    }
+}
+// Log a change once. Polling repeats the same answer every few seconds.
+fn note_missing(status: &Value) {
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let found = status["missing"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .map(|_| format!("{} did not report {}. Using fallback values.", status["id"], status["missing"]));
+    let Ok(mut last) = LAST.lock() else { return };
+    let text = found.unwrap_or_default();
+    if *last == text {
+        return;
+    }
+    if !text.is_empty() {
+        let path = data().join("pumice.log");
+        let full = fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024);
+        let file = fs::OpenOptions::new().create(true).append(!full).write(true).truncate(full).open(path);
+        if let Ok(mut file) = file {
+            let _ = writeln!(file, "{} warning: {text}", crate::utc_stamps().0);
+        }
+    }
+    *last = text;
 }
 fn details(file: &str, status: &mut Value) {
     use crate::adapters::{self, EngineAdapter, Kind};
@@ -724,11 +763,15 @@ fn details(file: &str, status: &mut Value) {
             status["caps"]["vision"] = props["modalities"]["vision"].clone();
         }
         if status["context"].is_null() {
-            status["context"] = json!(4096)
+            status["context"] = json!(4096);
+            status["missing"] = json!(["context"]);
         }
     } else {
-        adapters::status_fields(kind, status, &transport::status().unwrap_or_default());
+        let reply = transport::status().unwrap_or_default();
+        adapters::status_fields(kind, status, &reply);
+        engine_hardware(status, &reply);
     }
+    note_missing(status);
 }
 
 // NSIS exits the app directly, bypassing the normal quit command.
@@ -845,11 +888,15 @@ pub async fn control(file: Option<String>) -> Result<(), String> {
 #[tauri::command]
 pub async fn inspect() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        if crate::adapters::endpoint().is_some() {
+        if let Some(kind) = crate::adapters::endpoint() {
             let mut s = crate::adapters::status()?;
-            s["vramTotal"] = json!(total());
-            s["vram"] = json!(gpu());
-            s["ram"] = json!(ram());
+            if s["id"].is_string() && s["busy"] != true {
+                if let Some(reply) = crate::adapters::poll(kind) {
+                    engine_hardware(&mut s, &reply);
+                }
+                note_missing(&s);
+            }
+            hardware(&mut s);
             return Ok(s);
         }
         // A switch in progress already knows its engine. Do not wait for it.
@@ -912,7 +959,7 @@ mod tests {
             return;
         };
         let delay = Duration::from_millis(delay.parse().unwrap());
-        use std::io::{Read, Write};
+        use std::io::Read;
         let server = TcpListener::bind(("127.0.0.1", crate::connection::port())).unwrap();
         for socket in server.incoming() {
             let mut socket = socket.unwrap();

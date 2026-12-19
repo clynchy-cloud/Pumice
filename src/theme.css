@@ -82,6 +82,7 @@ option{background:var(--surface)}
 .starters button:hover{border-color:rgb(from var(--accent) r g b/.35)}
 .starters [data-icon] svg{width:16px;height:16px}
 .metrics{min-height:46px;flex-wrap:wrap;white-space:nowrap;color:var(--muted);font:12px Consolas,monospace;justify-content:center;gap:4px 16px}
+#engineNotice{color:var(--accent)}
 .metrics>:is(#latency,#usage,#vram,#ram){border-left:1px solid var(--edge);padding-left:16px}
 /* Bars are pseudo-elements, so text updates cannot remove them. */
 :is(#usage,#vram){--tone:var(--ok);display:flex;align-items:center;gap:7px}

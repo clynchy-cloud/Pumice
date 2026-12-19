@@ -1,8 +1,8 @@
 import {invoke} from './ipc'
 import {notify} from './notify'
 
-import {setContext} from './protocol'
-type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
+import {limit,setContext} from './protocol'
+type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
 const launch=document.querySelector<HTMLButtonElement>('#launch')!
 const unload=document.querySelector<HTMLButtonElement>('#unload')!
 const phase=document.querySelector<HTMLElement>('#phase')!
@@ -54,6 +54,17 @@ function display(){
     const value=active[key]
     document.getElementById(key)!.textContent=key.toUpperCase()+' '+(value===null?'—':(value/1024).toFixed(1)+'G')
   }
+  document.getElementById('vram')!.title=active.vram===null?'No GPU memory reading. The engine and the NVIDIA driver report none.':
+    `GPU memory ${Math.round(active.vram)} / ${Math.round(active.vramTotal??0)} MiB, from the ${active.vramSource??'NVIDIA driver'}`+
+    (active.kvCapacity?`\nKV cache capacity: ${active.kvCapacity.toLocaleString('en-US')} tokens`:'')
+  const notice=document.getElementById('engineNotice')!
+  const missing=active.id?active.missing??[]:[]
+  notice.hidden=!missing.length
+  notice.textContent=missing.includes('context')?'Context assumed':'Status incomplete'
+  notice.title=[
+    missing.includes('context')?`The engine did not report its context size. Using ${limit.toLocaleString('en-US')} tokens.`:'',
+    missing.includes('vision')?'The engine did not report image support. Images may be rejected.':''
+  ].filter(Boolean).join('\n')
   gauge(document.getElementById('vram')!,active.vramTotal?(active.vram??0)/active.vramTotal:0)
 }
 export function selectionChanged(file:string){
@@ -82,6 +93,13 @@ async function refresh(){
       return
     }
     const wasLoading=pendingLoad || (!!active.file && !active.id)
+    // One unanswered poll must not reset a limit this engine already reported.
+    if(status.id&&status.id===active.id&&status.file===active.file&&status.missing?.length){
+      const vision=active.caps?.vision
+      if(status.missing.includes('context')&&!active.missing?.includes('context')&&active.context)status.context=active.context
+      if(status.missing.includes('vision')&&!active.missing?.includes('vision')&&status.caps&&typeof vision==='boolean')status.caps.vision=vision
+      status.missing=status.missing.filter(field=>active.missing?.includes(field)||(field==='context'?!active.context:typeof vision!=='boolean'))
+    }
     const connected=status.attached && status.file && active.file!==status.file
     if(active.id!==status.id||active.file!==status.file||active.pid!==status.pid)engineEpoch++
     active=status

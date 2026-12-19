@@ -315,12 +315,12 @@ fn replace(kind: Kind, file: Option<String>) -> Result<(), String> {
             }
         }
     }
+    let missing = context.is_none().then_some("context");
     let mut selected = json!({"file":row["file"],"id":id,"caps":caps,
+        "missing":missing.into_iter().collect::<Vec<_>>(),
         "context":context.or(settings()["context"].as_u64()).unwrap_or(4096)});
     if matches!(kind, Basalt | Strata) {
-        if let Ok(v) = api("/v1/status", None) {
-            status_fields(kind, &mut selected, &v)
-        }
+        status_fields(kind, &mut selected, &api("/v1/status", None).unwrap_or_default());
     }
     *active()? = Some(selected);
     Ok(())
@@ -341,12 +341,31 @@ pub fn status_fields(kind: Kind, s: &mut Value, v: &Value) {
             .iter()
             .find_map(|key| v[*key].as_u64())
         });
-    if let Some(n) = ctx.filter(|&n| n > 0) {
-        s["context"] = json!(n)
+    let mut missing = Vec::new();
+    match ctx.filter(|&n| n > 0) {
+        Some(n) => s["context"] = json!(n),
+        None => missing.push("context"),
     }
+    if !v["vision"]["enabled"].is_boolean() {
+        missing.push("vision");
+    }
+    s["missing"] = json!(missing);
+    s["kvCapacity"] = v["context"]["elastic_kv_ceiling"].clone();
     s["caps"] = kind.capabilities();
     s["caps"]["vision"] = v["vision"]["enabled"].clone();
     s["mtp"] = v["ling32"]["mtp"]["acceptance"].clone();
+}
+// Both engines report GPU memory in GET /v1/status. Their /v1/vram is a POST that resizes the
+// reserve, so it must never be used for reading.
+pub fn engine_memory(v: &Value) -> Option<(u64, u64)> {
+    let gpu = &v["machine"]["gpu"];
+    let used = gpu["used_mib"].as_f64().filter(|n| *n >= 0.0)?;
+    let total = gpu["total_mib"].as_f64().filter(|n| *n > 0.0)?;
+    Some((used as u64, total as u64))
+}
+#[cfg(windows)]
+pub fn poll(kind: Kind) -> Option<Value> {
+    matches!(kind, Basalt | Strata).then(|| api("/v1/status", None).ok())?
 }
 pub fn status() -> Result<Value, String> {
     let mut row = active()?
@@ -385,6 +404,14 @@ mod tests {
         assert_eq!(s["context"], 65536);
         assert_eq!(s["mtp"], 0.6);
         assert_eq!(s["caps"]["vision"], false);
+        assert_eq!(s["missing"], json!([]));
+        let reply = json!({"context":{"native":0},"machine":{"gpu":{"used_mib":10345.0,"total_mib":12282.0}}});
+        status_fields(Basalt, &mut s, &reply);
+        assert_eq!(s["missing"], json!(["context", "vision"]));
+        assert_eq!(engine_memory(&reply), Some((10345, 12282)));
+        for gpu in [json!(null), json!({"used_mib":null,"total_mib":12282.0}), json!({"used_mib":1,"total_mib":0})] {
+            assert_eq!(engine_memory(&json!({"machine":{"gpu":gpu}})), None);
+        }
         assert_eq!(
             Studio.lifecycle("m", true).unwrap().1["echo_load_config"],
             true
