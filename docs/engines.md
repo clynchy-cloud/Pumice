@@ -12,6 +12,21 @@ These results come from one Windows x64 machine. Live checks of Basalt-Ada and l
 | Ollama (experimental) | HTTP, usually port 11434. Tags, model info and keep-alive controls | Simulated HTTP discovery, load, streamed chat and unload. Native server unverified. |
 | OpenAI-compatible (experimental) | Model list and streamed chat completions. Server owns model lifecycle. | Simulated HTTP discovery, reasoning and final text. Unsloth, vLLM, KoboldCpp and TabbyAPI individually unverified. |
 
+## One-click install
+
+| Engine | Offered build | Checked on an RTX 40-series PC |
+| --- | --- | --- |
+| llama.cpp | CUDA, Vulkan or CPU for Windows x64. The CUDA build also downloads the matching `cudart` package. | CUDA and Vulkan downloaded, verified, unpacked and started |
+| Basalt-Ada | Windows CUDA 13 package | Downloaded, verified and unpacked. `basalt doctor` ran. |
+| Basalt | Windows CUDA 13 package | Downloaded, verified and unpacked. `basalt doctor` correctly refused the card. |
+| Strata | Official setup program | Release found and its checksum matched. The setup program was not run. |
+
+CUDA is recommended when the NVIDIA driver supports it. Otherwise Pumice recommends Vulkan, or CPU without a supported graphics card. Basalt is suggested for RTX 50-series cards and Basalt-Ada for RTX 40-series cards.
+
+llama.cpp keeps its Windows files in a build release that the latest release points to. Pumice follows that pointer, so the engine list shows the main version number.
+
+An install is unpacked into a temporary folder and replaces the old version only after the engine starts. Cancelling or failing leaves the old version in place. **Uninstall** deletes the managed copy. Remove Strata through Windows Settings, because its own installer manages it.
+
 ## Memory readings
 
 Pumice reads used and total GPU memory from `/v1/status` when Basalt or Strata reports them. Otherwise it uses NVML, which covers NVIDIA GPUs only. llama.cpp on an AMD or Intel GPU shows "—". Basalt also reports KV cache capacity, shown in the VRAM tooltip. No engine reading of current KV use is available. Strata can report AMD memory, but this has not been tested on AMD hardware.

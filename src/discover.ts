@@ -193,7 +193,7 @@ export function wireDiscover(){
     try{
       const path=await invoke<string|null>('pick_gguf_folder')
       if(!path)return
-      document.dispatchEvent(new CustomEvent('ggufchange',{detail:path}))
+      document.dispatchEvent(new CustomEvent('pathchange',{detail:{gguf:path}}))
       void catalog().catch(report)
       if(repo)await inspect(repo,selected?.key)
     }catch(e){status.textContent=String(e)}

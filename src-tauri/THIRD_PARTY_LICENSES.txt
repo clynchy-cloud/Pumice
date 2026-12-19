@@ -48,6 +48,8 @@ cfg-if 1.0.5 | MIT OR Apache-2.0 | texts 9, 22
 https://crates.io/api/v1/crates/cfg-if/1.0.5/download
 const-oid 0.10.3 | Apache-2.0 OR MIT | texts 16, 23
 https://crates.io/api/v1/crates/const-oid/0.10.3/download
+constant_time_eq 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | texts 48, 46, 181
+https://crates.io/api/v1/crates/constant_time_eq/0.6.2/download
 cookie 0.18.4 | MIT OR Apache-2.0 | texts 24, 25
 https://crates.io/api/v1/crates/cookie/0.18.4/download
 cpufeatures 0.2.17 | MIT OR Apache-2.0 | texts 16, 26
@@ -132,6 +134,8 @@ futures-core 0.3.34 | MIT OR Apache-2.0 | texts 54, 55
 https://crates.io/api/v1/crates/futures-core/0.3.34/download
 futures-io 0.3.34 | MIT OR Apache-2.0 | texts 54, 55
 https://crates.io/api/v1/crates/futures-io/0.3.34/download
+futures-macro 0.3.34 | MIT OR Apache-2.0 | texts 54, 55
+https://crates.io/api/v1/crates/futures-macro/0.3.34/download
 futures-sink 0.3.34 | MIT OR Apache-2.0 | texts 54, 55
 https://crates.io/api/v1/crates/futures-sink/0.3.34/download
 futures-task 0.3.34 | MIT OR Apache-2.0 | texts 54, 55
@@ -230,6 +234,8 @@ memchr 2.8.4 | Unlicense OR MIT | texts 4, 5, 6
 https://crates.io/api/v1/crates/memchr/2.8.4/download
 mime 0.3.18 | MIT OR Apache-2.0 | texts 9, 91
 https://crates.io/api/v1/crates/mime/0.3.18/download
+minisign-verify 0.3.2 | MIT | texts 182
+https://crates.io/api/v1/crates/minisign-verify/0.3.2/download
 miniz_oxide 0.8.9 | MIT OR Zlib OR Apache-2.0 | texts 92, 48, 93, 94
 https://crates.io/api/v1/crates/miniz_oxide/0.8.9/download
 miniz_oxide 0.9.1 | MIT OR Zlib OR Apache-2.0 | texts 92, 48, 93, 94
@@ -294,6 +300,8 @@ regex-syntax 0.8.12 | MIT OR Apache-2.0 | texts 9, 15
 https://crates.io/api/v1/crates/regex-syntax/0.8.12/download
 reqwest 0.12.28 | MIT OR Apache-2.0 | texts 111, 112
 https://crates.io/api/v1/crates/reqwest/0.12.28/download
+reqwest 0.13.5 | MIT OR Apache-2.0 | texts 111, 183
+https://crates.io/api/v1/crates/reqwest/0.13.5/download
 rfd 0.15.4 | MIT | texts 113
 https://crates.io/api/v1/crates/rfd/0.15.4/download
 rustc-hash 2.1.5 | Apache-2.0 OR MIT | texts 8, 3
@@ -386,12 +394,16 @@ tauri-plugin-global-shortcut 2.4.1 | Apache-2.0 OR MIT | texts 141, 48, 140
 https://crates.io/api/v1/crates/tauri-plugin-global-shortcut/2.4.1/download
 tauri-plugin-single-instance 2.5.5 | Apache-2.0 OR MIT | texts 141, 48, 142
 https://crates.io/api/v1/crates/tauri-plugin-single-instance/2.5.5/download
+tauri-plugin-updater 2.14.1 | Apache-2.0 OR MIT | texts 141, 48, 140
+https://crates.io/api/v1/crates/tauri-plugin-updater/2.14.1/download
 tauri-runtime 2.13.1 | Apache-2.0 OR MIT | texts 48, 140
 https://crates.io/api/v1/crates/tauri-runtime/2.13.1/download
 tauri-runtime-wry 2.14.0 | Apache-2.0 OR MIT | texts 48, 140
 https://crates.io/api/v1/crates/tauri-runtime-wry/2.14.0/download
 tauri-utils 2.11.1 | Apache-2.0 OR MIT | texts 48, 140
 https://crates.io/api/v1/crates/tauri-utils/2.11.1/download
+tempfile 3.27.0 | MIT OR Apache-2.0 | texts 125, 184
+https://crates.io/api/v1/crates/tempfile/3.27.0/download
 tendril 0.5.1 | MIT OR Apache-2.0 | texts 9, 143
 https://crates.io/api/v1/crates/tendril/0.5.1/download
 thiserror 1.0.69 | MIT OR Apache-2.0 | texts 8, 3
@@ -416,6 +428,8 @@ tokio-macros 2.7.2 | MIT | texts 146
 https://crates.io/api/v1/crates/tokio-macros/2.7.2/download
 tokio-native-tls 0.3.1 | MIT | texts 147
 https://crates.io/api/v1/crates/tokio-native-tls/0.3.1/download
+tokio-util 0.7.20 | MIT | texts 145
+https://crates.io/api/v1/crates/tokio-util/0.7.20/download
 toml 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | texts 121, 122
 https://crates.io/api/v1/crates/toml/1.2.3+spec-1.1.0/download
 toml_datetime 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | texts 121, 122
@@ -442,6 +456,8 @@ tray-icon 0.27.0 | MIT OR Apache-2.0 | texts 9, 60, 150
 https://crates.io/api/v1/crates/tray-icon/0.27.0/download
 try-lock 0.2.5 | MIT | texts 151
 https://crates.io/api/v1/crates/try-lock/0.2.5/download
+typed-path 0.13.0 | MIT OR Apache-2.0 | texts 48, 170
+https://crates.io/api/v1/crates/typed-path/0.13.0/download
 typeid 1.0.3 | MIT OR Apache-2.0 | texts 8, 3
 https://crates.io/api/v1/crates/typeid/1.0.3/download
 typenum 1.20.1 | MIT OR Apache-2.0 | texts 152, 153, 154
@@ -538,12 +554,16 @@ zerofrom-derive 0.1.8 | Unicode-3.0 | texts 74
 https://crates.io/api/v1/crates/zerofrom-derive/0.1.8/download
 zeroize 1.9.2 | Apache-2.0 OR MIT | texts 125, 173
 https://crates.io/api/v1/crates/zeroize/1.9.2/download
+zeroize_derive 1.5.0 | Apache-2.0 OR MIT | texts 125, 185
+https://crates.io/api/v1/crates/zeroize_derive/1.5.0/download
 zerotrie 0.2.5 | Unicode-3.0 | texts 74
 https://crates.io/api/v1/crates/zerotrie/0.2.5/download
 zerovec 0.11.9 | Unicode-3.0 | texts 74
 https://crates.io/api/v1/crates/zerovec/0.11.9/download
 zerovec-derive 0.11.7 | Unicode-3.0 | texts 74
 https://crates.io/api/v1/crates/zerovec-derive/0.11.7/download
+zip 9.10.0 | MIT | texts 186
+https://crates.io/api/v1/crates/zip/9.10.0/download
 zmij 1.0.23 | MIT | texts 3
 https://crates.io/api/v1/crates/zmij/1.0.23/download
 @tauri-apps/api 2.13.0 | Apache-2.0 OR MIT | texts 48, 140
@@ -10842,6 +10862,185 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
+
+------ Text 181 ------
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------ Text 182 ------
+Copyright (c) 2019-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--
+
+The sha512.rs, sha256.rs and slh_dsa.rs files in the src/crypto folder
+are covered by the license above.
+
+The other files in the src/crypto folder (blake2b.rs, cryptoutil.rs,
+curve25519.rs and ed25519.rs) are derived from the rust-crypto project:
+https://github.com/DaGenix/rust-crypto
+
+Original ISC license follows:
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------ Text 183 ------
+Copyright (c) 2016-2026 Sean McArthur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------ Text 184 ------
+Copyright (c) 2015 Steven Allen
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------ Text 185 ------
+Copyright (c) 2019-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------ Text 186 ------
+The MIT License (MIT)
+
+Copyright (c) 2014 Mathijs van de Nes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ------ Text 180 ------
 Copyright Mathias Bynens <https://mathiasbynens.be/>

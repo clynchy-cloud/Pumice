@@ -1,6 +1,7 @@
 @import './panels.css';
 @import './preferences.css';
 @import './discover.css';
+@import './engines.css';
 :root {
   color-scheme:dark;
   --page:#0c0c0e; --rail:#08080a; --surface:#17171b; --hover:#212127;

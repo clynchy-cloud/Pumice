@@ -17,6 +17,7 @@ use std::{
 };
 use windows_sys::Win32::System::{
     JobObjects::*,
+    Registry::*,
     SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
     Threading::{ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED},
 };
@@ -328,6 +329,70 @@ fn memory() -> Option<(u64, u64)> {
         .as_ref()?;
     let info = driver.device_by_index(0).ok()?.memory_info().ok()?;
     Some((info.used / MIB, info.total / MIB))
+}
+// The main graphics card. NVIDIA's library knows most, so Windows' own list is the fallback.
+pub fn graphics() -> Option<crate::engine_installer::Gpu> {
+    use crate::engine_installer::{Gpu, Vendor};
+    let nvidia = || {
+        let driver = nvml_wrapper::Nvml::init().ok()?;
+        let card = driver.device_by_index(0).ok()?;
+        Some(Gpu {
+            vendor: Vendor::Nvidia,
+            name: card.name().ok()?,
+            vram: card.memory_info().ok()?.total / MIB,
+            compute: card.cuda_compute_capability().ok().map(|c| (c.major, c.minor)),
+            cuda: driver.sys_cuda_driver_version().map_or(0, nvml_wrapper::cuda_driver_version_major),
+        })
+    };
+    nvidia().or_else(|| {
+        use windows_sys::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
+        let mut found: Vec<Gpu> = Vec::new();
+        for i in 0..32 {
+            let mut device = DISPLAY_DEVICEW { cb: mem::size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+            if unsafe { EnumDisplayDevicesW(std::ptr::null(), i, &mut device, 0) } == 0 {
+                break;
+            }
+            let vendor = match narrow(&device.DeviceID).to_ascii_uppercase() {
+                id if id.contains("VEN_10DE") => Vendor::Nvidia,
+                id if id.contains("VEN_1002") => Vendor::Amd,
+                id if id.contains("VEN_8086") => Vendor::Intel,
+                _ => continue,
+            };
+            let key = narrow(&device.DeviceKey);
+            let vram = key
+                .to_ascii_uppercase()
+                .find(r"\MACHINE\")
+                .and_then(|at| registry(HKEY_LOCAL_MACHINE, key.get(at + 9..)?, "HardwareInformation.qwMemorySize"))
+                .and_then(|raw| Some(u64::from_le_bytes(raw.get(..8)?.try_into().ok()?) / MIB))
+                .unwrap_or(0);
+            found.push(Gpu { vendor, name: narrow(&device.DeviceString), vram, compute: None, cuda: 0 });
+        }
+        // Laptops list the built-in graphics beside the real card, which has far more memory.
+        found.into_iter().max_by_key(|g| g.vram)
+    })
+}
+fn narrow(text: &[u16]) -> String {
+    String::from_utf16_lossy(text.split(|c| *c == 0).next().unwrap_or_default())
+}
+fn registry(root: HKEY, key: &str, value: &str) -> Option<Vec<u8>> {
+    let mut data = vec![0u8; 4096];
+    let mut size = data.len() as u32;
+    let flags = RRF_RT_REG_SZ | RRF_RT_REG_QWORD | RRF_RT_REG_BINARY;
+    let code = unsafe {
+        RegGetValueW(root, wide(key).as_ptr(), wide(value).as_ptr(), flags, std::ptr::null_mut(), data.as_mut_ptr().cast(), &mut size)
+    };
+    data.truncate(size as usize);
+    (code == 0).then_some(data)
+}
+// The folder and version of an app in this user's "Installed apps" list.
+pub fn uninstall_entry(app: &str) -> Option<(std::path::PathBuf, Option<String>)> {
+    let key = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{app}");
+    let text = |value| {
+        let raw = registry(HKEY_CURRENT_USER, &key, value)?;
+        let units: Vec<u16> = raw.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+        Some(narrow(&units).trim_matches('"').to_owned()).filter(|s| !s.is_empty())
+    };
+    Some((text("InstallLocation")?.into(), text("DisplayVersion")))
 }
 pub fn capacity() -> (u64, u64) {
     let gpu = total().unwrap_or(0) * MIB;

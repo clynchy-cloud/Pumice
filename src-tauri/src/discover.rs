@@ -16,7 +16,7 @@ use tokio::sync::oneshot;
 type Result<T> = std::result::Result<T, String>;
 const HUB: &str = "https://huggingface.co";
 const LIMIT: usize = 4 * 1024 * 1024;
-const CANCELLED: &str = "Cancelled. Partial downloads can be resumed.";
+pub(crate) const CANCELLED: &str = "Cancelled. Partial downloads can be resumed.";
 
 // Lookups can run beside a download. Dropping a future closes its HTTP body.
 struct Activity {
@@ -29,7 +29,7 @@ static ACTIVE: Mutex<Activity> = Mutex::new(Activity {
 });
 static LISTING: Mutex<Vec<Variant>> = Mutex::new(Vec::new());
 
-async fn run<T>(id: String, task: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+pub(crate) async fn run<T>(id: String, task: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     let (tx, rx) = oneshot::channel();
     {
         let mut slot = ACTIVE.lock().unwrap();
@@ -83,33 +83,38 @@ fn public(ip: IpAddr) -> bool {
         }
     }
 }
-fn check_url(url: &Url) -> Result<()> {
+// Requests and redirects stay on the hosts of the site they started from.
+pub(crate) struct Site {
+    name: &'static str,
+    hosts: &'static [&'static str],
+}
+const HUGGING_FACE: Site = Site { name: "Hugging Face", hosts: &["huggingface.co", "hf.co"] };
+pub(crate) const GITHUB: Site = Site { name: "GitHub", hosts: &["github.com", "githubusercontent.com"] };
+fn check_url(site: &Site, url: &Url) -> Result<()> {
     tools::validate_public_url(url.as_str())?;
     let host = url.host_str().unwrap_or_default();
     if url.scheme() != "https"
         || url.port().is_some()
         || !url.username().is_empty()
         || url.password().is_some()
-        || !(host == "huggingface.co"
-            || host.ends_with(".huggingface.co")
-            || host.ends_with(".hf.co"))
+        || !site.hosts.iter().any(|h| host.strip_suffix(h).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
     {
-        return Err("Blocked unexpected Hugging Face destination.".into());
+        return Err(format!("Blocked unexpected {} destination.", site.name));
     }
     Ok(())
 }
-async fn client(url: &Url) -> Result<Client> {
+async fn client(site: &Site, url: &Url) -> Result<Client> {
     let builder = Client::builder()
         .no_proxy()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(35))
-        .user_agent("Pumice/Discover");
+        .user_agent("Pumice");
     #[cfg(test)]
     if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
         return builder.build().map_err(err);
     }
-    check_url(url)?;
+    check_url(site, url)?;
     let host = url.host_str().unwrap();
     let addresses: Vec<_> = tokio::net::lookup_host((host, 443))
         .await
@@ -117,7 +122,7 @@ async fn client(url: &Url) -> Result<Client> {
         .filter(|a| public(a.ip()))
         .collect();
     if addresses.is_empty() {
-        return Err("No public Hub address found.".into());
+        return Err("No public address found.".into());
     }
     builder
         .resolve_to_addrs(host, &addresses)
@@ -127,9 +132,9 @@ async fn client(url: &Url) -> Result<Client> {
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-async fn request(mut url: Url, start: u64) -> Result<Response> {
+pub(crate) async fn request(site: &Site, mut url: Url, start: u64) -> Result<Response> {
     for _ in 0..6 {
-        let mut req = client(&url)
+        let mut req = client(site, &url)
             .await?
             .get(url.clone())
             .header(header::ACCEPT_ENCODING, "identity");
@@ -147,26 +152,29 @@ async fn request(mut url: Url, start: u64) -> Result<Response> {
             continue;
         }
         if !response.status().is_success() {
-            return Err(format!("Hugging Face returned HTTP {}.", response.status()));
+            return Err(format!("{} returned HTTP {}.", site.name, response.status()));
         }
         return Ok(response);
     }
-    Err("Too many Hub redirects.".into())
+    Err("Too many redirects.".into())
 }
 async fn metadata(url: Url) -> Result<Value> {
+    serde_json::from_slice(&fetch(&HUGGING_FACE, url).await?).map_err(err)
+}
+pub(crate) async fn fetch(site: &Site, url: Url) -> Result<Vec<u8>> {
     tokio::time::timeout(Duration::from_secs(15), async {
-        let mut response = request(url, 0).await?;
+        let mut response = request(site, url, 0).await?;
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|e| err(e.without_url()))? {
             if bytes.len() + chunk.len() > LIMIT {
-                return Err("Hub metadata exceeds 4 MiB.".into());
+                return Err("Metadata exceeds 4 MiB.".into());
             }
             bytes.extend_from_slice(&chunk);
         }
-        serde_json::from_slice(&bytes).map_err(err)
+        Ok(bytes)
     })
     .await
-    .map_err(|_| "Hub lookup timed out.")?
+    .map_err(|_| format!("{} lookup timed out.", site.name))?
 }
 fn repo_ok(id: &str) -> bool {
     let mut parts = id.split('/');
@@ -258,7 +266,10 @@ pub fn open_repo(repo: String) -> Result<()> {
     if !repo_ok(&repo) {
         return Err("Invalid repository.".into());
     }
-    let url = format!("{HUB}/{repo}");
+    open_url(&format!("{HUB}/{repo}"))
+}
+// Callers pass only addresses built from constants and checked names.
+pub(crate) fn open_url(url: &str) -> Result<()> {
     #[cfg(windows)]
     let mut command = {
         let mut c = std::process::Command::new(connection::windows_tool("rundll32.exe"));
@@ -407,27 +418,24 @@ fn recommend(list: &[Variant], capacity: (u64, u64)) -> Option<usize> {
 fn hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
-pub(crate) fn safe_name(path: &str) -> Result<&str> {
-    for p in path.split('/') {
-        let stem = p.split('.').next().unwrap().trim().to_ascii_uppercase();
-        if p.is_empty()
-            || p.starts_with('.')
-            || p.ends_with([' ', '.'])
-            || p.len() > 240
-            || p.contains(['\\', ':', '*', '?', '<', '>', '"', '|'])
-            || p.chars().any(char::is_control)
-            || matches!(
-                stem.as_str(),
-                "NUL" | "CON" | "PRN" | "AUX" | "CONIN$" | "CONOUT$"
-            )
-            || ["COM", "LPT"].iter().any(|s| {
-                stem.strip_prefix(s).is_some_and(|n| {
-                    n.len() == 1 && n.as_bytes()[0].is_ascii_digit() || matches!(n, "¹" | "²" | "³")
-                })
+// One path component that Windows stores under exactly this name. ".." ends with a dot.
+pub(crate) fn windows_safe(p: &str) -> bool {
+    let stem = p.split('.').next().unwrap().trim().to_ascii_uppercase();
+    !(p.is_empty()
+        || p.ends_with([' ', '.'])
+        || p.len() > 240
+        || p.contains(['\\', ':', '*', '?', '<', '>', '"', '|'])
+        || p.chars().any(char::is_control)
+        || matches!(stem.as_str(), "NUL" | "CON" | "PRN" | "AUX" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|s| {
+            stem.strip_prefix(s).is_some_and(|n| {
+                n.len() == 1 && n.as_bytes()[0].is_ascii_digit() || matches!(n, "¹" | "²" | "³")
             })
-        {
-            return Err("Unsafe model filename.".into());
-        }
+        }))
+}
+pub(crate) fn safe_name(path: &str) -> Result<&str> {
+    if path.split('/').any(|p| p.starts_with('.') || !windows_safe(p)) {
+        return Err("Unsafe model filename.".into());
     }
     let name = path.rsplit('/').next().unwrap();
     if !name.to_ascii_lowercase().ends_with(".gguf")
@@ -730,7 +738,7 @@ async fn download(
     if start < file.size {
         progress(json!({"done":start,"speed":0}))?;
         let mut response =
-            tokio::time::timeout(Duration::from_secs(45), request(file.url.clone(), start))
+            tokio::time::timeout(Duration::from_secs(45), request(&HUGGING_FACE, file.url.clone(), start))
                 .await
                 .map_err(|_| "Download connection timed out.")??;
         match response.status().as_u16() {
@@ -1170,7 +1178,19 @@ mod tests {
             "https://localhost",
             "https://evil@huggingface.co",
         ] {
-            assert!(check_url(&Url::parse(bad).unwrap()).is_err());
+            assert!(check_url(&HUGGING_FACE, &Url::parse(bad).unwrap()).is_err());
+        }
+        for (site, url, allowed) in [
+            (&HUGGING_FACE, "https://cdn-lfs.hf.co/a", true),
+            (&HUGGING_FACE, "https://github.com/a", false),
+            (&GITHUB, "https://api.github.com/repos", true),
+            (&GITHUB, "https://release-assets.githubusercontent.com/a", true),
+            (&GITHUB, "https://notgithub.com/a", false),
+            (&GITHUB, "https://github.com.evil.org/a", false),
+            (&GITHUB, "http://github.com/a", false),
+            (&GITHUB, "https://huggingface.co/a", false),
+        ] {
+            assert_eq!(check_url(site, &Url::parse(url).unwrap()).is_ok(), allowed, "{url}");
         }
         for ip in [
             "10.0.0.1",

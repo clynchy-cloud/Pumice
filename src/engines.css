@@ -1,0 +1,60 @@
+/* Engine cards, shared by the setup window and Settings */
+.engineCard{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:13px;margin-bottom:9px;font-size:13px}
+.engineHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:9px;margin-bottom:7px}
+.engineHead strong{font-size:14.5px;color:var(--text)}
+:is(#welcome,#preferences) .engineCard :is(p,small){margin:0;color:var(--soft);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+:is(#welcome,#preferences) .engineCard>:is(p,.hint){margin:9px 0 0}
+:is(#welcome,#preferences) button.link{padding:0;background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}
+:is(#welcome,#preferences) button.link:enabled:hover{color:var(--accent);background:none}
+.engineFacts,.engineActions,.engineBuilds{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px}
+.engineActions,.engineBuilds{gap:7px}
+:is(.engineActions,.engineBuilds,.engineIssues,.engineJob) button:not(.link),#engineRefresh{font-size:12.5px;padding:7px 12px;border:1px solid var(--edge)}
+:is(#welcome,#preferences) .engineBuilds button{border-radius:20px;padding:4px 11px}
+.engineBuilds button[aria-pressed=true]{color:var(--accent);border-color:rgb(from var(--accent) r g b/.5);background:rgb(from var(--accent) r g b/.08)}
+.engineCard button:disabled{opacity:.5}
+.engineJob{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;margin-top:11px}
+.engineJob button{grid-column:2;grid-row:1/3}
+.engineJob progress{width:100%;height:7px;appearance:none}
+.engineJob progress::-webkit-progress-bar{background:var(--hover);border-radius:6px}
+.engineJob progress::-webkit-progress-value{background:var(--accent);border-radius:6px}
+.engineJob small{font-variant-numeric:tabular-nums}
+.engineProblem,.engineIssues{margin-top:11px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.engineIssues ul{margin:8px 0;padding-left:18px;display:grid;gap:10px}
+.engineIssues li>:is(span,small){display:block}
+.engineIssues li button{margin-top:6px}
+.engineIssues details{margin-top:6px;color:var(--muted);font-size:12px}
+.engineIssues details code{display:block;margin-top:5px;font:11px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* First run */
+#welcome{width:min(580px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;border:1px solid var(--edge);border-radius:18px;background:var(--rail);color:var(--text);box-shadow:0 24px 80px #000b;font-size:13.5px;overflow:hidden}
+#welcome[open]{display:flex;flex-direction:column}
+#welcome::backdrop{background:#0009}
+#welcome>header{flex:none;height:60px;padding:0 12px 0 22px;font-size:18px;font-weight:600;border-bottom:1px solid var(--line)}
+#welcomeClose{margin-left:auto}
+#welcomeBody{overflow:auto;padding:18px 22px 20px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+#welcomeBody p{color:var(--soft);line-height:1.55;margin:0 0 12px}
+.welcomePc{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.welcomePc span{color:var(--muted)}
+#welcome section{display:block;width:auto;margin:20px 0 0;transform:none}
+#welcome h3{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:15px}
+#welcome h3 b{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;font-size:12px;background:var(--accent);color:var(--on-accent)}
+#welcome section.done{opacity:.6}
+#welcome section.done h3 b{background:var(--hover);color:var(--soft)}
+#welcome .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+#welcome .primary:enabled:hover{filter:brightness(1.08)}
+#welcome details{max-height:none;overflow:visible;white-space:normal;border:0;padding:0;margin:4px 0 0}
+#welcome summary{cursor:pointer;color:var(--soft);padding:7px 12px}
+#welcome details[open]>summary{margin-bottom:6px}
+#welcome #welcomeDone{color:var(--ok)}
+.engineNext{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.engineNext p{flex-basis:100%}
+.engineNext button.primary{padding:10px 16px}
+#welcomeManual{margin-top:20px}
+
+/* Settings */
+#engineManager,#engineManager>div,#engineManager details{max-height:none;overflow:visible;white-space:normal;border:0;padding:0}
+#engineSummary{width:100%;padding:10px 13px;border:1px solid var(--edge);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer}
+.engineBar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.engineBar strong{font-size:12.5px;font-weight:550}
+#engineRefresh{flex:none}
+#preferences .engineCard .primary{width:auto;margin:0}

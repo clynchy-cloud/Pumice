@@ -11,6 +11,7 @@ mod engine;
 #[cfg(not(windows))]
 #[path = "remote.rs"]
 mod engine;
+mod engine_installer;
 mod extensions;
 mod knowledge;
 mod uninstall;
@@ -406,11 +407,19 @@ fn main() {
             discover::discover_download,
             discover::discover_cancel,
             discover::open_repo,
+            engine_installer::engine_catalog,
+            engine_installer::engine_release,
+            engine_installer::engine_install,
+            engine_installer::engine_use,
+            engine_installer::engine_remove,
+            engine_installer::engine_check,
+            engine_installer::engine_link,
             connection::connection_info,
             connection::configure,
             connection::configure_backup,
             connection::pick_path,
             connection::pick_gguf_folder,
+            connection::pick_basalt_folder,
             connection::probe,
             adapters::models,
             preview::stage_preview,
@@ -530,7 +539,7 @@ mod tests {
     use super::*;
     #[test]
     fn workspace_and_backup() {
-        let dir = std::env::temp_dir().join(format!("pumice-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pumice-backup-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir(&dir).unwrap();
         let state = json!({"revision":1,"selected":"local.basalt","chats":[{"id":"hello"}]});

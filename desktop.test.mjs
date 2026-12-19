@@ -26,6 +26,17 @@ assert.deepEqual([wav.length,wav.readInt16LE(44),wav.readInt16LE(46),wav.readInt
 const html=readFileSync('dist/index.html','utf8')
 const bundle=readFileSync('dist'+html.match(/src="(\/assets\/[^"]+\.js)"/)[1],'utf8')
 const user=text=>({role:'user',text})
+function engineCatalog(found={},gpu={vendor:'Nvidia',name:'NVIDIA GeForce RTX 4070',vram:12282}){
+  const repos={'llama.cpp':'ggml-org/llama.cpp',basalt:'jesdga95/basalt','basalt-ada':'KurrynDev13/Basalt-Ada',strata:'Niko1221/Strata'}
+  const engines=Object.entries(repos).map(([id,repo])=>({id,repo,state:'none',version:null,variant:null,path:null,active:false,configured:null,suits:id==='basalt'?'no':'yes',...found[id]}))
+  return {gpu,variant:'cuda',others:['basalt-ada'],oldDriver:false,ready:engines.some(e=>e.state!=='none'||e.configured),engines}
+}
+const engineReleases={
+  'llama.cpp':{version:'v1.2.0',variants:[{id:'cuda',size:656026160,files:['a','b']},{id:'vulkan',size:30696248,files:['c']},{id:'cpu',size:27446602,files:['d']}]},
+  basalt:{version:'v0.10.0',variants:[{id:'cuda',size:98286673,files:['e']}]},
+  'basalt-ada':{version:'v0.9.0-ada.1',variants:[{id:'cuda',size:84479508,files:['f']}]},
+  strata:{version:'v0.2.35',variants:[{id:'setup',size:104797682,files:['g']}]}
+}
 async function boot(workspace,mocks={},storage={}){
   const {window:w}=new JSDOM(html,{url:'http://tauri.localhost/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:new VirtualConsole()})
   const app={w,log:[],streams:[],saved:null,channel:null}
@@ -45,11 +56,12 @@ async function boot(workspace,mocks={},storage={}){
   }
   w.structuredClone=structuredClone
   w.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
-    app.log.push([cmd,structuredClone(cmd==='stream'||cmd==='discover_download'?{}:args)])
+    app.log.push([cmd,structuredClone(['stream','discover_download','engine_install'].includes(cmd)?{}:args)])
     if(cmd in mocks)return mocks[cmd](args)
     switch(cmd){
       case 'connection_info':return {kind:'managed'}
       case 'workspace':return structuredClone(workspace)
+      case 'engine_catalog':return engineCatalog({'basalt-ada':{state:'detected',active:true,path:'C:\\basalt-ada\\bin\\basalt.exe'}})
       case 'models':return [{file:'m.basalt',engine:'Basalt-Ada',name:'m'}]
       case 'inspect':return {attached:true,file:'m.basalt',id:'m',ram:1,vram:1}
       case 'save':app.saved=JSON.parse(JSON.stringify(args.state));return
@@ -166,6 +178,169 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.equal(app.saved.chats[0].draft,'draft survives exit')
   assert.ok(app.log.findIndex(([k])=>k==='save')<app.log.findIndex(([k])=>k==='quit'))
   app.w.close()
+}
+
+// The setup window appears only when there is no engine at all, and leads to a first model.
+{
+  const idle={inspect:()=>({file:null,id:null,ram:1,vram:1}),models:()=>[],probe:()=>[],engine_release:({engine})=>engineReleases[engine]}
+  let found={},channel,done
+  const app=await boot(base,{...idle,
+    connection_info:()=>({kind:'managed',first:true}),
+    engine_catalog:()=>engineCatalog(found),
+    engine_install:args=>{channel=args.channel;return new Promise((resolve,reject)=>{done={resolve,reject}})},
+    discover_cancel:()=>done.reject('Cancelled. Nothing was changed.'),
+    engine_link:()=>{},discover_search:()=>[],configure:()=>{}
+  })
+  const {w,el,click}=app
+  const card=id=>el(`#welcome [data-engine="${id}"]`)
+  const button=(host,label)=>[...host.querySelectorAll('button')].find(b=>b.textContent.includes(label))
+  await wait(20)
+  assert.ok(el('#welcome').open)
+  assert.equal(el('#preferences').hidden,true)
+  assert.equal(el('#welcomeGpu').textContent,'NVIDIA RTX 4070 · 12 GB VRAM')
+  assert.match(card('llama.cpp').textContent,/Best for beginners \(works with Discover models\)/)
+  assert.match(card('llama.cpp').textContent,/Recommended/)
+  assert.equal(el('#welcome details').open,false)
+  // Name, license, source and size of each engine are visible before anything downloads.
+  for(const [id,repo] of [['llama.cpp','ggml-org/llama.cpp'],['basalt','jesdga95/basalt'],['basalt-ada','KurrynDev13/Basalt-Ada'],['strata','Niko1221/Strata']]){
+    assert.ok(card(id).textContent.includes('github.com/'+repo),id)
+    assert.ok(button(card(id),'MIT License')&&/[\d.]+ MiB/.test(card(id).querySelector('.engineActions').textContent),id)
+    assert.ok(card(id).querySelector('.engineHead strong').dataset.tooltip.length>60,id)
+  }
+  button(card('llama.cpp'),'github.com').click()
+  assert.deepEqual(app.sent('engine_link'),[{target:'llama.cpp:repo'}])
+  assert.match(button(card('llama.cpp'),'CUDA').dataset.tooltip,/Fastest on NVIDIA/)
+  assert.match(button(card('llama.cpp'),'Vulkan').dataset.tooltip,/small download/)
+  assert.equal(app.sent('engine_install').length,0)
+  const silent=()=>[...w.document.querySelectorAll('#welcome :is(button,summary):not(#welcomeClose)')].filter(b=>!b.closest('[data-tooltip]')).map(b=>b.outerHTML)
+  assert.deepEqual(silent(),[])
+
+  // Progress, then Cancel, which is not shown as an error.
+  button(card('llama.cpp'),'Install').click()
+  await wait(5)
+  assert.match(card('llama.cpp').textContent,/Connecting/)
+  channel.onmessage({stage:'download',done:42,total:100,speed:18.4e6})
+  assert.equal(card('llama.cpp').querySelector('.engineJob small').textContent,'Downloading… 42% · 18.4 MB/s')
+  assert.equal(card('llama.cpp').querySelector('progress').value,0.42)
+  channel.onmessage({stage:'verify'})
+  assert.match(card('llama.cpp').textContent,/Verifying SHA-256…/)
+  assert.equal(card('llama.cpp').querySelector('progress').hasAttribute('value'),false)
+  button(card('llama.cpp'),'Cancel').click()
+  await wait(20)
+  assert.equal(app.sent('discover_cancel').length,1)
+  assert.equal(card('llama.cpp').querySelector('.engineProblem'),null)
+
+  // A failure says what to do next, right there.
+  button(card('llama.cpp'),'Install').click()
+  await wait(5)
+  done.reject('GitHub is limiting requests from your connection.')
+  await wait(20)
+  assert.match(card('llama.cpp').querySelector('.engineProblem').textContent,/limiting/)
+  button(card('llama.cpp'),'Open GitHub Releases').click()
+  assert.deepEqual(app.sent('engine_link').at(-1),{target:'llama.cpp:releases'})
+  button(card('llama.cpp'),'Try again').click()
+  await wait(10)
+
+  button(card('llama.cpp'),'Install').click()
+  await wait(5)
+  const path='D:\\Pumice\\data\\engines\\llama.cpp\\llama-server.exe'
+  found={'llama.cpp':{state:'managed',active:true,version:'v1.2.0',variant:'cuda',path,configured:path}}
+  done.resolve({version:'v1.2.0',active:true,issues:[],paths:{llamaBinary:path}})
+  await wait(30)
+  assert.equal(el('#welcomeEngine').hidden,true)
+  assert.match(el('#welcomeDone').textContent,/llama\.cpp is installed and ready/)
+  assert.deepEqual(silent(),[])
+  assert.ok(button(el('#welcomeNext'),'Pick existing GGUF folder'))
+  // The connection form learned the path, so saving it later keeps the engine.
+  assert.equal(el('#localPaths input[name=llamaBinary]').value,path)
+  button(el('#welcomeNext'),'Browse Models').click()
+  await wait(20)
+  assert.deepEqual([el('#welcome').open,el('#discover').open],[false,true])
+  w.close()
+
+  // Nothing to set up, so no window: an engine is installed, one is configured, or a server answers.
+  const path2='C:\\mine\\llama-server.exe'
+  for(const mocks of [
+    {engine_catalog:()=>engineCatalog({strata:{state:'detected',path:'C:\\s'}})},
+    {engine_catalog:()=>engineCatalog({'llama.cpp':{configured:path2}})},
+    {engine_catalog:()=>engineCatalog(),probe:()=>[{kind:'ollama',url:'http://127.0.0.1:11434'}]},
+    {engine_catalog:()=>engineCatalog(),connection_info:()=>({kind:'ollama',url:'http://127.0.0.1:11434'})},
+    {engine_catalog:()=>{throw Error('unavailable')}}
+  ]){
+    const b=await boot(base,{...idle,...mocks})
+    assert.equal(b.el('#welcome').open,false)
+    assert.equal(b.sent('engine_release').length,0)
+    b.w.close()
+  }
+  // The manual route opens the paths, and the window does not return.
+  const c=await boot(base,{...idle,engine_catalog:()=>engineCatalog()})
+  assert.ok(c.el('#welcome').open)
+  c.click('#welcomeManual')
+  assert.deepEqual([c.el('#welcome').open,c.el('#pageEngine').hidden,c.el('#managedFields details').open],[false,false,true])
+  assert.equal(c.w.localStorage.getItem('pumice.welcome.dismissed'),'yes')
+  c.w.close()
+  const d=await boot(base,{...idle,engine_catalog:()=>engineCatalog()},{'pumice.welcome.dismissed':'yes'})
+  assert.equal(d.el('#welcome').open,false)
+  d.w.close()
+}
+
+// The engine list in Settings shows each state with its actions, and asks before uninstalling.
+{
+  const own='C:\\mine\\llama-server.exe',copy='D:\\data\\engines\\llama.cpp\\llama-server.exe',ada='D:\\data\\engines\\basalt-ada\\bin\\basalt.exe'
+  const app=await boot(base,{
+    engine_catalog:()=>engineCatalog({
+      'llama.cpp':{state:'managed',version:'v1.1.0',variant:'cuda',path:copy,configured:own},
+      'basalt-ada':{state:'managed',version:'v0.9.0-ada.1',variant:'cuda',path:ada,active:true,configured:ada},
+      strata:{state:'detected',version:'0.2.35',path:'C:\\strata\\strata.cmd'}
+    }),
+    engine_release:({engine})=>{if(engine==='basalt')throw 'Could not reach GitHub. Check your internet connection and try again.';return engineReleases[engine]},
+    engine_use:()=>({paths:{llamaBinary:copy},restart:false}),engine_remove:()=>({paths:{basalt:null}}),
+    engine_check:()=>[{title:'Add NVIDIA’s CUDA 13 math library',detail:'Install it.',link:'cuda',raw:'cuBLAS 13 did not load'}],
+    engine_link:()=>{}
+  })
+  const {w,el,click}=app
+  const card=id=>el(`#engineList [data-engine="${id}"]`),labels=id=>[...card(id).querySelectorAll('.engineActions button')].map(b=>b.textContent)
+  const press=(id,label)=>[...card(id).querySelectorAll('button')].find(b=>b.textContent.includes(label)).click()
+  click('#options')
+  await wait(20)
+  assert.equal(app.sent('engine_release').length,0,'Settings contacts GitHub only when the list opens')
+  el('#engineManager').open=true
+  await wait(40)
+  assert.equal(app.sent('engine_release').length,4)
+  assert.match(card('llama.cpp').textContent,/v1\.1\.0 · CUDA.*v1\.2\.0 available.*Installed \(Managed\)/)
+  assert.match(card('basalt-ada').textContent,/Up to date/)
+  assert.deepEqual(labels('llama.cpp'),['Update · 625.6 MiB','Use','Uninstall'])
+  assert.match(card('basalt-ada').textContent,/In use/)
+  assert.deepEqual(labels('basalt-ada'),['Uninstall'])
+  assert.match(card('strata').textContent,/Detected/)
+  assert.deepEqual(labels('strata'),['Use'])
+  assert.match(card('basalt').textContent,/Not installed.*Needs RTX 50-series.*Could not reach GitHub/s)
+  assert.equal(el('#advancedPaths').closest('details').querySelectorAll('input').length,7)
+  const silent=[...w.document.querySelectorAll('#engineManager :is(button,summary)')].filter(b=>!b.closest('[data-tooltip]'))
+  assert.deepEqual(silent.map(b=>b.outerHTML),[])
+  for(const kind of ['ok','quant','size'])assert.ok(el(`#engineList .pill[data-kind=${kind}]`).dataset.tooltip)
+  // Your own path changes only when you press Use.
+  assert.equal(app.sent('engine_use').length,0)
+  press('llama.cpp','Use')
+  await wait(20)
+  assert.deepEqual(app.sent('engine_use'),[{engine:'llama.cpp'}])
+  assert.ok(el('#toasts').textContent.includes(own))
+  press('basalt-ada','Uninstall')
+  await wait(5)
+  assert.ok(el('#action').open&&el('#action p').textContent.includes('engines\\basalt-ada and'))
+  el('#action').close('cancel')
+  await wait(10)
+  assert.equal(app.sent('engine_remove').length,0)
+  press('basalt-ada','Uninstall')
+  await wait(5)
+  el('#action').close('ok')
+  await wait(20)
+  assert.deepEqual(app.sent('engine_remove'),[{engine:'basalt-ada'}])
+  // The shared tooltip explains the terms.
+  card('strata').querySelector('.engineHead strong').dispatchEvent(new w.MouseEvent('mouseover',{bubbles:true}))
+  await wait(250)
+  assert.match(el('#settingTip').textContent,/far bigger than your graphics memory/)
+  w.close()
 }
 
 // Closing with a model loaded asks, hides or unloads, as chosen in Settings. Without one it never asks.

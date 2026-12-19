@@ -3,6 +3,15 @@ import {preferences} from './state'
 // Keyed by element ID. Keys with a colon, or with no matching ID, belong to controls built at run time.
 export const settingHelp:Record<string,string>={
   // Engine
+  engineSummary:'An engine is the program that runs AI models on your PC. Pumice can install one for you, or use one you already have.',
+  engineRefresh:'Asks GitHub again for the newest version of each engine.',
+  engineGpu:'The graphics card Pumice found. It decides which engine and build are recommended.',
+  welcomeGpu:'The graphics card Pumice found. It decides which engine and build are recommended. Without one, models still run on the processor.',
+  welcomeManual:'Closes this window and opens the engine settings, where you can enter paths or connect to a server such as Ollama.',
+  'engine:llama.cpp':'The most widely used engine. It runs GGUF models, which is the format Discover downloads. CUDA is its fastest build on NVIDIA cards, and Vulkan is a small build for almost any card.',
+  'engine:basalt':'A fast engine made only for RTX 50-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
+  'engine:basalt-ada':'A version of Basalt made for RTX 40-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
+  'engine:strata':'Best for models that are far bigger than your graphics memory. It has its own app, where you choose and download models.',
   backend:'The program that runs the AI model. Keep “Local binaries” to let Pumice start it for you, or pick a server that is already running.',
   'backend:managed':'Pumice starts and stops the AI engine on this PC for you. The best choice if you are not sure.',
   'backend:basalt':'Connects to a Basalt server that is already running.',

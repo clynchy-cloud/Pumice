@@ -22,6 +22,7 @@ import {openDrawer, closePreview} from './dialogs'
 import {wireEditor} from './editor'
 import {buildPreviewDoc} from './protocol'
 import {wireDiscover} from './discover'
+import {wireEngines} from './engines'
 import {wireSettings} from './settings'
 import {catalog, wireModelPicker} from './modelPicker'
 import {busy, cancel} from './inference'
@@ -45,6 +46,7 @@ async function start(){
     })
   }
   wireDesktop()
+  wireEngines()
   void wireConnection().catch(report)
   state.chats=state.chats.filter(c=>!c.temp)
   ui.lastPersistentActive=state.active
@@ -73,7 +75,7 @@ async function start(){
   wireModelPicker()
   wireDiscover()
   document.onkeydown=e=>{
-    if(['discover','removeModel','updateProgress','extReview'].some(id=>get<HTMLDialogElement>(id).open)||dialog.open||quit.open||promptModal.open||citeModal.open||toolApprovalModal.open)return
+    if(['welcome','discover','removeModel','updateProgress','extReview'].some(id=>get<HTMLDialogElement>(id).open)||dialog.open||quit.open||promptModal.open||citeModal.open||toolApprovalModal.open)return
     if(e.key==='Escape' && document.querySelector(':popover-open'))return
     if(e.key==='Escape' && finder.open){finder.close();return}
     if(e.key==='Escape' && !preferences.hidden){

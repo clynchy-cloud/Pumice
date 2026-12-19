@@ -3,6 +3,7 @@ name = "pumice"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/clynchy-cloud/pumice"
 publish = false
 
 [build-dependencies]
@@ -21,12 +22,13 @@ serde_json = "1"
 nvml-wrapper = "0.11"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls"] }
 flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 rfd = "0.15"
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 keyring = { version = "3.6", features= ["windows-native"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_SystemInformation"] }
 
 [profile.release]
 strip = true

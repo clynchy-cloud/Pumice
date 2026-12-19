@@ -6,7 +6,9 @@
 
 Version 0.1.0 is the first public release. It starts with a fresh profile. See [moving an earlier workspace](docs/installation.md#moving-an-earlier-workspace) before first launch.
 
-A Windows x64 desktop client for local language models. Connect an existing HTTP server or launch a supported engine from disk. The application opens without an engine. Inference requires a separate runtime and model.
+A Windows x64 desktop client for local language models. On first launch, Pumice checks your graphics card and can install a suitable engine in one click. You can also use an engine you already have, or connect to an HTTP server. Engines and models are separate downloads.
+
+[Download the latest release](https://github.com/clynchy-cloud/pumice/releases/latest)
 
 | Download or file | Size |
 | --- | --- |
@@ -30,6 +32,21 @@ Sizes exclude WebView2, engines and models.
 
 Experimental engines pass tests against simulated servers but have not been checked against the real ones. Please [report what works](.github/ISSUE_TEMPLATE/compatibility.md). See [engine compatibility](docs/engines.md) for the evidence behind each row.
 
+### One-click install
+
+**Settings → Engine → Install, update or switch engines** can download four open-source engines. All are under the MIT License, and the credit for them belongs to their authors:
+
+| Engine | Made by | Best for |
+| --- | --- | --- |
+| llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Beginners. Works with the models in Discover, on almost any PC. |
+| Basalt | [jesdga95/basalt](https://github.com/jesdga95/basalt) | RTX 50-series cards |
+| Basalt-Ada | [KurrynDev13/Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | RTX 40-series cards |
+| Strata | [Niko1221/Strata](https://github.com/Niko1221/Strata) | Models far bigger than your graphics memory |
+
+Pumice downloads from each project's own GitHub Releases and never hosts copies. It checks the published SHA-256 before unpacking or running anything, and refuses a file without one. Engines go to `engines` in the Pumice data folder with their license files. The CUDA build of llama.cpp includes NVIDIA runtime files published by that project. Both Basalt versions also need the CUDA 13 math library and Python. After installing one, Pumice lists what is missing and links to the official downloads. Strata has its own installer, which Pumice downloads, checks and opens.
+
+A path you set yourself stays in use until you press **Use** on another engine. Pumice contacts GitHub only when you open the engine list or the welcome window.
+
 ## Windows support and download checks
 
 Windows x64 is the first supported platform. The portable ZIP contains `pumice.exe`, notices, installation instructions and a portable marker. Neither download includes the separately installed WebView2 runtime, inference engines or model weights. Other targets remain unverified.
@@ -43,8 +60,8 @@ RustSec lists [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-03
 ## First conversation
 
 1. Install WebView2 and extract the portable release or use the per-user installer.
-2. On first launch, **Settings → Engine** opens. Select a local service, or set your engine and model paths under **Advanced paths**. Click **Save connection**, then reopen Pumice.
-3. Open the model menu at the top left and click a model to load it. To get one, click **Discover models** there. Check the reported context before sending a large prompt.
+2. If Pumice finds no engine, a welcome window opens. Click **Install** for the recommended engine, then **Browse Models (Discover)** to download a model. To use an engine or server you already have, click **I already have an engine / Configure manually**.
+3. Open the model menu at the top left and click a model to load it. Check the reported context before sending a large prompt.
 4. Type a message or attach text and images. Vision depends on both the server and the selected model.
 
 The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+N for a new chat, Ctrl+K for search and Esc to dismiss the current panel or stop generation where applicable.
@@ -98,22 +115,24 @@ Under **Settings → Secrets and variables → Actions**, set these repository v
 
 | Type | Name | Value |
 | --- | --- | --- |
-| Variable | `PUMICE_UPDATER_REPOSITORY` | Exact `owner/pumice-desktop` matching `GITHUB_REPOSITORY` |
+| Variable | `PUMICE_UPDATER_REPOSITORY` | `clynchy-cloud/pumice`. Must match `GITHUB_REPOSITORY` exactly |
 | Variable | `TAURI_SIGNING_PUBLIC_KEY` | Full contents of `$HOME\.tauri\pumice.key.pub` |
 | Secret | `TAURI_SIGNING_PRIVATE_KEY` | Full contents of `$HOME\.tauri\pumice.key` |
 | Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Key password |
 
 Protect `v*` tags. A matching version tag runs `.github/workflows/release.yml` using `docs/releases/<tag>.md`. Without the repository or either key, the draft contains an unsigned installer, portable ZIP and checksums. Signed builds also include the installer signature and `latest.json` for Windows x64.
 
-Install the first configured build manually. Review the draft and publish a stable release as **Latest** in a public repository. The app reads `https://github.com/OWNER/pumice-desktop/releases/latest/download/latest.json` without credentials. Drafts, prereleases (including beta tags) and private releases cannot supply this public stable feed.
+Install the first configured build manually. Review the draft and publish a stable release as **Latest** in a public repository. The app reads `https://github.com/clynchy-cloud/pumice/releases/latest/download/latest.json` without credentials. Drafts, prereleases (including beta tags) and private releases cannot supply this public stable feed.
 
 See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
 ## Build from source
 
-Use Windows x64, Node.js 24, stable Rust MSVC, Visual Studio C++ x64 build tools, a Windows SDK and WebView2. Run in PowerShell from a clean checkout.
+Use Windows x64, Node.js 24, stable Rust MSVC, Visual Studio C++ x64 build tools, a Windows SDK and WebView2. Run in PowerShell.
 
 ```powershell
+git clone https://github.com/clynchy-cloud/pumice.git
+cd pumice
 npm.cmd ci
 npm.cmd test
 .\build.cmd test

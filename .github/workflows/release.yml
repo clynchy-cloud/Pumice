@@ -25,7 +25,7 @@ jobs:
       # New-Item -ItemType Directory -Force "$HOME/.tauri" | Out-Null
       # npm.cmd run tauri -- signer generate -w "$HOME/.tauri/pumice.key"
       # In Settings > Secrets and variables > Actions, create repository variables
-      # PUMICE_UPDATER_REPOSITORY (owner/repo) and TAURI_SIGNING_PUBLIC_KEY (.key.pub contents).
+      # PUMICE_UPDATER_REPOSITORY (clynchy-cloud/pumice) and TAURI_SIGNING_PUBLIC_KEY (.key.pub contents).
       # Create secrets TAURI_SIGNING_PRIVATE_KEY (.key contents) and
       # TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the key password). Protect release tags.
       # Missing repository or keys produces an unsigned package without latest.json.

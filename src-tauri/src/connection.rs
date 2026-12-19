@@ -1,6 +1,6 @@
 use crate::{adapters, data};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 #[cfg(not(windows))]
 pub const CREATE_NO_WINDOW: u32 = 0;
 #[cfg(not(windows))]
@@ -25,13 +25,11 @@ pub fn powershell() -> PathBuf {
 pub fn powershell() -> PathBuf {
     PathBuf::from("pwsh")
 }
-// Settings load once per launch. A folder picked in Discover applies straight away.
-static GGUF: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+// Settings load once per launch. Folders and engines chosen through a button apply straight away.
+static LIVE: std::sync::RwLock<BTreeMap<String, Option<PathBuf>>> = std::sync::RwLock::new(BTreeMap::new());
 pub fn path(key: &str) -> Option<PathBuf> {
-    if key == "gguf" {
-        if let Some(folder) = GGUF.read().ok().and_then(|p| p.clone()) {
-            return Some(folder);
-        }
+    if let Some(chosen) = LIVE.read().ok().and_then(|live| live.get(key).cloned()) {
+        return chosen;
     }
     adapters::settings()[key]
         .as_str()
@@ -41,6 +39,11 @@ pub fn path(key: &str) -> Option<PathBuf> {
 #[tauri::command]
 pub fn connection_info() -> Value {
     let mut config = adapters::settings().clone();
+    if let Ok(live) = LIVE.read() {
+        for (key, path) in live.iter() {
+            config[key] = json!(path);
+        }
+    }
     config["first"] = json!(!data().join("connections.json").exists());
     config
 }
@@ -99,23 +102,44 @@ pub async fn probe() -> Result<Vec<Value>, String> {
     .await
     .map_err(|e| e.to_string())?
 }
-// Saving one folder must not rewrite engine fields or credentials.
+// Saving one path must not rewrite other fields or credentials. An empty path removes the setting.
 fn store_folder(file: &std::path::Path, key: &str, folder: &str) -> Result<(), String> {
+    store(file, &[(key, folder)], false)
+}
+fn store(file: &std::path::Path, paths: &[(&str, &str)], local: bool) -> Result<(), String> {
     let mut config = if file.try_exists().map_err(|e| e.to_string())? {
         crate::read_json(file).ok_or("Cannot read connection settings")?
     } else {
         json!({"kind":"managed"})
     };
     let object = config.as_object_mut().ok_or("Invalid connection settings")?;
-    let folder = folder.trim();
-    if folder.is_empty() {
-        object.remove(key);
-    } else if std::path::Path::new(folder).is_absolute() {
-        object.insert(key.into(), json!(folder));
-    } else {
-        return Err(format!("Use an absolute {key} path"));
+    for (key, folder) in paths {
+        let folder = folder.trim();
+        if folder.is_empty() {
+            object.remove(*key);
+        } else if std::path::Path::new(folder).is_absolute() {
+            object.insert((*key).into(), json!(folder));
+        } else {
+            return Err(format!("Use an absolute {key} path"));
+        }
+    }
+    // An engine that Pumice starts needs the local backend. A saved server address stays in place.
+    if local {
+        object.insert("kind".into(), json!("managed"));
     }
     crate::tools::write_atomic(file, &config)
+}
+// Saves paths and starts using them without a restart.
+pub(crate) fn adopt(paths: &[(&str, Option<PathBuf>)], local: bool) -> Result<(), String> {
+    let mut text = Vec::new();
+    for (key, path) in paths {
+        let value = path.as_deref().map_or(Some(""), |p| p.to_str());
+        text.push((*key, value.ok_or("Choose a folder with a readable name.")?));
+    }
+    store(&data().join("connections.json"), &text, local)?;
+    let mut live = LIVE.write().map_err(|_| "Settings unavailable")?;
+    live.extend(paths.iter().map(|(key, path)| ((*key).to_owned(), path.clone())));
+    Ok(())
 }
 #[tauri::command]
 pub fn configure_backup(folder: String) -> Result<(), String> {
@@ -123,15 +147,20 @@ pub fn configure_backup(folder: String) -> Result<(), String> {
 }
 #[tauri::command]
 pub async fn pick_gguf_folder() -> Result<Option<PathBuf>, String> {
+    pick_models("gguf").await
+}
+#[tauri::command]
+pub async fn pick_basalt_folder() -> Result<Option<PathBuf>, String> {
+    pick_models("models").await
+}
+async fn pick_models(key: &str) -> Result<Option<PathBuf>, String> {
     let Some(folder) = pick_path(true).await? else {
         return Ok(None);
     };
     if crate::boundary::skip(&folder) {
         return Err("Choose a regular folder, not a link or junction.".into());
     }
-    let text = folder.to_str().ok_or("Choose a folder with a readable name.")?;
-    store_folder(&data().join("connections.json"), "gguf", text)?;
-    *GGUF.write().map_err(|_| "Settings unavailable")? = Some(folder.clone());
+    adopt(&[(key, Some(folder.clone()))], false)?;
     Ok(Some(folder))
 }
 
@@ -215,6 +244,10 @@ mod tests {
         after["gguf"] = json!(models);
         assert_eq!(crate::read_json(&file).unwrap(), after);
         assert!(store_folder(&file, "gguf", "relative").is_err());
+        // Switching to a local engine keeps the server address for later.
+        store(&file, &[("llamaBinary", &models), ("gguf", "")], true).unwrap();
+        assert_eq!(crate::read_json(&file).unwrap(),
+            json!({"kind":"managed","url":"http://127.0.0.1:1","backup":"B","llamaBinary":models}));
         std::fs::write(&file, "{").unwrap();
         assert!(store_folder(&file, "gguf", &models).is_err());
         std::fs::remove_dir_all(dir).unwrap();

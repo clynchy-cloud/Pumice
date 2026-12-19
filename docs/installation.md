@@ -4,8 +4,8 @@ Use Windows x64 with the Microsoft Edge WebView2 Evergreen Runtime installed. Do
 
 1. Download the ZIP or per-user setup executable and SHA256SUMS.txt from the same release. Run `Get-FileHash -Algorithm SHA256 .\filename` and compare the entire hash with the matching entry. Checksums detect file changes. They do not authenticate the publisher.
 2. For portable use, extract the entire ZIP to a writable directory and start pumice.exe. Keep portable.txt in place. For installation, run setup and open Pumice. Builds are unsigned, so SmartScreen shows "Windows protected your PC" on first launch. Once you trust the source and the hash matches, click **More info**, then **Run anyway**.
-3. On first launch, **Settings → Engine** opens. Select an existing endpoint, or set local engine and model paths under **Advanced paths**. Close Settings to explore offline. No model downloads automatically.
-4. Click **Save connection** and reopen Pumice. Pick a model and launch it. To change the connection, open **Settings → Engine**.
+3. If no engine is found on first launch, a welcome window opens. Click **Install** for the recommended engine, then pick or download a model. Nothing downloads until you click. Close the window to explore offline.
+4. To use your own engine or server instead, click **I already have an engine / Configure manually**. Select an existing endpoint, or set local paths under **Advanced paths**. Click **Save connection** and reopen Pumice. **Settings → Engine** has the same options later.
 
 ## Moving an earlier workspace
 

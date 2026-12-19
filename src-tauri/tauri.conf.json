@@ -51,6 +51,7 @@
       }
     },
     "publisher": "Pumice contributors",
+    "homepage": "https://github.com/clynchy-cloud/pumice",
     "license": "MIT",
     "resources": {
       "THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",

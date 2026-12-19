@@ -9,6 +9,12 @@ impl Job {
 pub fn spawn_contained(cmd: &mut Command) -> io::Result<(Job, Child)> {
     Ok((Job, cmd.spawn()?))
 }
+pub fn graphics() -> Option<crate::engine_installer::Gpu> {
+    None
+}
+pub fn uninstall_entry(_: &str) -> Option<(std::path::PathBuf, Option<String>)> {
+    None
+}
 pub fn holds_model() -> bool {
     false
 }

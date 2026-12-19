@@ -104,6 +104,25 @@
     <button id="rescan"><span data-icon="refresh"></span>Rescan</button>
   </div>
 </div>
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <header><span id="welcomeTitle">Welcome to Pumice</span><button id="welcomeClose" data-icon="close" title="Close (Esc)"></button></header>
+  <div id="welcomeBody">
+    <p>Two quick steps and you can chat with AI that runs on your own PC.</p>
+    <div class="welcomePc"><span>Your PC</span><strong id="welcomeGpu"></strong></div>
+    <section id="welcomeStep1">
+      <h3><b>1</b>Install an AI engine</h3>
+      <p>The engine is the program that runs the AI. Pumice downloads it from its official GitHub page.</p>
+      <div id="welcomeEngine"></div>
+      <p id="welcomeDone" role="status" hidden></p>
+    </section>
+    <section id="welcomeStep2" class="done">
+      <h3><b>2</b>Pick your first model</h3>
+      <p>The model is the AI itself. Bigger ones know more and need more memory.</p>
+      <div id="welcomeNext"></div>
+    </section>
+    <button id="welcomeManual" class="link">I already have an engine / Configure manually</button>
+  </div>
+</dialog>
 <dialog id="discover" aria-labelledby="discoverTitle">
   <header><span id="discoverTitle">Discover models</span><small>Searches are sent to huggingface.co</small><button id="discoverClose" data-icon="close" title="Close (Esc)"></button></header>
   <div id="hubPanes">
@@ -169,6 +188,13 @@
   </div>
   <div id="settingsScroll">
     <div class="settingsPage" id="pageEngine" role="tabpanel" aria-labelledby="tabEngine" hidden>
+  <h2>Engines</h2>
+  <details id="engineManager">
+    <summary id="engineSummary">Install, update or switch engines</summary>
+    <small>Sizes and versions come from github.com when you open this list.</small>
+    <div class="engineBar"><strong id="engineGpu"></strong><button type="button" id="engineRefresh">Check for updates</button></div>
+    <div id="engineList"></div>
+  </details>
   <form id="connectionForm">
     <h2>Backend</h2>
     <details id="backendMenu">
