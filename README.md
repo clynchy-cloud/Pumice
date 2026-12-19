@@ -4,22 +4,46 @@
 
 **Lightweight local LLM desktop.**
 
-This beta uses a fresh profile. See [moving an earlier workspace](docs/installation.md#moving-an-earlier-workspace) before first launch.
+Version 0.1.0 is the first public release. It starts with a fresh profile. See [moving an earlier workspace](docs/installation.md#moving-an-earlier-workspace) before first launch.
 
 A Windows x64 desktop client for local language models. Connect an existing HTTP server or launch a supported engine from disk. The application opens without an engine. Inference requires a separate runtime and model.
 
-[Installation](docs/installation.md) · [Engine compatibility](docs/engines.md) · [Beta notes](docs/releases/v0.1.0-beta.1.md) · [Security](SECURITY.md)
+| Download or file | Size |
+| --- | --- |
+| Portable ZIP | ~3.2 MB |
+| Per-user installer | ~3.5 MB |
+| `pumice.exe`, native Windows x64 | ~6.2 MB |
+
+Sizes exclude WebView2, engines and models.
+
+[Installation](docs/installation.md) · [Engine compatibility](docs/engines.md) · [Release notes](docs/releases/v0.1.0.md) · [Security](SECURITY.md)
+
+## Engines
+
+| Engine | Status in 0.1.0 |
+| --- | --- |
+| Basalt and Basalt-Ada | Live-tested with Basalt-Ada |
+| llama.cpp | Live-tested with a CUDA build of `llama-server` |
+| Strata | Experimental. Cache trimming, Answer Now and exact token counts are unavailable. |
+| LM Studio, Ollama | Experimental |
+| Other OpenAI-compatible servers | Experimental |
+
+Experimental engines pass tests against simulated servers but have not been checked against the real ones. Please [report what works](.github/ISSUE_TEMPLATE/compatibility.md). See [engine compatibility](docs/engines.md) for the evidence behind each row.
 
 ## Windows support and download checks
 
-Windows x64 is the first supported platform. The portable ZIP contains `pumice.exe`, notices, installation instructions and a portable marker. Neither download includes the separately installed WebView2 runtime, inference engines or model weights. Other targets remain unverified. Beta builds are unsigned, so SmartScreen may warn about an unknown publisher. Download SHA256SUMS.txt alongside your package. Run `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, replacing the filename with your download. Compare all 64 digits with its entry. Stop on a mismatch. A matching hash checks file integrity only. Verify the download source before running it.
+Windows x64 is the first supported platform. The portable ZIP contains `pumice.exe`, notices, installation instructions and a portable marker. Neither download includes the separately installed WebView2 runtime, inference engines or model weights. Other targets remain unverified.
+
+Pumice is an unsigned indie build. On first launch, Windows SmartScreen shows "Windows protected your PC". Check the hash as described below, then click **More info** and **Run anyway**.
+
+Download SHA256SUMS.txt alongside your package. Run `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, replacing the filename with your download. Compare all 64 digits with its entry. Stop on a mismatch. A matching hash checks file integrity only. Verify the download source before running it.
 
 RustSec lists [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html), [0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) and [0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html) as informational maintenance notices for standalone zbus-related crates. Linux and FreeBSD pull them in through D-Bus dependencies. All three are absent from the locked Windows x64 MSVC dependency tree and do not affect this build.
 
 ## First conversation
 
 1. Install WebView2 and extract the portable release or use the per-user installer.
-2. Open **Choose your engine**. Select a local service, or configure your executable and models. Save and restart.
+2. On first launch, **Settings → Engine** opens. Select a local service, or set your engine and model paths under **Advanced paths**. Click **Save connection**, then reopen Pumice.
 3. Choose a model and click **Launch**. Check the reported context before sending a large prompt.
 4. Type a message or attach text and images. Vision depends on both the server and the selected model.
 
@@ -29,7 +53,10 @@ The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+
 
 - Vite and TypeScript render conversation branches, Markdown, code previews, reasoning streams and optional tools in the system WebView2 runtime.
 - Tauri commands route requests through Rust. Adapters translate discovery, sampling and lifecycle calls. Windows jobs track managed processes. External servers retain ownership of their processes.
-- The local store separates chat metadata, conversation files and content-addressed attachments. Project search defaults to 256-dimensional CPU feature hashing and lexical matches. Retrieved text consumes prompt space.
+- When you quit, **Keep running** leaves the engine loaded, and Pumice reattaches on the next launch. The engine also keeps running if Pumice crashes. Nothing stops it automatically, so free the GPU by reopening Pumice and unloading.
+- The local store separates chat metadata, conversation files and content-addressed attachments. Project search defaults to 256-dimensional CPU feature hashing and lexical matches. It uses no VRAM. An external `/embeddings` endpoint is optional, and its results are merged by reciprocal rank fusion. Retrieved text consumes prompt space.
+- GPU memory comes from the engine's `/v1/status` when reported, otherwise from NVML on NVIDIA GPUs. KV capacity appears when the engine reports it. It is a maximum, not current use. With llama.cpp on an AMD GPU, VRAM shows "—".
+- MCP support is early. Pumice runs local stdio servers and starts a new process for every call, so servers cannot keep state between calls. Refresh each server's tool list manually in every session.
 - The client preserves Basalt session IDs and stable prompt prefixes where possible. Edits, changing instructions, retrieval and compaction can invalidate cache reuse. The server controls cache hits.
 
 Chats, indexes and backups contain readable personal data. Remote endpoints receive submitted context. Review [security guidance](SECURITY.md) before connecting tools or private folders.

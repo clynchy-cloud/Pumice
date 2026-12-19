@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Use GitHub private vulnerability reporting if enabled. If unavailable, request a private contact in a public issue without sensitive details. Include version, OS, engine type, impact and a minimal reproduction with synthetic inputs. Do not post API keys, conversations, local paths, model data or raw logs. Security fixes target the latest beta.
+Use GitHub private vulnerability reporting if enabled. If unavailable, request a private contact in a public issue without sensitive details. Include version, OS, engine type, impact and a minimal reproduction with synthetic inputs. Do not post API keys, conversations, local paths, model data or raw logs. Security fixes target the latest release.
 
 ## Trust boundaries
 

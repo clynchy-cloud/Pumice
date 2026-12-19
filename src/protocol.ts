@@ -247,7 +247,7 @@ export function formatChatJson(chat:Chat,fallbackTitle:string,exportedAt=new Dat
   return JSON.stringify({
     format:'pumice-chat-v1',
     exportedAt,
-    appVersion:'0.1.0-beta.1',
+    appVersion:'0.1.0',
     models:chatModels(chat),
     chat:{...chat,title:chat.title||fallbackTitle||'Untitled chat'}
   },null,2)+'\n'

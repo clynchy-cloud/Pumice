@@ -11,6 +11,9 @@
 .env.*
 !.env.example
 *.log
+inflight.json
+*handoff*.md
+*HANDOFF*.md
 *.pfx
 *.pem
 /artifacts/

@@ -1,6 +1,6 @@
 {
   "productName": "Pumice",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0",
   "identifier": "local.pumice.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

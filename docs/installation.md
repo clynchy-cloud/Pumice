@@ -3,13 +3,13 @@
 Use Windows x64 with the Microsoft Edge WebView2 Evergreen Runtime installed. Download the runtime from Microsoft if missing. The installer skips runtime installation. No GPU is required to open the client.
 
 1. Download the ZIP or per-user setup executable and SHA256SUMS.txt from the same release. Run `Get-FileHash -Algorithm SHA256 .\filename` and compare the entire hash with the matching entry. Checksums detect file changes. They do not authenticate the publisher.
-2. For portable use, extract the entire ZIP to a writable directory and start pumice.exe. Keep portable.txt in place. For installation, run setup and open Pumice. Beta builds are unsigned. Windows SmartScreen may warn about an unknown publisher. Verify provenance before running.
-3. In **Choose your engine**, select an existing endpoint or configure local binaries and model directories. Close the dialog to explore offline. No model downloads automatically.
-4. Save and restart. Pick a model and launch it. To change the connection, open **Settings → Engine**.
+2. For portable use, extract the entire ZIP to a writable directory and start pumice.exe. Keep portable.txt in place. For installation, run setup and open Pumice. Builds are unsigned, so SmartScreen shows "Windows protected your PC" on first launch. Once you trust the source and the hash matches, click **More info**, then **Run anyway**.
+3. On first launch, **Settings → Engine** opens. Select an existing endpoint, or set local engine and model paths under **Advanced paths**. Close Settings to explore offline. No model downloads automatically.
+4. Click **Save connection** and reopen Pumice. Pick a model and launch it. To change the connection, open **Settings → Engine**.
 
 ## Moving an earlier workspace
 
-Pumice is a fresh beta with a new application identifier. It does not overwrite or automatically import an earlier installation.
+Pumice uses a new application identifier. It does not overwrite or automatically import an earlier installation.
 
 1. Quit both apps and back up the entire old data folder. Earlier builds used `%LOCALAPPDATA%\BasaltUI\data`, `%LOCALAPPDATA%\Basalt\data` or a portable `data` folder. Check for `index.json` or `workspace.json` before copying.
 2. Before first launch, copy the complete folder to `%LOCALAPPDATA%\Pumice\data` or place the copy beside `pumice.exe` as `data`. Do not merge two populated profiles. Keep the original untouched.

@@ -2,7 +2,7 @@
 
 Follow the [build instructions](README.md#build-from-source). Keep changes focused. Preserve the Ember Pro defaults and avoid background work when the window is hidden.
 
-Use disposable data directories and synthetic prompts. Never commit local configuration, chats, indexes, weights, binaries or credentials. Provide tests for storage changes, adapter response shapes and error paths. Run `npm.cmd test` and `.\build.cmd test` before submitting. Windows lifecycle fixtures reserve loopback port 8080 when available. Live and migration tests are opt-in. Never run them against another user's service or original data. For individual ignored tests use an isolated test process and set only the applicable environment variable.
+Use disposable data directories and synthetic prompts. Never commit local configuration, chats, indexes, weights, binaries or credentials. Provide tests for storage changes, adapter response shapes and error paths. Run `npm.cmd test` and `.\build.cmd test` before submitting. Windows lifecycle fixtures run on a free loopback port, so an engine on 8080 can stay open. Live and migration tests are opt-in. Never run them against another user's service or original data. For individual ignored tests use an isolated test process and set only the applicable environment variable.
 
 | Test | Required input |
 | --- | --- |
