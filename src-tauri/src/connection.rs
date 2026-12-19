@@ -158,3 +158,18 @@ pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(
     }
     crate::tools::write_atomic(&data().join("connections.json"), &clean)
 }
+
+// Managed engines share one loopback port.
+#[cfg(not(test))]
+pub fn port() -> u16 {
+    8080
+}
+// Tests pick a free port, so a live engine on 8080 is neither touched nor in the way.
+#[cfg(test)]
+pub fn port() -> u16 {
+    static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    *PORT.get_or_init(|| match std::env::var("PUMICE_TEST_PORT") {
+        Ok(v) => v.parse().expect("PUMICE_TEST_PORT must be a port number"),
+        Err(_) => std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port(),
+    })
+}

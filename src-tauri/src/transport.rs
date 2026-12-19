@@ -10,7 +10,9 @@ use serde_json::Value;
 use std::{io::BufRead, sync::Mutex, time::Duration};
 use tauri::ipc::Channel;
 
-const BASE: &str = "http://127.0.0.1:8080";
+fn base() -> String {
+    format!("http://127.0.0.1:{}", crate::connection::port())
+}
 pub(crate) fn client(seconds: u64) -> Result<Client, String> {
     Client::builder()
         .no_proxy()
@@ -43,7 +45,7 @@ fn check(data: Value, basalt: bool) -> Result<Option<String>, String> {
 }
 pub fn ready(basalt: bool) -> Result<Option<String>, String> {
     let result = client(2)?
-        .get(format!("{BASE}/v1/models"))
+        .get(format!("{}/v1/models", base()))
         .send()
         .and_then(Response::error_for_status)
         .and_then(Response::json);
@@ -55,7 +57,7 @@ pub fn ready(basalt: bool) -> Result<Option<String>, String> {
 pub fn status() -> Option<Value> {
     let v = client(1)
         .ok()?
-        .get(format!("{BASE}/v1/status"))
+        .get(format!("{}/v1/status", base()))
         .send()
         .ok()?
         .json::<Value>()
@@ -65,7 +67,7 @@ pub fn status() -> Option<Value> {
 pub fn identify() -> Option<(String, String, bool)> {
     let c = client(3).ok()?;
     let fetch = |path: &str| {
-        c.get(format!("{BASE}{path}"))
+        c.get(format!("{}{path}", base()))
             .send()
             .ok()?
             .error_for_status()
@@ -92,7 +94,7 @@ pub fn identify() -> Option<(String, String, bool)> {
 
 pub fn unload(id: &str) -> Result<(), String> {
     let response = client(35)?
-        .post(format!("{BASE}/v1/unload"))
+        .post(format!("{}/v1/unload", base()))
         .json(&serde_json::json!({"model":id}))
         .send()
         .map_err(|e| e.to_string())?;
@@ -336,11 +338,11 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    #[ignore = "Requires an idle local Basalt engine and PUMICE_TEST_PNG"]
+    #[ignore = "Requires an idle local Basalt engine, PUMICE_TEST_PNG and PUMICE_TEST_PORT=8080"]
     fn live_attachment_budget() {
         let client = client(45).unwrap();
         let status = client
-            .get(format!("{BASE}/v1/status"))
+            .get(format!("{}/v1/status", base()))
             .send()
             .unwrap()
             .json::<Value>()
@@ -358,7 +360,7 @@ mod tests {
             ]}]
         });
         let response = client
-            .post(format!("{BASE}/v1/chat/completions"))
+            .post(format!("{}/v1/chat/completions", base()))
             .json(&body)
             .send()
             .unwrap();

@@ -14,6 +14,7 @@ use windows_sys::Win32::{
 };
 
 pub fn listener() -> Option<u32> {
+    let port = crate::connection::port();
     // Use aligned storage for the row count followed by MIB_TCPROW_OWNER_PID records.
     let mut data = vec![0u32; 256];
     loop {
@@ -45,7 +46,7 @@ pub fn listener() -> Option<u32> {
         let mut owners = rows
             .iter()
             .filter(|r| {
-                u16::from_be(r.dwLocalPort as u16) == 8080
+                u16::from_be(r.dwLocalPort as u16) == port
                     && matches!(r.dwLocalAddr.to_ne_bytes(), [127, 0, 0, 1] | [0, 0, 0, 0])
             })
             .map(|r| r.dwOwningPid);

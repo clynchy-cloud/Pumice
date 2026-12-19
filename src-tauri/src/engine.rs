@@ -342,7 +342,7 @@ fn ram() -> Option<u64> {
     }
 }
 fn free() -> bool {
-    TcpListener::bind("127.0.0.1:8080").is_ok()
+    TcpListener::bind(("127.0.0.1", crate::connection::port())).is_ok()
 }
 
 fn spawn(cmd: &mut Command) -> io::Result<(Job, Child)> {
@@ -771,7 +771,7 @@ mod tests {
             return;
         }
         use std::io::{Read, Write};
-        let server = TcpListener::bind("127.0.0.1:8080").unwrap();
+        let server = TcpListener::bind(("127.0.0.1", crate::connection::port())).unwrap();
         for socket in server.incoming() {
             let mut socket = socket.unwrap();
             let mut request = [0; 4096];
@@ -785,9 +785,7 @@ mod tests {
     }
     #[test]
     fn loopback_lifecycle() {
-        if !free() {
-            return;
-        }
+        assert!(free(), "Test port is taken");
         let mut controller = Manager::default();
         for file in ["launch/fixture.json", "fixture.basalt"] {
             let mut cmd = Command::new(crate::connection::windows_tool("cmd.exe"));
@@ -795,6 +793,7 @@ mod tests {
                 .arg(std::env::current_exe().unwrap())
                 .args(["--exact", "engine::tests::fixture_server"])
                 .env("PUMICE_TEST_CHILD", "1")
+                .env("PUMICE_TEST_PORT", crate::connection::port().to_string())
                 .stdout(Stdio::null());
             let (job, child) = spawn(&mut cmd).unwrap();
             controller.running = Some(Process {
@@ -845,7 +844,7 @@ mod tests {
         assert!(!listener::alive(&root))
     }
     #[test]
-    #[ignore = "Read-only probe of an already running local engine"]
+    #[ignore = "Read-only probe of a running local engine. Set PUMICE_TEST_PORT=8080"]
     fn attach_live() {
         let config = std::env::var_os("PUMICE_TEST_CONNECTIONS")
             .expect("Set PUMICE_TEST_CONNECTIONS to the disposable launcher's connections.json");

@@ -137,7 +137,7 @@ pub fn validate(input: &str) -> Result<String, String> {
 }
 pub fn url(path: &str) -> Result<String, String> {
     let Some(kind) = endpoint() else {
-        return Ok(format!("http://127.0.0.1:8080{path}"));
+        return Ok(format!("http://127.0.0.1:{}{path}", crate::connection::port()));
     };
     let raw = settings()["url"].as_str().ok_or("No server URL")?;
     let base = validate(raw)?;
