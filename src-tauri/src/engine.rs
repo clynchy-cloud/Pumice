@@ -667,16 +667,18 @@ impl Manager {
                 return Err(reason);
             }
             self.state()?.releasing = Some(process.baseline);
-            if external && !free() {
-                if next.is_none() {
-                    self.state()?.releasing = None;
-                    return Ok(());
-                }
+            if next.is_some() && external && !free() {
                 return Err(
                     "Model unloaded. Close the external server on port 8080 before switching."
                         .into(),
                 );
             }
+        }
+        // Shutdown already confirmed process exit or external model unload. Only a
+        // replacement needs the port and VRAM. Other apps can keep the GPU busy.
+        if next.is_none() {
+            self.state()?.releasing = None;
+            return Ok(());
         }
         let releasing = self.state()?.releasing;
         if let Some(before) = releasing {
@@ -1132,6 +1134,7 @@ mod tests {
             drop(state);
             assert_eq!(controller.status().unwrap()["id"], "fixture-128k");
             controller.change(None).unwrap();
+            assert!(controller.state().unwrap().releasing.is_none());
             assert!(free());
         }
 
@@ -1159,6 +1162,15 @@ mod tests {
         assert!(switching);
         assert!(worst < Duration::from_millis(300), "Switch held the state for {worst:?}");
         assert!(free() && controller.status().unwrap()["busy"] == false);
+
+        // Retry quit after a failed switch. Another app now owns the port and
+        // the GPU need not return to the old launch baseline.
+        let _other_server = TcpListener::bind(("127.0.0.1", crate::connection::port())).unwrap();
+        controller.state().unwrap().releasing = Some(Some(0));
+        controller.change(None).unwrap();
+        let state = controller.state().unwrap();
+        assert!(state.releasing.is_none() && !state.changing && state.running.is_none());
+        assert!(!free());
     }
     #[test]
     fn retained_lifecycle() {
