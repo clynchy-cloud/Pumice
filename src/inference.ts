@@ -391,7 +391,7 @@ export async function compact(
   opts:{auto:boolean,onProgress:(status:string)=>void}
 ):Promise<Compaction>{
   const engine=running()
-  if(!engine)throw Error('Launch a model before compacting context.')
+  if(!engine)throw Error('Load a model before compacting context.')
   if(current)throw Error('Wait for the current request to finish.')
   const splitAt=compactSplit(chat.turns)
   if(!splitAt)throw Error('Need at least two exchanges before compacting context.')

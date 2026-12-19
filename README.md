@@ -44,7 +44,7 @@ RustSec lists [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-03
 
 1. Install WebView2 and extract the portable release or use the per-user installer.
 2. On first launch, **Settings → Engine** opens. Select a local service, or set your engine and model paths under **Advanced paths**. Click **Save connection**, then reopen Pumice.
-3. Choose a model and click **Launch**. Check the reported context before sending a large prompt.
+3. Open the model menu at the top left and click a model to load it. To get one, click **Discover models** there. Check the reported context before sending a large prompt.
 4. Type a message or attach text and images. Vision depends on both the server and the selected model.
 
 The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+N for a new chat, Ctrl+K for search and Esc to dismiss the current panel or stop generation where applicable.
@@ -54,6 +54,7 @@ The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+
 - Vite and TypeScript render conversation branches, Markdown, code previews, reasoning streams and optional tools in the system WebView2 runtime.
 - Tauri commands route requests through Rust. Adapters translate discovery, sampling and lifecycle calls. Windows jobs track managed processes. External servers retain ownership of their processes.
 - Closing the window while a model is loaded keeps Pumice in the system tray, with an orange dot on its icon. Hover for the model and GPU memory, click to reopen, or right-click to unload or quit. With no model loaded, closing the window quits. **Quit (Keep Model Warm)** leaves the engine loaded, and Pumice reattaches on the next launch. The engine also keeps running if Pumice crashes. Nothing stops it automatically, so reopen Pumice and click **Free GPU** to release the memory.
+- Discover searches Hugging Face for GGUF models. A model split into several files is one entry, with its full size checked against your GPU memory and RAM. The estimate adds 15% (at least 1.5 GiB) for the engine and conversation, and leaves a quarter of your RAM for Windows. Downloads resume, and each file is checked against the SHA-256 that the repository lists.
 - The local store separates chat metadata, conversation files and content-addressed attachments. Project search defaults to 256-dimensional CPU feature hashing and lexical matches. It uses no VRAM. An external `/embeddings` endpoint is optional, and its results are merged by reciprocal rank fusion. Retrieved text consumes prompt space.
 - GPU memory comes from the engine's `/v1/status` when reported, otherwise from NVML on NVIDIA GPUs. KV capacity appears when the engine reports it. It is a maximum, not current use. With llama.cpp on an AMD GPU, VRAM shows "—".
 - MCP support is early. Pumice runs local stdio servers and starts a new process for every call, so servers cannot keep state between calls. Refresh each server's tool list manually in every session.

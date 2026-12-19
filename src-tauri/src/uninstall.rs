@@ -9,7 +9,7 @@ pub(crate) fn check_active(file: &str, active: Option<&str>) -> Result<(), Strin
     if let Some(current) = active {
         let current = current.to_lowercase();
         let name = file.to_lowercase();
-        if current == name
+        if crate::discover::same_model(&current, &name)
             || current.starts_with("attached/")
             || (current.ends_with(".json") && name.ends_with(".gguf"))
         {
@@ -118,12 +118,27 @@ mod local {
         if discover::safe_name(file)? != file {
             return Err("Only direct model filenames are allowed.".into());
         }
-        let model = Checked::open(root, file)?;
-        let mut parts = discover::known_parts(file, model.stamp.size);
-        parts.push(format!("{file}.part"));
+        let mut names = vec![file.to_owned()];
+        if discover::shard(file).is_some() {
+            for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
+                let name = entry.map_err(|e| e.to_string())?.file_name();
+                let name = name.to_string_lossy().into_owned();
+                if name != file && discover::same_model(&name, file) {
+                    names.push(name);
+                }
+            }
+            names[1..].sort();
+        }
+        let mut checked = vec![];
+        let mut parts = vec![];
+        for name in &names {
+            let model = Checked::open(root, name)?;
+            parts.extend(discover::known_parts(name, model.stamp.size));
+            parts.push(format!("{name}.part"));
+            checked.push(model);
+        }
         parts.sort();
         parts.dedup();
-        let mut checked = vec![model];
         for part in parts {
             let path = discover::destination(root, &part)?;
             if path.try_exists().map_err(|e| e.to_string())? {
@@ -131,6 +146,18 @@ mod local {
             }
         }
         Ok(checked)
+    }
+    fn describe(file: &str, files: &[Checked]) -> Value {
+        let list = |partial: bool| -> Vec<Value> {
+            files
+                .iter()
+                .filter(|c| c.stamp.path.extension().is_some_and(|e| e == "part") == partial)
+                .map(|c| json!({"path":c.stamp.path,"size":c.stamp.size}))
+                .collect()
+        };
+        let model = list(false);
+        let size: u64 = model.iter().filter_map(|f| f["size"].as_u64()).sum();
+        json!({"file":file,"path":files[0].stamp.path,"size":size,"files":model,"parts":list(true)})
     }
     fn stamps(files: &[Checked]) -> Vec<Stamp> {
         files.iter().map(|f| f.stamp.clone()).collect()
@@ -183,12 +210,7 @@ mod local {
                     .ok_or("Review the model and confirm deletion first.")?;
                 return remove(files, &expected);
             }
-            let model = &files[0].stamp;
-            let parts: Vec<_> = files[1..]
-                .iter()
-                .map(|c| json!({"path":c.stamp.path,"size":c.stamp.size}))
-                .collect();
-            let data = json!({"file":file,"path":model.path,"size":model.size,"parts":parts});
+            let data = describe(&file, &files);
             *pending = Some((Instant::now(), stamps(&files)));
             Ok(data)
         })
@@ -268,6 +290,29 @@ mod local {
             }
             assert!(check_active("test.gguf", Some("test.gguf")).is_err());
             assert!(check_active("test.gguf", Some("other.gguf")).is_ok());
+            assert!(check_active("m-00002-of-00002.gguf", Some("m-00001-of-00002.gguf")).is_err());
+        }
+        #[test]
+        fn delete_every_shard() {
+            let d = Temp::new();
+            let shards = [1, 2, 3].map(|n| format!("m-Q4_0-{n:05}-of-00003.gguf"));
+            let keep = ["m-Q4_0-00001-of-00002.gguf", "m-Q8_0-00001-of-00003.gguf", "m-Q4_0.gguf"];
+            for name in shards.iter().map(String::as_str).chain(keep) {
+                fs::write(d.0.join(name), "weights").unwrap();
+            }
+            fs::write(d.0.join(format!("{}.part", shards[1])), "part").unwrap();
+            let files = inspect(&d.0, &shards[0]).unwrap();
+            let data = describe(&shards[0], &files);
+            assert_eq!(data["size"], 21);
+            assert_eq!(data["files"].as_array().unwrap().len(), 3);
+            assert_eq!(data["parts"].as_array().unwrap().len(), 1);
+            let expected = stamps(&files);
+            // Files that were not in the reviewed list block the deletion.
+            assert!(remove(files, &expected[..3]).is_err());
+            let result = remove(inspect(&d.0, &shards[0]).unwrap(), &expected).unwrap();
+            assert_eq!(result, json!({"freed":25,"warnings":[]}));
+            assert_eq!(fs::read_dir(&d.0).unwrap().count(), keep.len());
+            assert!(keep.iter().all(|name| d.0.join(name).exists()));
         }
         #[test]
         fn delete_only_confirmed_files() {

@@ -25,7 +25,14 @@ pub fn powershell() -> PathBuf {
 pub fn powershell() -> PathBuf {
     PathBuf::from("pwsh")
 }
+// Settings load once per launch. A folder picked in Discover applies straight away.
+static GGUF: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 pub fn path(key: &str) -> Option<PathBuf> {
+    if key == "gguf" {
+        if let Some(folder) = GGUF.read().ok().and_then(|p| p.clone()) {
+            return Some(folder);
+        }
+    }
     adapters::settings()[key]
         .as_str()
         .map(PathBuf::from)
@@ -92,25 +99,40 @@ pub async fn probe() -> Result<Vec<Value>, String> {
     .await
     .map_err(|e| e.to_string())?
 }
-// Saving the backup destination must not rewrite engine fields or credentials.
-#[tauri::command]
-pub fn configure_backup(folder: String) -> Result<(), String> {
-    let path = data().join("connections.json");
-    let mut config = if path.try_exists().map_err(|e| e.to_string())? {
-        crate::read_json(&path).ok_or("Cannot read connection settings")?
+// Saving one folder must not rewrite engine fields or credentials.
+fn store_folder(file: &std::path::Path, key: &str, folder: &str) -> Result<(), String> {
+    let mut config = if file.try_exists().map_err(|e| e.to_string())? {
+        crate::read_json(file).ok_or("Cannot read connection settings")?
     } else {
         json!({"kind":"managed"})
     };
     let object = config.as_object_mut().ok_or("Invalid connection settings")?;
     let folder = folder.trim();
     if folder.is_empty() {
-        object.remove("backup");
+        object.remove(key);
     } else if std::path::Path::new(folder).is_absolute() {
-        object.insert("backup".into(), json!(folder));
+        object.insert(key.into(), json!(folder));
     } else {
-        return Err("Use an absolute backup path".into());
+        return Err(format!("Use an absolute {key} path"));
     }
-    crate::tools::write_atomic(&path, &config)
+    crate::tools::write_atomic(file, &config)
+}
+#[tauri::command]
+pub fn configure_backup(folder: String) -> Result<(), String> {
+    store_folder(&data().join("connections.json"), "backup", &folder)
+}
+#[tauri::command]
+pub async fn pick_gguf_folder() -> Result<Option<PathBuf>, String> {
+    let Some(folder) = pick_path(true).await? else {
+        return Ok(None);
+    };
+    if crate::boundary::skip(&folder) {
+        return Err("Choose a regular folder, not a link or junction.".into());
+    }
+    let text = folder.to_str().ok_or("Choose a folder with a readable name.")?;
+    store_folder(&data().join("connections.json"), "gguf", text)?;
+    *GGUF.write().map_err(|_| "Settings unavailable")? = Some(folder.clone());
+    Ok(Some(folder))
 }
 
 #[tauri::command]
@@ -172,4 +194,29 @@ pub fn port() -> u16 {
         Ok(v) => v.parse().expect("PUMICE_TEST_PORT must be a port number"),
         Err(_) => std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn storing_a_folder_keeps_other_settings() {
+        let dir = std::env::temp_dir().join(format!("pumice-folder-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("connections.json");
+        let models = std::env::temp_dir().display().to_string();
+        store_folder(&file, "gguf", &models).unwrap();
+        assert_eq!(crate::read_json(&file).unwrap(), json!({"kind":"managed","gguf":models}));
+        let before = json!({"kind":"ollama","url":"http://127.0.0.1:1","backup":"B"});
+        std::fs::write(&file, before.to_string()).unwrap();
+        store_folder(&file, "gguf", &models).unwrap();
+        let mut after = before;
+        after["gguf"] = json!(models);
+        assert_eq!(crate::read_json(&file).unwrap(), after);
+        assert!(store_folder(&file, "gguf", "relative").is_err());
+        std::fs::write(&file, "{").unwrap();
+        assert!(store_folder(&file, "gguf", &models).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

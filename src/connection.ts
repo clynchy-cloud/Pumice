@@ -4,7 +4,7 @@ import {showTab} from './preferences'
 import {get} from './state'
 import {explain} from './help'
 
-type Connection={kind:string,url:string,first?:boolean,backup?:string,context?:number|null}
+type Connection={kind:string,url:string,first?:boolean,backup?:string,gguf?:string,context?:number|null}
 const defaults:Record<string,string>={studio:'http://127.0.0.1:1234',ollama:'http://127.0.0.1:11434'}
 export async function wireConnection(){
   const folderStatus=get('folderStatus')
@@ -40,6 +40,12 @@ export async function wireConnection(){
     explain(input,'path:'+name)
     get(name==='backup'?'backupPath':'localPaths').append(label)
   }
+  // A folder picked in Discover is already saved, so the next save here must not undo it.
+  document.addEventListener('ggufchange',e=>{
+    const folder=(e as CustomEvent<string>).detail
+    saved={...saved,gguf:folder}
+    field('gguf').title=field('gguf').value=folder
+  })
   const backup=get('backupPath').querySelector('input')!
   backup.title=backup.value=info.backup??''
   folderButton.disabled=false

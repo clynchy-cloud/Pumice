@@ -148,6 +148,40 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
+// GGUF files directly inside a folder. A split model is one entry, named by its first shard.
+fn gguf_models(folder: &Path) -> Vec<Value> {
+    let mut sets: std::collections::BTreeMap<String, Vec<(String, u64)>> = Default::default();
+    for item in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let file = item.file_name().to_string_lossy().into_owned();
+        if !file.to_lowercase().ends_with(".gguf")
+            || discover::auxiliary(&file)
+            || boundary::skip(&item.path())
+        {
+            continue;
+        }
+        let Some(meta) = item.metadata().ok().filter(|m| m.is_file()) else {
+            continue;
+        };
+        let key = discover::shard(&file)
+            .map_or(file.clone(), |(stem, _, of)| format!("{stem}-{of}"));
+        sets.entry(key.to_lowercase()).or_default().push((file, meta.len()));
+    }
+    sets.into_values()
+        .map(|mut files| {
+            files.sort();
+            let file = files[0].0.clone();
+            let (name, shards) = discover::shard(&file)
+                .map_or((file.clone(), 1), |(stem, _, of)| (format!("{stem}.gguf"), of));
+            json!({"engine":"llama.cpp","name":name,"file":file,"local":cfg!(windows),
+                "quant":quant_of(&file),"size":files.iter().map(|f|f.1).sum::<u64>(),
+                "shards":shards,"found":files.len()})
+        })
+        .collect()
+}
+fn quant_of(file: &str) -> Option<String> {
+    Some(discover::quant(file)).filter(|q| q != "Other")
+}
+
 fn models() -> Vec<Value> {
     let mut list = Vec::new();
     if let Some(basalt) = connection::path("models") {
@@ -159,20 +193,13 @@ fn models() -> Vec<Value> {
                     .as_array()
                     .and_then(|a| a.iter().find(|m| m["model"].as_str().and_then(|s|Path::new(s).file_name())==entry.path().file_name()))
                     .and_then(|m| m["alias"].as_str());
-                list.push(json!({"engine":"Basalt-Ada","name":alias.unwrap_or(&file),"file":file,"local":cfg!(windows)}));
+                list.push(json!({"engine":"Basalt-Ada","name":alias.unwrap_or(&file),"file":file,"local":cfg!(windows),
+                    "quant":quant_of(&file),"size":entry.metadata().ok().map(|m|m.len())}));
             }
         }
     }
     if let Some(folder) = connection::path("gguf") {
-        for item in fs::read_dir(folder).into_iter().flatten().flatten() {
-            let file = item.file_name().to_string_lossy().into_owned();
-            if file.to_lowercase().ends_with(".gguf") && !file.to_lowercase().starts_with("mmproj")
-                && item.path().is_file()
-                && !boundary::skip(&item.path())
-            {
-                list.push(json!({"engine":"llama.cpp","name":file,"file":file,"local":cfg!(windows)}));
-            }
-        }
+        list.extend(gguf_models(&folder));
     }
     let mut seen = HashSet::new();
     let mut weights = HashSet::new();
@@ -378,10 +405,12 @@ fn main() {
             discover::discover_files,
             discover::discover_download,
             discover::discover_cancel,
+            discover::open_repo,
             connection::connection_info,
             connection::configure,
             connection::configure_backup,
             connection::pick_path,
+            connection::pick_gguf_folder,
             connection::probe,
             adapters::models,
             preview::stage_preview,
@@ -520,6 +549,33 @@ mod tests {
         write_state(&dir, &json!({"revision":2,"chats":[]})).unwrap();
         fs::write(dir.join("index.json"), b"{").unwrap();
         assert!(write_state(&dir, &json!({"revision":1})).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn split_models_are_one_entry() {
+        let dir = std::env::temp_dir().join(format!("pumice-split-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir(&dir).unwrap();
+        for (file, size) in [
+            ("m-Q4_K_M-00002-of-00002.gguf", 30),
+            ("m-Q4_K_M-00001-of-00002.gguf", 10),
+            ("half-Q8_0-00002-of-00003.gguf", 5),
+            ("single.gguf", 7),
+            ("mmproj-F16.gguf", 3),
+            ("mtp-m-Q8_0.gguf", 3),
+        ] {
+            fs::write(dir.join(file), vec![0; size]).unwrap();
+        }
+        let list = gguf_models(&dir);
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0]["found"], 1);
+        assert_eq!(list[0]["shards"], 3);
+        assert_eq!(list[1]["file"], "m-Q4_K_M-00001-of-00002.gguf");
+        assert_eq!(list[1]["name"], "m-Q4_K_M.gguf");
+        assert_eq!(list[1]["size"], 40);
+        assert_eq!(list[1]["quant"], "Q4_K_M");
+        assert_eq!(list[2]["quant"], Value::Null);
         fs::remove_dir_all(dir).unwrap();
     }
 

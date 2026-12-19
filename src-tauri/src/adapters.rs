@@ -218,13 +218,10 @@ pub async fn models() -> Result<Vec<Value>, String> {
             #[cfg(windows)]
             if crate::connection::path("gguf").is_none() {
                 if let Some(dir) = crate::connection::path("models") {
-                    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                        let Some(file) = entry.file_name().to_str().map(str::to_owned) else {continue};
-                        if file.to_ascii_lowercase().ends_with(".gguf") && entry.path().is_file()
-                            && !crate::boundary::skip(&entry.path()) {
-                            rows.push(json!({"engine":"GGUF · storage only","name":file,
-                                "file":file,"local":true,"storageOnly":true}));
-                        }
+                    for mut row in crate::gguf_models(&dir) {
+                        row["engine"] = json!("GGUF");
+                        row["storageOnly"] = json!(true);
+                        rows.push(row);
                     }
                 }
             }

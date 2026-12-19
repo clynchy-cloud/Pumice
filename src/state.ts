@@ -7,7 +7,7 @@ import {invoke} from './ipc'
 import {ThreadFinder} from './find'
 import {ensureTree} from './tree'
 
-export type Model = {engine:string, name:string, file:string, local?:boolean, storageOnly?:boolean}
+export type Model = {engine:string, name:string, file:string, local?:boolean, storageOnly?:boolean, quant?:string|null, size?:number|null, shards?:number, found?:number}
 export const get = <T extends HTMLElement=HTMLElement>(id:string) => document.getElementById(id) as T
 export const draft = get<HTMLTextAreaElement>('draft')
 export const search = get<HTMLInputElement>('search')

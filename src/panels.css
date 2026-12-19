@@ -1,11 +1,7 @@
 [popover]{background:var(--surface);border:1px solid var(--edge);border-radius:16px;color:var(--text);box-shadow:0 12px 44px #0006;padding:18px;margin:0;inset:62px 22px auto auto;width:320px;max-height:calc(100vh - 76px)}
- #picker small{display:block;color:var(--muted);overflow-wrap:anywhere;margin-top:11px}
-#picker{left:calc(var(--rail-width) + 23px);width:360px}
+#picker small{display:block;color:var(--muted);overflow-wrap:anywhere}
+#picker{left:calc(var(--rail-width) + 23px)}
 .collapsed #picker{left:64px}
-#picker h2{margin-top:0}
-#catalog button{width:100%;align-items:start;flex-direction:column;gap:4px;font-size:12px;overflow-wrap:anywhere;text-align:left}
-#catalog strong{font-size:14px;font-weight:500;color:var(--text)}
-#catalog .active{background:var(--hover);color:var(--accent)}
 #error{position:fixed;bottom:16px;right:20px;background:#602820;padding:12px;border-radius:10px}
 button[aria-controls="preferences"][aria-expanded="true"]{color:var(--accent);background:var(--surface)}
 #picker{background:color-mix(in srgb,var(--surface) 97%,white);border-color:#49494f;box-shadow:0 6px 14px #0005,0 22px 52px #000a}
@@ -437,10 +433,6 @@ main.temp-chat .composer{border-style:dashed;border-color:rgb(from var(--accent)
 .mini body>[role=complementary]:not(#preferences){position:fixed;inset:0;z-index:5;width:100%}
 
 /* Model management */
-.installedRow{display:flex;align-items:center;gap:4px}
-#catalog .installedRow>button:first-child{flex:1}
-#catalog button.uninstall{width:32px;height:32px;flex:none;align-items:center;padding:7px;color:var(--muted)}
-#catalog button.uninstall:hover,#discover #hubRemove:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
 #removeModel{width:min(460px,92vw);padding:24px;background:var(--surface);border:1px solid var(--edge);color:var(--text);border-radius:18px;overflow-wrap:anywhere}
 #removeModel::backdrop{background:#0008}
 #removeModel h3{margin:0;font-size:18px}

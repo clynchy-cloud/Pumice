@@ -13,6 +13,7 @@ import {ensureChat, submit} from './composer'
 import {toast} from './notify'
 import {controls} from './chat'
 import {insertIntoDraft} from './library'
+import {explain, explainText, settingHelp} from './help'
 
 // --- Milestone 9a: Tools, MCP, Permissions & Approval ---
 export async function loadToolsState(){
@@ -50,6 +51,7 @@ export function confirmToolApproval(opts:{title:string,scope:string,args:unknown
   const badge=get('taBadge')
   badge.textContent=opts.destructive?'DESTRUCTIVE':'APPROVAL'
   badge.className='badge'+(opts.destructive?' danger':'')
+  explain(badge,opts.destructive?'destructive':'approval')
   get('taScope').textContent=opts.scope
   get('taArgs').textContent=typeof opts.args==='string'?opts.args:JSON.stringify(opts.args,null,2)
   toolApprovalModal.returnValue='deny'
@@ -153,7 +155,7 @@ export function renderWorkflowsList(){
     const head=document.createElement('div');head.className='wf-head'
     const name=document.createElement('strong');name.textContent=wf.name
     const runBtn=button('Run',async()=>{
-      if(!running())return report('Launch a model before running a workflow.')
+      if(!running())return report('Load a model before running a workflow.')
       if(busy())return report('Finish the current request first.')
       const vars=extractVars(wf.prompt)
       let filled=wf.prompt
@@ -173,13 +175,14 @@ export function renderWorkflowsList(){
       finally{ui.activeWorkflowOverride=null}
     })
     runBtn.className='run'
+    explain(runBtn,'wf:run')
     const editBtn=button('Edit',async()=>{
       const res=await openFormModal('Edit workflow','Save',[
-        {key:'name',label:'Workflow name',value:wf.name},
-        {key:'description',label:'Description',value:wf.description},
-        {key:'maxSteps',label:'Max steps (1–16)',value:String(wf.maxSteps)},
-        {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',value:wf.tools.join(', ')},
-        {key:'prompt',label:'Prompt template ({{var}} supported)',value:wf.prompt,multiline:true}
+        {key:'name',label:'Workflow name',help:settingHelp['wf:name'],value:wf.name},
+        {key:'description',label:'Description',help:settingHelp['wf:description'],value:wf.description},
+        {key:'maxSteps',label:'Max steps (1–16)',help:settingHelp['wf:maxSteps'],value:String(wf.maxSteps)},
+        {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],value:wf.tools.join(', ')},
+        {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],value:wf.prompt,multiline:true}
       ])
       if(!res||!res.name.trim()||!res.prompt.trim())return
       wf.name=res.name.trim()
@@ -201,7 +204,9 @@ export function renderWorkflowsList(){
         renderWorkflowsList()
       }catch(e){report(e)}
     })
-    delBtn.title='Delete workflow'
+    delBtn.setAttribute('aria-label','Delete workflow')
+    explain(editBtn,'wf:edit')
+    explain(delBtn,'wf:delete')
     head.append(name,runBtn,editBtn,delBtn)
     card.append(head)
     if(wf.description){
@@ -220,19 +225,24 @@ export function renderPermissionsList(){
   for(const spec of TOOL_CATALOG){
     const row=document.createElement('div')
     row.className='perm-row'
+    row.dataset.tooltip=settingHelp['perm:'+spec.key]
     const top=document.createElement('div')
     top.className='perm-top'
     const label=document.createElement('strong')
     label.textContent=spec.label
+    explain(label,'perm:'+spec.key)
     top.append(label)
     if(spec.destructive){
       const d=document.createElement('span')
       d.className='tag-danger'
       d.textContent='Destructive'
+      explain(d,'destructive')
       top.append(d)
     }
     const sel=document.createElement('select')
     sel.dataset.permKey=spec.key
+    sel.setAttribute('aria-label',spec.label)
+    explain(sel,'permMode')
     for(const [val,text] of [['allow','Always allow'],['ask','Ask first'],['disabled','Disabled']] as const){
       const o=document.createElement('option')
       o.value=val;o.textContent=text
@@ -268,7 +278,8 @@ export function renderMcpList(){
     const top=document.createElement('div');top.className='mcp-top'
     const name=document.createElement('strong');name.textContent=srv.name
     const en=document.createElement('input')
-    en.type='checkbox';en.checked=srv.enabled;en.title='Enable server'
+    en.type='checkbox';en.checked=srv.enabled;en.setAttribute('aria-label','Enable '+srv.name)
+    explain(en,'mcp:enable')
     en.onchange=async()=>{
       srv.enabled=en.checked
       try{ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:ui.mcpConfig})}
@@ -296,6 +307,8 @@ export function renderMcpList(){
         catch(e){report(e)}
       })
     )
+    explain(acts.children[0] as HTMLElement,'mcp:discover')
+    explain(acts.children[1] as HTMLElement,'mcp:remove')
     card.append(top,cmd,acts)
     const tools=mcpDiscovered.get(srv.id)
     if(tools?.length){
@@ -303,7 +316,7 @@ export function renderMcpList(){
       for(const t of tools){
         const btn=button(t.name,async()=>{
           const res=await openFormModal(`Call MCP: ${t.name}`,'Continue',[
-            {key:'args',label:'JSON arguments',value:'{}',multiline:true}
+            {key:'args',label:'JSON arguments',help:settingHelp.toolRunArgs,value:'{}',multiline:true}
           ])
           if(!res)return
           try{
@@ -316,7 +329,7 @@ export function renderMcpList(){
             toast('MCP tool finished',t.name,'ok')
           }catch(e){report(e)}
         })
-        btn.title=t.description||t.name
+        explainText(btn,settingHelp['mcp:call']+(t.description?'\n'+t.description.slice(0,400):''))
         tbox.append(btn)
       }
       card.append(tbox)
@@ -389,11 +402,11 @@ export function wireTools(){
   }
   get('wfAdd').onclick=async()=>{
     const res=await openFormModal('New agent workflow','Save',[
-      {key:'name',label:'Workflow name',placeholder:'e.g. Inspect & Fix'},
-      {key:'description',label:'Description',placeholder:'Multi-step workflow summary'},
-      {key:'maxSteps',label:'Max steps (1–16)',value:String(state.agentMaxSteps)},
-      {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',placeholder:'fs_list, fs_read, fs_search'},
-      {key:'prompt',label:'Prompt template ({{var}} supported)',multiline:true,placeholder:'Inspect {{target}} and summarize issues.'}
+      {key:'name',label:'Workflow name',help:settingHelp['wf:name'],placeholder:'e.g. Inspect & Fix'},
+      {key:'description',label:'Description',help:settingHelp['wf:description'],placeholder:'Multi-step workflow summary'},
+      {key:'maxSteps',label:'Max steps (1–16)',help:settingHelp['wf:maxSteps'],value:String(state.agentMaxSteps)},
+      {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],placeholder:'fs_list, fs_read, fs_search'},
+      {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],multiline:true,placeholder:'Inspect {{target}} and summarize issues.'}
     ])
     if(!res||!res.name.trim()||!res.prompt.trim())return
     ui.workflows.unshift({
@@ -421,9 +434,9 @@ export function wireTools(){
   get('toolInsertDraft').onclick=()=>{if(ui.lastToolOutput)insertIntoDraft('```json\n'+ui.lastToolOutput+'\n```\n')}
   get('mcpAdd').onclick=async()=>{
     const res=await openFormModal('Add stdio MCP server','Save',[
-      {key:'name',label:'Server name',placeholder:'e.g. Local Files'},
-      {key:'command',label:'Command / executable',placeholder:'e.g. python or npx'},
-      {key:'args',label:'Arguments (one per line)',multiline:true,placeholder:'server.py'}
+      {key:'name',label:'Server name',help:settingHelp['mcp:name'],placeholder:'e.g. Local Files'},
+      {key:'command',label:'Command / executable',help:settingHelp['mcp:command'],placeholder:'e.g. python or npx'},
+      {key:'args',label:'Arguments (one per line)',help:settingHelp['mcp:args'],multiline:true,placeholder:'server.py'}
     ])
     if(!res||!res.name.trim()||!res.command.trim())return
     const args=res.args.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)

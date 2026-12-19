@@ -232,7 +232,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.equal(notice.hidden,false)
   assert.equal(notice.textContent,'Context assumed')
   assert.match(notice.title,/Using 131,072 tokens/)
-  assert.match(app.el('#vram').title,/10345 \/ 12282 MiB, from the engine\nKV cache capacity: 131,072/)
+  assert.match(app.el('#vram').dataset.tooltip,/10345 \/ 12282 MiB, from the engine\nKV cache capacity: 131,072/)
   status={...status,context:65536,missing:[],caps:{basalt:true,vision:true}}
   await poll()
   assert.equal(notice.hidden,true)
@@ -250,7 +250,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.equal(app.el('#engineError').hidden,true)
   status={file:null,id:null,ram:1,vram:null,vramTotal:null}
   await poll()
-  assert.match(app.el('#vram').title,/No GPU memory reading/)
+  assert.match(app.el('#vram').dataset.tooltip,/No GPU memory reading/)
   app.w.close()
 }
 
@@ -329,43 +329,50 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   app.w.close()
 }
 
+// Discover lists one entry per model, so a split model has several shards.
+const variant=(quant,size,more={})=>({
+  key:quant,quant,size,path:`m-${quant}.gguf`,shards:[`m-${quant}.gguf`],urls:['https://huggingface.co/a/m/'+quant],expected:1,
+  complete:true,auxiliary:false,fit:'gpu',recommended:false,done:0,installed:false,folder:'D:\\gguf',fallback:false,...more
+})
+const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2,updated:'2026-01-02T00:00:00.000Z',...more})
+
 // Only local models expose removal. Both entry points require the same confirmation.
 {
   let exists=true
-  const file='local.gguf',path='D:\\Models\\local.gguf'
+  const file='m-Q4_0-00001-of-00002.gguf',path='D:\\Models\\'+file
   const app=await boot(base,{
     models:()=>[
       {name:'server.gguf',file:'remote.gguf',engine:'HTTP'},
       {name:'Profile',file:'launch/profile.json',engine:'Strata'},
-      ...(exists?[{name:'Local',engine:'llama.cpp',file,local:true}]:[])
+      ...(exists?[{name:'Local',engine:'llama.cpp',file,local:true,size:2**30,shards:2,found:2}]:[])
     ],
     cancel_model_delete:()=>{},
-    model_delete_info:()=>({file,path,size:2**30,parts:[{path:path+'.part',size:123}]}),
+    model_delete_info:()=>({file,path,size:2**30,files:[{path,size:1},{path:path.replace('00001-','00002-'),size:2}],parts:[{path:path+'.part',size:123}]}),
     delete_model:()=>{exists=false;return {freed:2**30+123,warnings:[]}},
-    discover_search:()=>[{id:'author/test',author:'author',downloads:1,likes:1}],
-    discover_files:()=>({gpu:1,ram:2,files:[{installed:true,key:'key',path:'sub/'+file,size:2**30,quant:'Q4_0',folder:'D:\\Models',fit:'Fits VRAM'}]})
+    discover_search:()=>[repository('author/test')],
+    discover_files:()=>({gpu:1,ram:2,files:[variant('Q4_0',2**30,{installed:true,done:2**30,expected:2,shards:[file,file.replace('00001-','00002-')]})]})
   })
   const {click,el,w}=app
   assert.equal(w.document.querySelectorAll('#catalog .uninstall').length,1)
   click('#catalog .uninstall')
   await wait(15)
   assert.equal(el('#removeModel').open,true)
+  assert.equal(app.sent('control').length,0)
   assert.equal(el('#removeName').textContent,file)
-  assert.equal(el('#removePath').textContent,path)
-  assert.match(el('#removeSize').textContent,/1\.000 GiB/)
-  assert.match(el('#removeParts').textContent,/local\.gguf\.part/)
+  assert.match(el('#removePath').textContent,/00001-of-00002\.gguf\n.*00002-of-00002\.gguf/)
+  assert.equal(el('#removeSize').textContent,'1.0 GiB in 2 files')
+  assert.match(el('#removeParts').textContent,/00001-of-00002\.gguf\.part/)
   click('#removeCancel')
   await wait(20)
   assert.equal(app.sent('cancel_model_delete').length,1)
   assert.equal(app.sent('delete_model').length,0)
   click('#discoverOpen')
-  app.change('#hubQuery','test','input')
-  click('#hubForm button')
   await wait(15)
   click('#hubResults button')
   await wait(15)
   assert.equal(el('#hubRemove').hidden,false)
   assert.equal(el('#hubDownload').hidden,true)
+  assert.match(el('#hubFiles').textContent,/Already downloaded/)
   click('#hubRemove')
   await wait(15)
   assert.equal(el('#removeModel').open,true)
@@ -375,47 +382,284 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.deepEqual(app.sent('delete_model'),[{file}])
   assert.equal(el('#hubRemove').hidden,true)
   assert.equal(el('#hubDownload').hidden,false)
+  assert.equal(el('#hubDownloadLabel').textContent,'Download')
   assert.equal(el('#catalog .uninstall'),null)
-  assert.match(el('#toasts').textContent,/Freed 1\.000 GiB/)
+  assert.match(el('#toasts').textContent,/Freed 1\.0 GiB/)
   w.close()
 }
 
-// Discover only searches on submit. Closing the drawer cancels the active transfer.
+// Every sort tab and filter asks Hugging Face again. A slow older answer never replaces a newer one.
 {
-  let interrupted
+  const waiting=[]
   const app=await boot(base,{
-    discover_search:()=>[{id:'author/model',author:'author',downloads:42,likes:2}],
-    discover_files:()=>({gpu:12e9,ram:32e9,files:[
-      {key:'small',path:'m.Q4_K_M.gguf',quant:'Q4_K_M',size:1000,fit:'Fits VRAM',folder:'D:\\gguf'},
-      {key:'big',path:'m.Q8_0.gguf',quant:'Q8_0',size:2000,fit:'Hybrid VRAM + RAM',folder:'D:\\gguf'}
+    discover_search:args=>new Promise((resolve,reject)=>waiting.push({args,resolve,reject})),
+    discover_cancel:()=>{}
+  })
+  const {click,el,w}=app
+  const last=()=>app.sent('discover_search').at(-1)
+  assert.equal(app.sent('discover_search').length,0)
+  click('#discoverOpen')
+  await wait(10)
+  assert.equal(el('#discover').open,true)
+  assert.deepEqual([last().query,last().sort,last().category],['','downloads','all'])
+  assert.match(el('#hubResults').textContent,/Searching/)
+  waiting[0].resolve([repository('a/by-downloads')])
+  await wait(10)
+  assert.match(el('#hubResults').textContent,/by-downloads/)
+  for(const sort of ['likes','lastModified','downloads']){
+    click(`#hubSort [value=${sort}]`)
+    await wait(5)
+    assert.equal(last().sort,sort)
+    assert.equal(el('#hubSort [aria-pressed=true]').value,sort)
+    assert.equal(el('#hubSort').querySelectorAll('[aria-pressed=true]').length,1)
+    assert.equal(el('#hubResults [data-repo]'),null,'stale results are gone while loading')
+    assert.equal(el('#hubResults').getAttribute('aria-busy'),'true')
+    waiting.at(-1).resolve([repository('a/by-'+sort)])
+    await wait(10)
+    assert.equal(el('#hubResults strong').textContent,'by-'+sort)
+  }
+  click('#hubSort [value=likes]')
+  await wait(5)
+  const old=waiting.at(-1)
+  click('#hubSort [value=lastModified]')
+  await wait(5)
+  assert.deepEqual(app.sent('discover_cancel').at(-1),{id:old.args.id})
+  waiting.at(-1).resolve([repository('a/newest')])
+  await wait(5)
+  old.resolve([repository('a/stale')])
+  await wait(10)
+  assert.equal(el('#hubResults').textContent.includes('stale'),false)
+  assert.equal(el('#hubResults strong').textContent,'newest')
+  click('#hubChips [value=vision]')
+  await wait(5)
+  assert.deepEqual([last().sort,last().category],['lastModified','vision'])
+  waiting.at(-1).reject('Offline')
+  await wait(10)
+  assert.equal(el('#hubResults').textContent,'Offline')
+  // Typing searches once, after a pause. Enter does not wait.
+  let count=app.sent('discover_search').length
+  app.change('#hubQuery','q','input')
+  app.change('#hubQuery','qwen','input')
+  await wait(100)
+  assert.equal(app.sent('discover_search').length,count)
+  await wait(350)
+  assert.equal(app.sent('discover_search').length,count+1)
+  assert.deepEqual([last().query,last().sort,last().category],['qwen','lastModified','vision'])
+  app.change('#hubQuery','gemma','input')
+  el('#hubForm').requestSubmit()
+  await wait(5)
+  assert.equal(last().query,'gemma')
+  count=app.sent('discover_search').length
+  await wait(400)
+  assert.equal(app.sent('discover_search').length,count)
+  w.close()
+}
+
+// Split models download as one, and closing the window leaves the transfer running.
+{
+  let finish,channel,picked=false
+  const GiB=2**30
+  const big={expected:4,shards:[1,2,3,4].map(n=>`m-Q3-0000${n}-of-00004.gguf`)}
+  const folder=()=>picked?{folder:'E:\\gguf',fallback:false}:{folder:'D:\\basalt',fallback:true}
+  const app=await boot(base,{
+    discover_search:()=>[repository('author/model')],
+    discover_files:()=>({gpu:12*GiB,ram:31.9*GiB,files:[
+      variant('Q4_K_M',6*GiB,{recommended:true,...folder()}),
+      variant('UD-Q3_K_XL',24.8*GiB,{fit:'hybrid',...big,...folder()}),
+      variant('Q8_0',GiB,{complete:false,expected:3,...folder()}),
+      variant('F16',GiB,{key:'helper',path:'mmproj-F16.gguf',auxiliary:true,...folder()})
     ]}),
-    discover_download:({channel})=>{
-      channel.onmessage({done:1000,speed:100})
-      return new Promise((_,reject)=>{interrupted=reject})
-    },
-    discover_cancel:()=>interrupted('Cancelled.')
+    pick_gguf_folder:()=>{picked=true;return 'E:\\gguf'},
+    open_repo:()=>{},
+    discover_download:args=>{channel=args.channel;return new Promise((resolve,reject)=>{finish={resolve,reject}})},
+    discover_cancel:()=>finish.reject('Cancelled.')
   })
   const {w,click,el}=app
   click('#discoverOpen')
-  app.change('#hubQuery','test','input')
-  assert.equal(app.sent('discover_search').length,0)
-  click('#hubForm button')
   await wait(10)
-  assert.equal(app.sent('discover_search')[0].sort,'downloads')
-  assert.equal(app.sent('discover_files').length,0)
   click('#hubResults button')
   await wait(10)
-  click('#hubFiles button:last-child')
-  assert.match(el('#hubDestination').textContent,/Q8_0/)
+  assert.equal(el('#hubHardware').textContent,'12.0 GiB VRAM · 31.9 GiB RAM')
+  assert.equal(el('#hubFiles').children.length,3)
+  assert.equal(el('#hubAuxFiles').children.length,1)
+  assert.equal(el('#hubAux').open,false)
+  assert.equal(el('#hubFiles [aria-pressed=true] strong').textContent,'Q4_K_M')
+  assert.match(el('#hubFiles button').textContent,/Recommended/)
+  assert.equal(/shard|,\d{3}/.test(el('#hubFiles button').textContent),false)
+  click('#hubFits')
+  el('#hubFits').dispatchEvent(new w.Event('change'))
+  assert.equal(el('#hubFiles').children.length,1)
+  click('#hubFits')
+  el('#hubFits').dispatchEvent(new w.Event('change'))
+  click('#hubFiles [data-key=Q8_0]')
+  assert.equal(el('#hubDownload').disabled,true)
+  assert.match(el('#hubFiles [data-key=Q8_0]').textContent,/Incomplete/)
+  click('#hubFiles [data-key=UD-Q3_K_XL]')
+  assert.match(el('#hubFiles [data-key=UD-Q3_K_XL]').textContent,/4 shards.*Hybrid GPU \+ RAM/)
+  assert.equal(el('#hubSelected').textContent,'UD-Q3_K_XL · 4 shards · 24.8 GiB')
+  // The GGUF folder is picked here, and the choice stays on the same file.
+  assert.equal(el('#hubChoose').textContent,'Choose GGUF Folder…')
+  assert.equal(el('#hubFallback').hidden,false)
+  click('#hubChoose')
+  await wait(20)
+  assert.equal(el('#hubDestination').textContent,'Save to E:\\gguf')
+  assert.equal(el('#hubFallback').hidden,true)
+  assert.equal(el('#localPaths input[name=gguf]').value,'E:\\gguf')
+  assert.equal(el('#hubSelected').textContent,'UD-Q3_K_XL · 4 shards · 24.8 GiB')
+  click('#hubLink')
+  assert.deepEqual(app.sent('open_repo'),[{repo:'author/model'}])
   click('#hubDownload')
   await wait(10)
-  assert.equal(el('#hubProgress').value,0.5)
-  assert.match(el('#hubRate').textContent,/ETA 10s/)
-  click('#options')
+  channel.onmessage({done:6.4*GiB,shard:2,speed:48e6})
+  assert.match(el('#hubRate').textContent,/^Shard 2\/4 · 6\.4 \/ 24\.8 GiB · 48 MB\/s · ETA /)
+  assert.ok(Math.abs(el('#hubProgress').value-6.4/24.8)<1e-9)
+  click('#discoverClose')
   await wait(10)
-  assert.equal(el('#discover').hidden,true)
+  assert.equal(el('#discover').open,false)
+  assert.equal(app.sent('discover_cancel').length,0)
+  assert.equal(el('#discoverLabel').textContent,'Downloading 25%')
+  click('#discoverOpen')
+  assert.equal(el('#hubTransfer').hidden,false)
+  click('#hubCancel')
+  await wait(10)
   assert.equal(app.sent('discover_cancel').length,1)
-  assert.equal(app.sent('configure').length,0)
+  assert.equal(el('#hubDownloadLabel').textContent,'Resume · 6.4 / 24.8 GiB')
+  assert.equal(el('#discoverLabel').textContent,'Discover models')
+  click('#hubDownload')
+  await wait(10)
+  click('#discoverClose')
+  finish.resolve({verified:true})
+  await wait(20)
+  assert.match(el('#toasts').textContent,/Model downloaded/)
+  assert.match(el('#hubFiles [data-key=UD-Q3_K_XL]').textContent,/Already downloaded/)
+  w.close()
+}
+
+// One click loads a model. The picker filters, works from the keyboard and survives a failed switch.
+{
+  let running='a.basalt',fail='',settle
+  const app=await boot({...base,selected:'a.basalt'},{
+    models:()=>[
+      {file:'a.basalt',engine:'Basalt-Ada',name:'Alpha',local:true,size:20*2**30,quant:'NVFP4'},
+      {file:'b-Q4_K_M-00001-of-00002.gguf',engine:'llama.cpp',name:'b-Q4_K_M.gguf',local:true,size:2**30,quant:'Q4_K_M',shards:2,found:2},
+      {file:'c-Q8_0-00001-of-00003.gguf',engine:'llama.cpp',name:'c-Q8_0.gguf',local:true,size:2**30,quant:'Q8_0',shards:3,found:1},
+      {file:'launch/d.json',engine:'Strata',name:'Delta'}
+    ],
+    inspect:()=>({attached:running==='a.basalt',file:running,id:running,ram:1,vram:1}),
+    control:async({file})=>{
+      if(settle)await new Promise(resolve=>{settle=resolve})
+      if(fail)throw Error(fail)
+      running=file
+    }
+  })
+  const {w,el,click}=app
+  const all=()=>[...w.document.querySelectorAll('.modelRow')]
+  const shown=()=>all().filter(r=>!r.hidden)
+  const key=name=>el('#modelFilter').dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}))
+  const pointed=()=>el('.modelRow.cursor strong')?.textContent
+  assert.equal(el('#picker').textContent.includes('click Launch'),false)
+  assert.equal(el('#launch').hidden,true)
+  assert.deepEqual(all().map(r=>r.querySelector('strong').textContent),['Alpha','b-Q4_K_M','c-Q8_0','Delta'])
+  assert.match(all()[0].textContent,/Basalt-Ada.*NVFP4.*20\.0 GiB.*Attached/)
+  assert.match(all()[1].textContent,/llama\.cpp.*Q4_K_M.*1\.0 GiB.*Switch/)
+  assert.match(all()[2].textContent,/Incomplete/)
+  assert.equal(all()[3].querySelector('.uninstall'),null)
+  // Arrow keys wrap around. Clicking the loaded model changes nothing.
+  assert.equal(pointed(),'Alpha')
+  key('ArrowDown');assert.equal(pointed(),'b-Q4_K_M')
+  key('ArrowUp');key('ArrowUp');assert.equal(pointed(),'Delta')
+  assert.equal(el('#'+el('#modelFilter').getAttribute('aria-activedescendant')).textContent.includes('Delta'),true)
+  all()[0].querySelector('.modelOption').click()
+  all()[2].querySelector('.modelOption').click()
+  await wait(10)
+  assert.equal(app.sent('control').length,0)
+  assert.match(el('#modelNote').textContent,/1 of 3 files/)
+  // Filtering matches name, engine and quant. Enter loads the first match.
+  app.change('#modelFilter','nothing like this','input')
+  assert.equal(shown().length,0)
+  assert.match(el('#modelNote').textContent,/No model matches/)
+  key('Enter')
+  app.change('#modelFilter','LLAMA q4','input')
+  assert.deepEqual([shown().length,pointed()],[1,'b-Q4_K_M'])
+  settle=true
+  key('Enter')
+  await wait(10)
+  assert.deepEqual(app.sent('control'),[{file:'b-Q4_K_M-00001-of-00002.gguf'}])
+  assert.match(all()[1].textContent,/Loading…/)
+  assert.equal(el('#phase').textContent,'Switching…')
+  all()[3].querySelector('.modelOption').click()
+  settle()
+  settle=undefined
+  await wait(30)
+  assert.equal(app.sent('control').length,1,'a second click during a switch is ignored')
+  assert.match(all()[1].textContent,/Loaded/)
+  assert.match(all()[0].textContent,/Switch/)
+  assert.match(el('#selection').textContent,/b-Q4_K_M/)
+  assert.equal(app.saved.selected,'b-Q4_K_M-00001-of-00002.gguf')
+  // A failed switch leaves the old model running, so it stays selected and usable.
+  fail='Configure strata in Settings.'
+  all()[3].querySelector('.modelOption').click()
+  await wait(30)
+  assert.match(el('#engineError').textContent,/Configure strata/)
+  assert.match(el('#selection').textContent,/b-Q4_K_M/)
+  app.change('#draft','hello','input')
+  assert.equal(el('#send').disabled,false)
+  const before=app.sent('models').length
+  click('#rescan')
+  await wait(10)
+  assert.equal(app.sent('models').length,before+1)
+  w.close()
+}
+
+// Every control in Tools & MCP explains itself, and so do the main window's terms.
+{
+  const app=await boot({...base,active:'c',chats:[{id:'c',draft:'',files:[],turns:[user('q'),{role:'assistant',text:'reply'}]}]},{
+    tool_permissions_get:()=>({}),
+    mcp_config_get:()=>({servers:[{id:'s',name:'Files',command:'python',args:['server.py'],enabled:true}]}),
+    workflows_get:()=>({workflows:[{id:'w',name:'Review',description:'d',maxSteps:4,tools:[],prompt:'p'}]}),
+    mcp_list_tools:()=>({tools:[{name:'read_file',description:'Reads a file.'}]})
+  })
+  const {w,el,click}=app
+  click('#toolsBtn')
+  click('#toolsTabMcp')
+  click('.mcp-acts button')
+  await wait(10)
+  click('#taApprove')
+  await wait(10)
+  const controls=[...w.document.querySelectorAll('#tools :is(button,input,select,textarea):not(#toolsClose)')]
+  assert.ok(controls.length>=28,String(controls.length))
+  assert.deepEqual(controls.filter(c=>!c.closest('[data-tooltip]')?.dataset.tooltip.trim()).map(c=>c.outerHTML),[])
+  assert.equal(controls.filter(c=>!c.getAttribute('aria-description')).length,0)
+  const perms=[...w.document.querySelectorAll('.perm-row')]
+  assert.equal(perms.length,10)
+  assert.ok(perms.every(r=>r.dataset.tooltip&&r.querySelector('select').dataset.tooltip&&r.querySelector('strong').tabIndex===0))
+  assert.equal(new Set(perms.map(r=>r.dataset.tooltip)).size,10)
+  const pills=[...w.document.querySelectorAll('.tag-danger')]
+  assert.ok(pills.length===4&&pills.every(p=>/shows you exactly/.test(p.dataset.tooltip)))
+  assert.match(el('.mcp-tools button').dataset.tooltip,/Reads a file\./)
+  for(const id of ['phase','unload','speed','latency','usage','vram','ram','agentToggle','compact'])assert.ok(el('#'+id).dataset.tooltip,id)
+  assert.match(el('#phase').dataset.tooltip,/Attached: /)
+  assert.match(el('.effort').dataset.tooltip,/XHigh/)
+  for(const name of ['Speak','Pin','Branch']){
+    const action=[...w.document.querySelectorAll('.actions button')].filter(b=>b.textContent===name)
+    assert.ok(action.length&&action.every(b=>b.dataset.tooltip&&!b.title),name)
+  }
+  assert.match(el('#presencePenalty').closest('label').dataset.tooltip,/0 with reasoning on and 1\.5 with reasoning off/)
+  // The same tooltip serves this drawer, and moves into an open dialog so it stays reachable.
+  const tip=el('#settingTip')
+  click('#toolsTabPerms')
+  el('.perm-row select').dispatchEvent(new w.MouseEvent('mouseover',{bubbles:true}))
+  await wait(250)
+  assert.equal(tip.hidden,false)
+  assert.match(tip.textContent,/Always allow: /)
+  w.document.body.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+  assert.deepEqual([tip.hidden,el('#tools').hidden],[true,false])
+  click('#mcpAdd')
+  await wait(5)
+  el('#pmFields input').focus()
+  await wait(250)
+  assert.equal(tip.hidden,false)
+  assert.equal(tip.parentElement,el('#promptModal'))
   w.close()
 }
 
@@ -504,7 +748,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   // A quick pass never shows it.
   fire(row('#temperature'),'mouseover')
   await wait(60)
-  fire(el('#preferences'),'mouseleave',{bubbles:false})
+  fire(w.document.body,'mouseover')
   await wait(250)
   assert.equal(tip.hidden,true)
   // It appears after the delay, stays while the pointer is on it, then goes.
@@ -513,11 +757,11 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   await wait(250)
   assert.equal(tip.hidden,false)
   assert.match(tip.textContent,/creativity vs\. focus/)
-  fire(el('#preferences'),'mouseleave',{bubbles:false})
-  fire(tip,'mouseenter',{bubbles:false})
+  fire(w.document.body,'mouseover')
+  fire(tip,'mouseover')
   await wait(250)
   assert.equal(tip.hidden,false)
-  fire(tip,'mouseleave',{bubbles:false})
+  fire(w.document.body,'mouseover')
   await wait(250)
   assert.equal(tip.hidden,true)
   // Keyboard focus, then Escape closes the tooltip before it closes the drawer.

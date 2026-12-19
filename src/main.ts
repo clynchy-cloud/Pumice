@@ -22,7 +22,8 @@ import {openDrawer, closePreview} from './dialogs'
 import {wireEditor} from './editor'
 import {buildPreviewDoc} from './protocol'
 import {wireDiscover} from './discover'
-import {wireSettings, catalog} from './settings'
+import {wireSettings} from './settings'
+import {catalog, wireModelPicker} from './modelPicker'
 import {busy, cancel} from './inference'
 import {startMonitor, report} from './engine'
 
@@ -69,11 +70,11 @@ async function start(){
   get('previewReload').onclick=()=>{if(ui.previewSource)void renderPreview(buildPreviewDoc(ui.previewSource))}
 
   wireSettings()
+  wireModelPicker()
   wireDiscover()
   document.onkeydown=e=>{
-    if(['removeModel','updateProgress','extReview'].some(id=>get<HTMLDialogElement>(id).open)||dialog.open||quit.open||promptModal.open||citeModal.open||toolApprovalModal.open)return
+    if(['discover','removeModel','updateProgress','extReview'].some(id=>get<HTMLDialogElement>(id).open)||dialog.open||quit.open||promptModal.open||citeModal.open||toolApprovalModal.open)return
     if(e.key==='Escape' && document.querySelector(':popover-open'))return
-    if(e.key==='Escape'&&!get('discover').hidden){e.preventDefault();get('discoverClose').click();return}
     if(e.key==='Escape' && finder.open){finder.close();return}
     if(e.key==='Escape' && !preferences.hidden){
       e.preventDefault()
@@ -107,7 +108,6 @@ async function start(){
       search.focus()
     }
   }
-  get('picker').ontoggle=()=>{if(get('picker').matches(':popover-open')) void catalog().catch(report)}
   await catalog().catch(report)
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&ui.writeTimer)save()})
   startMonitor((file,id)=>{

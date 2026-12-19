@@ -1,6 +1,6 @@
 import {preferences} from './state'
 
-// Keyed by element ID. Keys with a colon belong to controls built at run time.
+// Keyed by element ID. Keys with a colon, or with no matching ID, belong to controls built at run time.
 export const settingHelp:Record<string,string>={
   // Engine
   backend:'The program that runs the AI model. Keep “Local binaries” to let Pumice start it for you, or pick a server that is already running.',
@@ -31,7 +31,7 @@ export const settingHelp:Record<string,string>={
   temperature:'Controls creativity vs. focus. Lower (0.2–0.5) gives predictable, factual answers; higher (0.8–1.2) makes replies more varied and creative.',
   topP:'Limits the AI to the most likely words whose combined odds add up to this number. 0.95 is a safe default; lower makes answers tighter.',
   topK:'Only considers the top K most likely next words at each step. Lower values reduce weird word choices; 20–40 is a good everyday range.',
-  presencePenalty:'Encourages the AI to introduce new topics instead of repeating itself. Leave at 0 for normal chat; raise slightly (0.2–0.6) if replies loop.',
+  presencePenalty:'Encourages the AI to bring up new topics instead of repeating itself. The default is 0 with reasoning on and 1.5 with reasoning off. Raise it a little if replies loop.',
   preset:'Quick starter profiles that fill in the system prompt for new chats. Your sampling settings stay the same.',
   'preset:Custom':'Your own system prompt. Pumice selects this when you edit the box below.',
   'preset:Default':'No extra instructions. The AI answers in its normal style.',
@@ -67,19 +67,91 @@ export const settingHelp:Record<string,string>={
   exportJson:'Saves the open chat as a data file in your backup folder. Good for use in other programs.',
   restoreOpen:'Shows your saved backups so you can go back to an earlier one. Nothing changes until you pick one.',
   restoreClose:'Goes back to the backup settings without restoring anything.',
-  restoreBackup:'Replaces your current chats and settings with this backup. Pumice saves a copy of the current ones first.'
+  restoreBackup:'Replaces your current chats and settings with this backup. Pumice saves a copy of the current ones first.',
+  // Main window
+  launch:'Loads the model shown on the left into memory so you can chat.',
+  unload:'Unloads the model and gives its graphics memory back, for example before a game. Loading it again takes a moment.',
+  effort:'How long the AI thinks before it answers. Off replies straight away. Low, High and XHigh think for longer, which helps with hard problems but takes more time and tokens.',
+  agentToggle:'Lets the AI use tools, such as reading files or searching, over several steps to finish a task. Choose what it may do in Tools & MCP.',
+  compact:'Summarizes older messages to free up the AI’s memory in a long chat. Pinned messages are kept as they are.',
+  speed:'Tokens per second: how fast the AI writes. A token is about ¾ of a word, so 10 or more feels comfortable to read.',
+  latency:'Time to first token: how long you waited before the reply started. Long chats take longer, because the AI reads them first.',
+  usage:'How much of the AI’s memory this chat uses, out of the most it can hold. When it fills up, compact the chat or start a new one.',
+  ram:'Normal memory in use on this PC, by every app. Models that do not fit on the graphics card use some of it.',
+  mtp:'How often the engine’s guesses about the next words were right. Higher means faster replies.',
+  'message:speak':'Reads this reply aloud. Choose the voice in Settings › System.',
+  'message:pin':'Keeps this message word for word when older messages are summarized.',
+  'message:unpin':'This message is pinned. Unpin it to let it be summarized with older messages.',
+  'message:branch':'Goes back to this message and opens the branch map. Your next message starts a new path, and the old one is kept.',
+  // Discover
+  hubFits:'Shows only files that should fit entirely on your graphics card.',
+  hubHardware:'Memory on this PC. Each file is checked at its full size plus 15% (at least 1.5 GiB) for the engine and your conversation.',
+  hubChoose:'Picks the folder where GGUF models are kept. It takes effect now, and the model picker looks there too.',
+  hubCopy:'Copies the direct download link, or one link per file when the model is split.',
+  hubLink:'Opens this model’s page in your browser.',
+  hubAuxSummary:'Helper files that cannot chat by themselves. Vision projectors let some models see images, and MTP files can speed up some engines.',
+  rescan:'Looks through your model folders again.',
+  // Tools & MCP
+  toolsTabPerms:'Choose what the AI may do on this PC, and when it must ask you first.',
+  toolsTabMcp:'MCP servers are small programs that give the AI extra tools, such as access to another app.',
+  toolsTabWf:'Saved prompts that can use tools over several steps. Handy for tasks you repeat.',
+  toolsTabRun:'Try a single tool yourself, without the AI.',
+  agentMaxSteps:'How many rounds of tool use the AI may take for one message before it must answer. 6 suits most tasks. The limit is 16.',
+  destructive:'This tool can change or delete things. It always pauses and shows you exactly what it will do before it runs, even on Always allow.',
+  approval:'Nothing runs until you approve it. Check the details below first.',
+  permMode:'Always allow: runs without asking, except for destructive and MCP tools. Ask first: shows you the request and waits. Disabled: the AI cannot use it.',
+  'perm:fs_list':'Sees the names of files and folders inside your open workspace folder. It does not open them.',
+  'perm:fs_read':'Reads text files inside your open workspace folder. It cannot read anything outside that folder.',
+  'perm:fs_search':'Looks for words inside the files of your open workspace folder.',
+  'perm:fs_write':'Creates a file or replaces one in your workspace folder. Pumice saves a snapshot first, so you can go back.',
+  'perm:fs_delete':'Deletes a file from your workspace folder. Pumice saves a snapshot first, so you can restore it.',
+  'perm:python_exec':'Runs Python code on this PC. The code can reach your files and the internet just like you can, so read it before you approve.',
+  'perm:web_search':'Searches the web with DuckDuckGo. Your search words leave this PC. Off until you turn it on.',
+  'perm:web_fetch':'Downloads a public web page and reads its text. The site can see the visit. Off until you turn it on.',
+  'perm:mcp_read':'Uses tools from your MCP servers that only look things up. Each call asks you first.',
+  'perm:mcp_write':'Uses tools from your MCP servers that can change things, such as sending or deleting. Each call asks you first.',
+  mcpAdd:'Adds a local MCP server, a small program that gives the AI extra tools. Only add programs you trust.',
+  'mcp:enable':'Turns this server on or off without removing it.',
+  'mcp:discover':'Starts the server and lists the tools it offers. Do this once each time you open Pumice, or the AI cannot use them.',
+  'mcp:remove':'Removes this server from Pumice. The program itself stays on your PC.',
+  'mcp:call':'Runs this tool yourself. You can fill in its inputs first.',
+  'mcp:name':'Any name that helps you recognize this server.',
+  'mcp:command':'The program that starts the server, such as python or npx. Its setup guide will say.',
+  'mcp:args':'Extra words the program needs to start, one per line. Copy them from the server’s setup guide.',
+  wfAdd:'Saves a prompt you can run again later, with its own tools and step limit.',
+  'wf:run':'Sends this workflow to the AI in the open chat. It asks for any blanks first.',
+  'wf:edit':'Changes the name, prompt, tools or step limit.',
+  'wf:delete':'Deletes this workflow right away. It cannot be undone.',
+  'wf:name':'A short name for your list of workflows.',
+  'wf:description':'A reminder for yourself. The AI does not see it.',
+  'wf:maxSteps':'How many rounds of tool use this workflow may take before it must answer.',
+  'wf:tools':'Limits the workflow to these tools. Leave it blank to allow every tool you have enabled.',
+  'wf:prompt':'The message sent to the AI. Anything in {{double braces}} becomes a box to fill in when you run it.',
+  toolRunSelect:'The tool to try. Its permission setting still applies.',
+  toolRunExec:'Runs the selected tool with the inputs below. It may ask you to approve it first.',
+  toolRunArgs:'The inputs for the tool, written as JSON. An example is filled in when you pick a tool.',
+  toolRunScope:'The permission this tool has now. Change it in the Perms tab.',
+  toolInsertDraft:'Copies the result into your message box so you can ask the AI about it.'
 }
 
 export function explain(control:HTMLElement,key:string){
-  const text=settingHelp[key]
-  if(!text)return
+  if(settingHelp[key])explainText(control,settingHelp[key])
+}
+export function explainText(control:HTMLElement,text:string){
   control.setAttribute('aria-description',text)
+  // A native title would open a second tooltip. Icon buttons still need it as their name.
+  if(control.title&&!control.matches('input')){
+    if(!control.textContent?.trim()&&!control.hasAttribute('aria-label'))control.setAttribute('aria-label',control.title)
+    control.removeAttribute('title')
+  }
   const label=(control as HTMLInputElement).labels?.[0]
   // The first control in a label explains the whole row. Any other explains only itself.
   if(label&&!label.dataset.tooltip){
     label.dataset.tooltip=text
     if(label.contains(control))return
   }
+  // Plain text needs a tab stop so the keyboard can reach its explanation.
+  if(control.matches('span,strong')&&!control.closest('button,label,summary'))control.tabIndex=0
   control.dataset.tooltip=text
 }
 
@@ -92,6 +164,8 @@ export function wireHelp(){
   const tip=document.createElement('div')
   tip.id='settingTip'
   tip.setAttribute('role','tooltip')
+  // A manual popover sits in the top layer, above dialogs and other popovers.
+  tip.setAttribute('popover','manual')
   tip.hidden=true
   document.body.append(tip)
 
@@ -100,11 +174,17 @@ export function wireHelp(){
     clearTimeout(timer)
     timer=0
     shown=row?.isConnected&&!row.closest('[hidden]')?row:null
+    tip.hidePopover?.()
     tip.hidden=!shown
     if(!shown)return
     tip.textContent=shown.dataset.tooltip!
+    // An open dialog makes everything outside it inert, so the tooltip moves in with its row.
+    const host=shown.closest('dialog,[popover]')??document.body
+    if(tip.parentElement!==host)host.append(tip)
+    tip.showPopover?.()
     const at=shown.getBoundingClientRect(),{width,height}=tip.getBoundingClientRect()
-    const beside=preferences.getBoundingClientRect().left-width-gap
+    const drawer=shown.closest('#preferences,#tools')
+    const beside=drawer?drawer.getBoundingClientRect().left-width-gap:-1
     const above=at.top-height-gap
     const left=beside>=gap?beside:at.left
     const top=beside>=gap?at.top:above>=gap?above:at.bottom+gap
@@ -118,21 +198,27 @@ export function wireHelp(){
     next=row
     if(next!==shown)timer=window.setTimeout(()=>show(next),delay)
   }
-  const rowOf=(target:EventTarget|null)=>(target as Element).closest<HTMLElement>('[data-tooltip]')
-  // Path boxes already show their full value in a native tooltip.
-  preferences.addEventListener('mouseover',e=>queue((e.target as HTMLElement).matches('input[title]:not([title=""])')?null:rowOf(e.target)))
-  preferences.addEventListener('mouseleave',()=>queue(null))
-  preferences.addEventListener('focusin',e=>queue(rowOf(e.target)))
-  preferences.addEventListener('focusout',()=>queue(null))
-  tip.addEventListener('mouseenter',()=>queue(shown))
-  tip.addEventListener('mouseleave',()=>queue(null))
+  const rowOf=(target:EventTarget|null)=>target instanceof Element?target.closest<HTMLElement>('[data-tooltip]'):null
+  document.addEventListener('mouseover',e=>{
+    if(tip.contains(e.target as Node))return queue(shown)
+    // Path boxes already show their full value in a native tooltip.
+    queue((e.target as HTMLElement).matches('input[title]:not([title=""])')?null:rowOf(e.target))
+  })
+  document.documentElement.addEventListener('mouseleave',()=>queue(null))
+  document.addEventListener('focusin',e=>queue(rowOf(e.target)))
+  document.addEventListener('focusout',()=>queue(null))
+  // A click has done its job, and often removes or covers the row.
+  document.addEventListener('click',()=>show(null),true)
+  tip.addEventListener('toggle',e=>{if((e as ToggleEvent).newState==='closed')tip.hidden=true})
   // Tabbing to a control can scroll it into view, so a pending tooltip waits instead of being dropped.
-  const moved=()=>{
+  const moved=(e:Event)=>{
+    const row=shown??(timer?next:null)
+    if(!row||e.target instanceof Node&&!e.target.contains(row))return
     const waiting=timer?next:null
     show(null)
     if(waiting)queue(waiting)
   }
-  document.getElementById('settingsScroll')!.addEventListener('scroll',moved)
+  document.addEventListener('scroll',moved,true)
   window.addEventListener('resize',moved)
   window.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return

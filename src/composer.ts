@@ -260,7 +260,7 @@ export function wireDraft(){
   draft.onkeydown=e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
       e.preventDefault()
-      if(!running())report('Launch the selected model first.')
+      if(!running())report('Load a model first.')
       else if(busy())void steerGeneration()
       else void submit()
     }

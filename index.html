@@ -30,7 +30,7 @@
   <header>
     <button id="expand" title="Open sidebar" data-icon="panel"></button>
     <button id="models" popovertarget="picker"><span data-icon="layers"></span><span id="selection">Select model</span><span data-icon="down"></span></button>
-    <button id="launch" disabled>Launch</button>
+    <button id="launch" hidden>Load</button>
     <span class="status"><i></i><span id="phase" role="status">No model loaded</span></span>
     <span id="tempBadge" hidden><span data-icon="ghost"></span>Temporary<button id="keepTemp" title="Save this temporary chat">Keep</button></span>
     <button id="unload" hidden>Free GPU</button>
@@ -95,54 +95,68 @@
   </section>
   <footer class="metrics"><span data-icon="pulse"></span><span id="speed">— tok/s</span><span id="latency">TTFT —</span><span id="usage">— / 128K</span><button id="compact" hidden title="Summarize older turns and free context">Compact</button><span id="engineNotice" role="status" hidden></span><span id="mtp" hidden title="Speculative token acceptance"></span><span id="vram">VRAM —</span><span id="ram">RAM —</span></footer>
 </main>
-<div id="picker" popover><div class="pickerTop"><h2>Local models</h2><button id="discoverOpen" aria-controls="discover" aria-expanded="false"><span data-icon="search"></span>Discover</button></div><div id="catalog"></div><small>Choose a model, then click Launch.</small></div>
-<div id="discover" role="complementary" aria-label="Discover models" hidden>
-  <header>Discover <span>Hugging Face</span><button id="discoverClose" data-icon="close" aria-label="Close Discover and pause downloads"></button></header>
-  <div id="hubSearch">
-    <form id="hubForm">
-      <input id="hubQuery" type="search" required maxlength="150" placeholder="Search GGUF models" aria-label="Search Hugging Face" autocomplete="off" spellcheck="false">
-      <button class="hubPrimary"><span data-icon="search"></span>Search</button>
-    </form>
-    <div id="hubSort" role="group" aria-label="Sort by">
-      <button data-sort="downloads" aria-pressed="true">Downloads</button>
-      <button data-sort="lastModified" aria-pressed="false">Updated</button>
-      <button data-sort="likes" aria-pressed="false">Likes</button>
-    </div>
-  </div>
-  <div id="hubHeading" hidden>
-    <button id="hubBack">‹ Results</button>
-    <strong id="hubRepo"></strong>
-    <small id="hubHardware"></small>
-  </div>
-  <div id="hubList">
-    <div id="hubResults">
-      <div class="hubEmpty">
-        <span data-icon="layers"></span>
-        <strong>Find a local model</strong>
-        <small>Search public GGUF repositories, compare file sizes and check hardware fit before downloading.</small>
-      </div>
-    </div>
-    <div id="hubFiles" role="group" aria-label="Choose a file" hidden></div>
-  </div>
-  <div id="hubActions" hidden>
-    <strong id="hubSelected"></strong>
-    <small id="hubDestination"></small>
-    <small id="hubFallback" hidden>GGUF folder unset. Saving to Basalt models. Configure GGUF in Settings › Engine for llama.cpp discovery.</small>
-    <div id="hubButtons">
-      <button class="hubPrimary" id="hubDownload"><span data-icon="download"></span>Download</button>
-      <button id="hubRemove" hidden><span data-icon="trash"></span>Uninstall</button>
-      <button id="hubCopy">Copy URL</button>
-    </div>
-    <div id="hubTransfer" hidden>
-      <progress id="hubProgress" max="1" value="0" aria-label="Download progress"></progress>
-      <small id="hubRate"></small>
-    </div>
-  </div>
-  <div id="hubFeedback">
-    <span id="hubStatus" role="status">Search sends your query to Hugging Face. Closing Discover pauses transfers.</span>
-    <button id="hubCancel" hidden>Cancel</button>
+<div id="picker" popover aria-label="Local models">
+  <label class="search"><span data-icon="search"></span><input id="modelFilter" type="text" role="combobox" aria-expanded="true" aria-controls="catalog" aria-autocomplete="list" placeholder="Filter local models…" aria-label="Filter local models" autocomplete="off" spellcheck="false"></label>
+  <div id="catalog" role="listbox" aria-label="Local models"></div>
+  <small id="modelNote" role="status"></small>
+  <div class="pickerFoot">
+    <button id="discoverOpen" aria-haspopup="dialog"><span data-icon="download"></span><span id="discoverLabel">Discover models</span></button>
+    <button id="rescan"><span data-icon="refresh"></span>Rescan</button>
   </div>
 </div>
+<dialog id="discover" aria-labelledby="discoverTitle">
+  <header><span id="discoverTitle">Discover models</span><small>Searches are sent to huggingface.co</small><button id="discoverClose" data-icon="close" title="Close (Esc)"></button></header>
+  <div id="hubPanes">
+    <div id="hubRepos">
+      <form id="hubForm"><label class="search"><span data-icon="search"></span><input id="hubQuery" maxlength="150" placeholder="Search GGUF models…" aria-label="Search Hugging Face" autocomplete="off" spellcheck="false"></label></form>
+      <div id="hubSort" role="group" aria-label="Sort by">
+        <button value="downloads" aria-pressed="true">Downloads</button>
+        <button value="lastModified" aria-pressed="false">Updated</button>
+        <button value="likes" aria-pressed="false">Likes</button>
+      </div>
+      <div id="hubChips" role="group" aria-label="Filter by type">
+        <button value="all" aria-pressed="true">All</button>
+        <button value="small" aria-pressed="false">Small ≤8B</button>
+        <button value="coding" aria-pressed="false">Coding</button>
+        <button value="reasoning" aria-pressed="false">Reasoning</button>
+        <button value="vision" aria-pressed="false">Vision</button>
+      </div>
+      <div id="hubResults" aria-live="polite"></div>
+    </div>
+    <div id="hubQuants">
+      <div id="hubEmpty"><span data-icon="layers"></span><strong>Pick a model</strong><small>Choose one on the left to see its files and which of them suit this PC.</small></div>
+      <div id="hubDetails" hidden>
+        <div id="hubHeading"><div><strong id="hubRepo"></strong><small id="hubAuthor"></small></div><button id="hubLink">Hugging Face ↗</button></div>
+        <div id="hubBar"><span id="hubHardware"></span><label><input id="hubFits" type="checkbox">Fits my GPU</label></div>
+        <div id="hubList">
+          <div id="hubFiles" role="group" aria-label="Model files"></div>
+          <details id="hubAux" hidden><summary id="hubAuxSummary">Auxiliary files (MTP / Vision projectors) · <span id="hubAuxCount"></span></summary><div id="hubAuxFiles"></div></details>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="hubActions" hidden>
+    <div id="hubChoice">
+      <div>
+        <strong id="hubSelected"></strong>
+        <div id="hubPlace"><small id="hubDestination"></small><button id="hubChoose">Choose GGUF Folder…</button></div>
+        <small id="hubFallback" hidden>No GGUF folder is set, so this would go to your Basalt folder, where llama.cpp cannot load it.</small>
+      </div>
+      <div id="hubButtons">
+        <button id="hubCopy">Copy link</button>
+        <button id="hubRemove" hidden><span data-icon="trash"></span>Uninstall</button>
+        <button id="hubDownload"><span data-icon="download"></span><span id="hubDownloadLabel">Download</span></button>
+      </div>
+    </div>
+    <div id="hubTransfer" hidden>
+      <strong id="hubActive"></strong>
+      <progress id="hubProgress" max="1" value="0" aria-label="Download progress"></progress>
+      <small id="hubRate"></small>
+      <button id="hubCancel">Cancel</button>
+    </div>
+  </div>
+  <small id="hubStatus" role="status"></small>
+</dialog>
 <div id="preferences" role="complementary" aria-label="Settings" hidden>
   <header>Settings<button id="settingsClose" data-icon="close" aria-label="Close settings" title="Close settings (Ctrl+Esc)"></button></header>
   <div role="tablist" aria-label="Settings categories">
@@ -167,7 +181,7 @@
     </select>
     </details>
     <div id="managedFields">
-      <small class="hint">Launch Basalt-Ada, Strata or llama.cpp from the model picker.</small>
+      <small class="hint">Load Basalt-Ada, Strata or llama.cpp models from the model picker.</small>
       <details><summary id="advancedPaths">Advanced paths</summary><div id="localPaths"></div></details>
     </div>
     <div id="endpointFields">

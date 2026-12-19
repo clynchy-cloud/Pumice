@@ -1,5 +1,6 @@
 import {invoke} from './ipc'
 import {notify} from './notify'
+import {explainText} from './help'
 
 import {limit,setContext} from './protocol'
 type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
@@ -11,7 +12,10 @@ let active:Status={file:null,id:null,vram:null,ram:null}
 let selection=''
 let onAttach:((file:string,id:string|null)=>void)|undefined
 let changing=''
+let target:string|undefined
 export const engineChanging=()=>Boolean(changing)
+// `target` is the model being loaded while a switch is in progress.
+export const engineState=()=>({file:active.file,id:active.id,attached:!!active.attached,busy:!!changing||!!active.busy||locked,target})
 let pendingLoad=false
 let timer:number|undefined
 let generation=0
@@ -35,16 +39,21 @@ export function lockEngine(value:boolean){
 }
 
 function display(){
-  launch.textContent=active.file?'Switch':'Launch'
-  launch.hidden=!!active.file && active.file===selection
-  launch.disabled=locked || !!changing || !!active.busy || !selection || active.file===selection
+  launch.textContent=active.file?'Switch':'Load'
+  launch.hidden=!selection || !!changing || active.file===selection
+  launch.disabled=locked || !!active.busy
   unload.hidden=!active.file||active.caps?.unload===false
   document.getElementById('topK')!.parentElement!.hidden=active.caps?.topK===false
   document.getElementById('effort')!.parentElement!.hidden=active.caps?.reasoning===false
   unload.disabled=locked || !!changing || !!active.busy
   document.dispatchEvent(new Event('enginechange'))
   phase.textContent=changing || (active.busy?'Switching…':active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')
-  phase.title=active.id || phase.textContent
+  explainText(phase,(active.id&&!changing?active.id+'\n':'')+(changing||active.busy||active.file&&!active.id
+    ?'The model is being loaded or unloaded. Large models can take a few minutes.'
+    :active.id?(active.attached
+      ?'Attached: Pumice connected to a model that was already running, so nothing had to load.'
+      :'Ready: the model is loaded and waiting for your message.')
+    :'No model is using your graphics card. Pick one from the menu on the left.'))
   const mtp=document.getElementById('mtp')!
   mtp.hidden=typeof active.mtp!=='number'
   if(!mtp.hidden)mtp.textContent='MTP '+Math.round(active.mtp!*100)+'%'
@@ -54,9 +63,10 @@ function display(){
     const value=active[key]
     document.getElementById(key)!.textContent=key.toUpperCase()+' '+(value===null?'—':(value/1024).toFixed(1)+'G')
   }
-  document.getElementById('vram')!.title=active.vram===null?'No GPU memory reading. The engine and the NVIDIA driver report none.':
+  explainText(document.getElementById('vram')!,'Memory in use on your graphics card, by every app. Models run fastest when they fit here.\n'+
+    (active.vram===null?'No GPU memory reading. The engine and the NVIDIA driver report none.':
     `GPU memory ${Math.round(active.vram)} / ${Math.round(active.vramTotal??0)} MiB, from the ${active.vramSource??'NVIDIA driver'}`+
-    (active.kvCapacity?`\nKV cache capacity: ${active.kvCapacity.toLocaleString('en-US')} tokens`:'')
+    (active.kvCapacity?`\nKV cache capacity: ${active.kvCapacity.toLocaleString('en-US')} tokens`:'')))
   const notice=document.getElementById('engineNotice')!
   const missing=active.id?active.missing??[]:[]
   notice.hidden=!missing.length
@@ -136,6 +146,7 @@ async function change(file:string|null){
   clearTimeout(timer)
   alert.hidden=true
   pendingLoad=!!file
+  target=file??undefined
   changing=file?(active.file?'Switching…':'Starting…'):'Freeing GPU…'
   display()
   void refresh()
@@ -143,12 +154,14 @@ async function change(file:string|null){
   catch(reason){done=false;pendingLoad=false;report(reason)}
   finally{
     changing=''
+    target=undefined
     display()
     await refresh()
   }
   return done
 }
 export const unloadModel=()=>change(null)
+export const loadModel=(file:string)=>change(file)
 export function startMonitor(attached:(file:string,id:string|null)=>void){
   onAttach=attached
   alert.onclick=()=>alert.hidden=true

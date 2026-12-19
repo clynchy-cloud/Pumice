@@ -136,7 +136,7 @@ export function restoreLost(){
   return {chat,turn,parentId:chat.nodes?.[nodeId]?.parentId}
 }
 export async function resumeLost(){
-  if(!running())return report('Launch the selected model first.')
+  if(!running())return report('Load a model first.')
   if(busy()||ui.attaching)return report('Finish the current request first.')
   const found=restoreLost()
   if(!found)return

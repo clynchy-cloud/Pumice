@@ -16,6 +16,7 @@ import {silence} from './speech'
 import {turnCallbacks} from './editor'
 import {speakButton} from './desktop'
 import {openDrawer, openFormModal, ask} from './dialogs'
+import {explain} from './help'
 
 export async function exportSingleChat(chat:Chat,format:'md'|'json'){
   const result=get('result')
@@ -114,7 +115,7 @@ export function controls(){
     branchCount.textContent=''
   }
   send.disabled=ui.failed||generating||ui.attaching||!available||(!draft.value.trim()&&!chat?.files.length)
-  send.title=!available?'Launch the selected model first':'Send (Enter)'
+  send.title=!available?'Load a model first':'Send (Enter)'
   steerBtn.hidden=!(generating&&!ui.steering&&!!available&&!!draft.value.trim())
   draft.placeholder=generating?'Type to steer response…':'Ask anything…'
   draft.readOnly=false
@@ -234,13 +235,17 @@ export function renderTurns(reset=true){
       }else if(i>0 && path[i-1].turn.role==='user'){
         const parentUserId=path[i-1].id
         view.actions.append(button('Regenerate',()=>{
-          if(!running())return report('Launch the selected model first.')
+          if(!running())return report('Load a model first.')
           if(busy()||ui.attaching)return
           selectNode(chat,parentUserId)
           void submit({existingUser:true,parentId:parentUserId})
         },'refresh'))
       }
-      if(turn.role==='assistant'&&turn.text)view.actions.append(speakButton(view.node))
+      if(turn.role==='assistant'&&turn.text){
+        const read=speakButton(view.node)
+        explain(read,'message:speak')
+        view.actions.append(read)
+      }
       const pin=button('',()=>{
         if(busy()||ui.attaching)return
         turn.pinned=!turn.pinned
@@ -251,17 +256,19 @@ export function renderTurns(reset=true){
       })
       function refreshPin(){
         pin.textContent=turn.pinned?'Unpin':'Pin'
-        pin.title=turn.pinned?'Allow compaction of this message':'Never compact this message'
+        explain(pin,turn.pinned?'message:unpin':'message:pin')
         pin.setAttribute('aria-pressed',String(!!turn.pinned))
       }
       pin.className='turn-pin'
       refreshPin()
       view.actions.append(pin)
-      view.actions.append(button('Branch',()=>{
+      const fork=button('Branch',()=>{
         if(busy()||ui.attaching)return
         selectNode(chat,node.id)
         openDrawer('branches')
-      },'branch'))
+      },'branch')
+      explain(fork,'message:branch')
+      view.actions.append(fork)
       view.actions.append(button('Delete',async()=>{
         if(busy()||ui.attaching)return
         const pair=turn.role==='user'&&path[i+1]?.turn.role==='assistant'

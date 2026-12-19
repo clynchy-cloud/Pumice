@@ -7,8 +7,9 @@ import {renderKnowledge} from './knowledgePanel'
 import {renderWorkspaceView} from './editor'
 import {renderToolsView} from './toolPanel'
 import {type Citation, buildPreviewDoc} from './protocol'
+import {explainText} from './help'
 
-export type Drawer='discover'|'preferences'|'preview'|'branches'|'extensions'|'knowledge'|'workspace'|'tools'|null
+export type Drawer='preferences'|'preview'|'branches'|'extensions'|'knowledge'|'workspace'|'tools'|null
 
 export function openDrawer(which:Drawer){
   if(which!=='preferences'&&!preferences.hidden){
@@ -17,10 +18,6 @@ export function openDrawer(which:Drawer){
     get('restoreView').hidden=true
     get('backupHome').hidden=false
   }
-  const discover=get('discover')
-  if(which!=='discover'&&!discover.hidden)discover.dispatchEvent(new Event('dismiss'))
-  discover.hidden=which!=='discover'
-  get('discoverOpen').setAttribute('aria-expanded',String(!discover.hidden))
   const prevOpen=!preview.hidden
   preferences.hidden=which!=='preferences'
   preview.hidden=which!=='preview'
@@ -86,7 +83,7 @@ export function ask(label:string,action:string,detail:string,value?:string){
   })
 }
 
-export type ModalField={key:string,label:string,value?:string,multiline?:boolean,placeholder?:string}
+export type ModalField={key:string,label:string,value?:string,multiline?:boolean,placeholder?:string,help?:string}
 export function openFormModal(heading:string,okLabel:string,spec:ModalField[]){
   promptModal.classList.toggle('summary-editor',spec.some(field=>field.key==='summary'))
   get('pmTitle').textContent=heading
@@ -101,6 +98,7 @@ export function openFormModal(heading:string,okLabel:string,spec:ModalField[]){
     el.value=f.value??''
     if(f.placeholder)el.placeholder=f.placeholder
     label.append(el)
+    if(f.help)explainText(el,f.help)
     host.append(label)
     inputs.set(f.key,el)
   }

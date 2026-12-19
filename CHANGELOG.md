@@ -4,10 +4,12 @@
 
 First public release for Windows x64. See [release notes](docs/releases/v0.1.0.md).
 
-- Added Discover, which searches Hugging Face for GGUF files and downloads them with resume.
+- Added Discover, which searches Hugging Face for GGUF models and downloads them with resume. Split models are one entry and download together. Each entry shows its total size, an estimate of whether it fits your GPU, and a recommended file. Projectors, draft models and other helper files are listed separately.
+- Discover can set the GGUF folder, which takes effect without a restart. Downloads continue after its window closes.
+- The model menu now filters by name, works from the keyboard and loads a model in one click. If a switch fails before the old model is unloaded, that model stays selected.
 - Added uninstall for local model files, with a confirmation that lists every file to be deleted.
 - Closing the window with a model loaded now keeps Pumice in the system tray. Its icon shows the model and GPU memory, and its menu can unload or quit.
-- Added plain-English help for every setting, shown on hover or keyboard focus.
+- Added plain-English help for settings, Tools & MCP, quantization labels and the main window, shown on hover or keyboard focus.
 - Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
 - Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.
 - GPU memory now comes from Basalt or Strata when they report it, with the NVIDIA driver as fallback.

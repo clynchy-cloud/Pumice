@@ -18,46 +18,43 @@ const HUB: &str = "https://huggingface.co";
 const LIMIT: usize = 4 * 1024 * 1024;
 const CANCELLED: &str = "Cancelled. Partial downloads can be resumed.";
 
-// One interactive operation at a time. Dropping its future closes the HTTP body.
+// Lookups can run beside a download. Dropping a future closes its HTTP body.
 struct Activity {
-    current: Option<(String, oneshot::Sender<()>)>,
-    early_cancel: Option<String>,
+    current: Vec<(String, oneshot::Sender<()>)>,
+    early_cancel: Vec<String>,
 }
 static ACTIVE: Mutex<Activity> = Mutex::new(Activity {
-    current: None,
-    early_cancel: None,
+    current: Vec::new(),
+    early_cancel: Vec::new(),
 });
-static FILES: Mutex<Vec<ModelFile>> = Mutex::new(Vec::new());
+static LISTING: Mutex<Vec<Variant>> = Mutex::new(Vec::new());
 
 async fn run<T>(id: String, task: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     let (tx, rx) = oneshot::channel();
     {
         let mut slot = ACTIVE.lock().unwrap();
         // A close command can arrive before the async command gets its first poll.
-        if slot.early_cancel.as_ref() == Some(&id) {
-            slot.early_cancel.take();
+        if let Some(i) = slot.early_cancel.iter().position(|key| *key == id) {
+            slot.early_cancel.remove(i);
             return Err(CANCELLED.into());
         }
-        if slot.current.is_some() {
-            return Err("Discover is busy.".into());
-        }
-        slot.current = Some((id.clone(), tx));
+        slot.current.push((id.clone(), tx));
     }
     let result = tokio::select! {biased; _=rx=>Err(CANCELLED.into()), r=task=>r};
-    let mut slot = ACTIVE.lock().unwrap();
-    if slot.current.as_ref().is_some_and(|(key, _)| *key == id) {
-        slot.current.take();
-    }
+    ACTIVE.lock().unwrap().current.retain(|(key, _)| *key != id);
     result
 }
 #[tauri::command]
 pub fn discover_cancel(id: String) {
     let mut slot = ACTIVE.lock().unwrap();
-    if slot.current.as_ref().is_some_and(|(key, _)| *key == id) {
-        let (_, tx) = slot.current.take().unwrap();
-        let _ = tx.send(());
+    if let Some(i) = slot.current.iter().position(|(key, _)| *key == id) {
+        let _ = slot.current.remove(i).1.send(());
     } else {
-        slot.early_cancel = Some(id);
+        // Most of these belong to requests that already finished. Keep only the latest few.
+        if slot.early_cancel.len() >= 16 {
+            slot.early_cancel.remove(0);
+        }
+        slot.early_cancel.push(id);
     }
 }
 
@@ -183,19 +180,50 @@ fn repo_ok(id: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
 }
-async fn search(hub: &str, query: &str, sort: &str) -> Result<Value> {
-    if query.trim().is_empty() || query.len() > 200 {
-        return Err("Enter a model name (up to 200 bytes).".into());
+// The first "7B"-style size in a repository name. "8x7B" counts as 56.
+fn billions(id: &str) -> Option<f64> {
+    id.split('/').next_back()?.split(['-', '_', ' ']).find_map(|part| {
+        let part = part.strip_suffix(['B', 'b'])?;
+        let (count, size) = part.split_once(['x', 'X']).unwrap_or(("1", part));
+        Some(count.parse::<f64>().ok()? * size.parse::<f64>().ok()?)
+    })
+}
+async fn search(hub: &str, query: &str, sort: &str, category: &str) -> Result<Value> {
+    if query.len() > 200 {
+        return Err("Enter a shorter model name (up to 200 bytes).".into());
     }
     if !matches!(sort, "downloads" | "lastModified" | "likes") {
         return Err("Unknown sort.".into());
     }
+    let mut words = query.trim().to_owned();
     let mut url = Url::parse(&format!("{hub}/api/models")).map_err(err)?;
-    url.query_pairs_mut()
-        .append_pair("search", query.trim())
-        .append_pair("filter", "gguf")
-        .append_pair("sort", sort)
-        .append_pair("limit", "20");
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("filter", "gguf");
+        match category {
+            "all" => (),
+            "small" => {
+                pairs.append_pair("num_parameters", "max:8B");
+            }
+            "coding" if words.to_ascii_lowercase().contains("code") => (),
+            "coding" => words = format!("{words} coder").trim().to_owned(),
+            "reasoning" => {
+                pairs.append_pair("filter", "reasoning");
+            }
+            "vision" => {
+                pairs.append_pair("pipeline_tag", "image-text-to-text");
+            }
+            _ => return Err("Unknown category.".into()),
+        }
+        if !words.is_empty() {
+            pairs.append_pair("search", &words);
+        }
+        pairs.append_pair("sort", sort).append_pair("limit", "40");
+        // Without these, the Hub reports the update date only when sorting by it.
+        for field in ["author", "downloads", "likes", "lastModified", "private"] {
+            pairs.append_pair("expand[]", field);
+        }
+    }
     let data = metadata(url).await?;
     let rows = data.as_array().ok_or("Unexpected Hub search response.")?;
     let results = rows
@@ -203,6 +231,10 @@ async fn search(hub: &str, query: &str, sort: &str) -> Result<Value> {
         .filter_map(|r| {
             let id = r["id"].as_str().or(r["modelId"].as_str())?;
             if !repo_ok(id) || r["private"] == true {
+                return None;
+            }
+            // The Hub can size a repository by a small helper file, so check the name too.
+            if category == "small" && billions(id).is_some_and(|n| n > 8.0) {
                 return None;
             }
             Some(json!({
@@ -213,55 +245,164 @@ async fn search(hub: &str, query: &str, sort: &str) -> Result<Value> {
                 "author":r["author"].as_str().unwrap_or_else(||id.split('/').next().unwrap())
             }))
         })
-        .take(20)
         .collect();
     Ok(Value::Array(results))
 }
 #[tauri::command]
-pub async fn discover_search(id: String, query: String, sort: String) -> Result<Value> {
-    run(id, search(HUB, &query, &sort)).await
+pub async fn discover_search(id: String, query: String, sort: String, category: String) -> Result<Value> {
+    run(id, search(HUB, &query, &sort, &category)).await
 }
 
-fn quant(path: &str) -> String {
-    let upper = path.to_ascii_uppercase();
-    for part in upper.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+#[tauri::command]
+pub fn open_repo(repo: String) -> Result<()> {
+    if !repo_ok(&repo) {
+        return Err("Invalid repository.".into());
+    }
+    let url = format!("{HUB}/{repo}");
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = std::process::Command::new(connection::windows_tool("rundll32.exe"));
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    #[cfg(not(windows))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(url).spawn().map(|_| ()).map_err(err)
+}
+
+// "model-00002-of-00008.gguf" is ("model", 2, 8).
+pub(crate) fn shard(path: &str) -> Option<(&str, usize, usize)> {
+    let end = path.len().checked_sub(5)?;
+    if !path.get(end..)?.eq_ignore_ascii_case(".gguf") {
+        return None;
+    }
+    let (rest, of) = path[..end].rsplit_once("-of-")?;
+    let (stem, index) = rest.rsplit_once('-')?;
+    let number = |s: &str| -> Option<usize> {
+        if s.len() != 5 || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok()
+    };
+    Some((stem, number(index)?, number(of)?))
+}
+pub(crate) fn same_model(a: &str, b: &str) -> bool {
+    match (shard(a), shard(b)) {
+        (Some((a, _, m)), Some((b, _, n))) => m == n && a.eq_ignore_ascii_case(b),
+        _ => a.eq_ignore_ascii_case(b),
+    }
+}
+// Vision projectors, draft models and calibration data. None of them can run alone.
+pub(crate) fn auxiliary(path: &str) -> bool {
+    fn helper(word: &str) -> bool {
+        matches!(word, "projector" | "draft" | "drafter" | "dflash" | "adapter" | "adapters")
+    }
+    let path = path.to_ascii_lowercase();
+    let name = path.rsplit('/').next().unwrap_or_default();
+    path.contains("mmproj")
+        || path.contains("imatrix")
+        || name.starts_with("mtp-")
+        || name.starts_with("lora-")
+        || path.split('/').rev().skip(1).any(|dir| dir == "mtp" || helper(dir))
+        || name.split(|c: char| !c.is_ascii_alphanumeric()).any(helper)
+}
+pub(crate) fn quant(path: &str) -> String {
+    let path = shard(path).map_or(path, |(stem, ..)| stem).to_ascii_uppercase();
+    // The filename is more specific than its folder.
+    path.rsplit('/').find_map(label).unwrap_or_else(|| "Other".into())
+}
+fn label(text: &str) -> Option<String> {
+    let mut dynamic = "";
+    for part in text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
         let fields: Vec<_> = part.split('_').collect();
         for (i, s) in fields.iter().enumerate() {
-            if matches!(*s, "BF16" | "F16" | "FP16" | "F32" | "FP32" | "MXFP4") {
-                return s.to_string();
+            if matches!(*s, "BF16" | "F16" | "FP16" | "F32" | "FP32" | "MXFP4" | "NVFP4") {
+                return Some(s.to_string());
             }
             if s.strip_prefix("IQ")
                 .or_else(|| s.strip_prefix("TQ"))
                 .or_else(|| s.strip_prefix('Q'))
                 .is_some_and(|v| matches!(v, "1" | "2" | "3" | "4" | "5" | "6" | "8"))
             {
-                return fields[i..]
-                    .iter()
-                    .take_while(|p| {
-                        **p == *s
-                            || matches!(
-                                **p,
-                                "K" | "S" | "M" | "L" | "XS" | "XXS" | "XL" | "NL" | "0" | "1"
-                            )
-                    })
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join("_");
+                let tail = fields[i + 1..].iter().take_while(|p| {
+                    matches!(**p, "K" | "S" | "M" | "L" | "XS" | "XXS" | "XL" | "NL" | "0" | "1")
+                });
+                let name: Vec<_> = std::iter::once(s).chain(tail).copied().collect();
+                return Some(format!("{dynamic}{}", name.join("_")));
             }
         }
+        dynamic = if part == "UD" { "UD-" } else { "" };
     }
-    "Other".into()
+    None
+}
+// Bits per weight times ten, plus the size suffix. Higher keeps more of the original quality.
+fn quality(label: &str) -> u32 {
+    let label = label.trim_start_matches("UD-");
+    match label {
+        "F32" | "FP32" => return 320,
+        "BF16" | "F16" | "FP16" => return 160,
+        "MXFP4" | "NVFP4" => return 44,
+        _ => (),
+    }
+    let Some(bits) = label.chars().find_map(|c| c.to_digit(10)) else {
+        return 0;
+    };
+    let size = match label.rsplit('_').next().unwrap_or_default() {
+        "XXS" => 1,
+        "XS" => 2,
+        "S" => 3,
+        "M" => 5,
+        "L" => 6,
+        "XL" => 7,
+        _ => 4,
+    };
+    bits * 10 + size
+}
+const GIB: u64 = 1024 * 1024 * 1024;
+// Room for the runtime and the KV cache, which holds the conversation.
+fn overhead(size: u64) -> u64 {
+    (GIB * 3 / 2).max(size / 100 * 15)
+}
+// Leave a quarter of the RAM for Windows and other apps.
+fn usable(ram: u64) -> u64 {
+    ram / 4 * 3
 }
 fn fit(size: u64, (gpu, ram): (u64, u64)) -> &'static str {
-    if size <= gpu {
-        "Fits VRAM"
-    } else if ram == 0 {
-        "Unknown"
-    } else if size <= gpu.saturating_add(ram) {
-        "Hybrid VRAM + RAM"
+    let need = size.saturating_add(overhead(size));
+    if gpu == 0 {
+        "unknown"
+    } else if need <= gpu {
+        "gpu"
+    } else if need <= gpu.saturating_add(usable(ram)) {
+        "hybrid"
     } else {
-        "Too large"
+        "large"
     }
+}
+// The index of the best balance of quality and speed, or nothing when no file fits.
+fn recommend(list: &[Variant], capacity: (u64, u64)) -> Option<usize> {
+    let rank = |label: &str| {
+        let score = quality(label);
+        let first = ["Q4_K_M", "Q4_K_XL", "IQ4_XS"]
+            .iter()
+            .position(|q| *q == label.trim_start_matches("UD-"))
+            .unwrap_or(3);
+        (first, score.abs_diff(45), std::cmp::Reverse(score))
+    };
+    // Below 3 bits, answers get noticeably worse, so prefer a better file that shares RAM.
+    [("gpu", true), ("hybrid", true), ("gpu", false), ("hybrid", false)]
+        .into_iter()
+        .find_map(|(tier, good)| {
+            (0..list.len())
+                .filter(|&i| {
+                    let v = &list[i];
+                    v.complete()
+                        && !v.auxiliary()
+                        && fit(v.size(), capacity) == tier
+                        && (quality(&v.quant()) >= 30) == good
+                })
+                .min_by_key(|&i| rank(&list[i].quant()))
+        })
 }
 fn hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
@@ -307,12 +448,12 @@ pub(crate) fn model_folder(name: &str) -> Option<PathBuf> {
 
 // Only a known Hub URL can identify a hashed partial. Never glob the models folder.
 pub(crate) fn known_parts(name: &str, size: u64) -> Vec<String> {
-    FILES
+    LISTING
         .lock()
         .unwrap()
         .iter()
-        .filter(|f| f.size == size && safe_name(&f.path) == Ok(name))
-        .map(|f| format!(".pumice-{}.part", f.key()))
+        .filter(|v| v.files.iter().any(|f| f.size == size && safe_name(&f.path) == Ok(name)))
+        .flat_map(|v| v.files.iter().map(ModelFile::part))
         .collect()
 }
 
@@ -330,6 +471,67 @@ impl ModelFile {
     fn key(&self) -> String {
         format!("{:x}", Sha256::digest(self.url.as_str().as_bytes()))
     }
+    fn part(&self) -> String {
+        format!(".pumice-{}.part", self.key())
+    }
+    fn local(&self, root: &Path) -> Option<PathBuf> {
+        destination(root, safe_name(&self.path).ok()?).ok()
+    }
+}
+// One selectable model: a single file, or every shard of a split one in order.
+#[derive(Clone)]
+struct Variant {
+    files: Vec<ModelFile>,
+    expected: usize,
+}
+impl Variant {
+    fn path(&self) -> &str {
+        &self.files[0].path
+    }
+    fn size(&self) -> u64 {
+        self.files.iter().map(|f| f.size).sum()
+    }
+    fn quant(&self) -> String {
+        quant(self.path())
+    }
+    fn auxiliary(&self) -> bool {
+        auxiliary(self.path())
+    }
+    fn complete(&self) -> bool {
+        self.files.len() == self.expected
+            && self.files.iter().enumerate().all(|(i, f)| shard(&f.path).is_none_or(|(_, n, _)| n == i + 1))
+    }
+    // Bytes already on disk, and whether every file is finished.
+    fn progress(&self, root: &Path) -> (u64, bool) {
+        let length = |path: Option<PathBuf>| {
+            path.and_then(|p| fs::metadata(p).ok()).filter(|m| m.is_file()).map(|m| m.len())
+        };
+        let mut done = 0;
+        let mut finished = 0;
+        for f in &self.files {
+            if length(f.local(root)) == Some(f.size) {
+                done += f.size;
+                finished += 1;
+            } else {
+                done += length(destination(root, &f.part()).ok()).unwrap_or(0).min(f.size);
+            }
+        }
+        (done, finished == self.expected)
+    }
+}
+fn group(files: Vec<ModelFile>) -> Vec<Variant> {
+    let mut sets: std::collections::BTreeMap<(String, usize), Vec<ModelFile>> = Default::default();
+    for file in files {
+        let key = shard(&file.path)
+            .map_or((file.path.clone(), 1), |(stem, _, of)| (format!("{stem}-"), of));
+        sets.entry(key).or_default().push(file);
+    }
+    sets.into_iter()
+        .map(|((_, expected), mut files)| {
+            files.sort_by_key(|f| shard(&f.path).map(|(_, n, _)| n));
+            Variant { files, expected }
+        })
+        .collect()
 }
 async fn files(hub: &str, repo: &str) -> Result<Vec<ModelFile>> {
     if !repo_ok(repo) {
@@ -370,30 +572,47 @@ async fn files(hub: &str, repo: &str) -> Result<Vec<ModelFile>> {
             sha,
         });
     }
-    out.sort_by_key(|f| f.size);
     Ok(out)
+}
+fn describe(list: &[Variant], capacity: (u64, u64)) -> Vec<Value> {
+    let best = recommend(list, capacity);
+    let no_gguf = connection::path("gguf").is_none();
+    let mut order: Vec<_> = (0..list.len()).collect();
+    order.sort_by_key(|&i| {
+        let v = &list[i];
+        let tier = ["gpu", "hybrid", "unknown", "large"]
+            .iter()
+            .position(|t| *t == fit(v.size(), capacity));
+        (Some(i) != best, !v.complete(), tier, std::cmp::Reverse((quality(&v.quant()), v.size())))
+    });
+    order
+        .into_iter()
+        .map(|i| {
+            let v = &list[i];
+            let folder = v.files[0].folder();
+            let (done, installed) = folder.as_deref().map_or((0, false), |root| v.progress(root));
+            json!({
+                "key":v.files[0].key(),"path":v.path(),"quant":v.quant(),"size":v.size(),
+                "shards":v.files.iter().map(|f|safe_name(&f.path).unwrap_or_default()).collect::<Vec<_>>(),
+                "urls":v.files.iter().map(|f|f.url.as_str()).collect::<Vec<_>>(),
+                "expected":v.expected,"complete":v.complete(),"auxiliary":v.auxiliary(),
+                "fit":fit(v.size(),capacity),"recommended":Some(i)==best,
+                "done":done,"installed":cfg!(windows)&&installed,"folder":folder,
+                "fallback":no_gguf&&v.path().to_ascii_lowercase().ends_with(".gguf")
+            })
+        })
+        .collect()
 }
 #[tauri::command]
 pub async fn discover_files(id: String, repo: String) -> Result<Value> {
     run(id, async {
-        let available = files(HUB, &repo).await?;
+        let available = group(files(HUB, &repo).await?);
         #[cfg(windows)]
         let capacity = crate::engine::capacity();
         #[cfg(not(windows))]
         let capacity = (0, 0);
-        let gguf_configured=connection::path("gguf").is_some();
-        let rows: Vec<_> = available
-            .iter()
-            .map(|f| {
-                let installed = cfg!(windows) && f.folder().is_some_and(|root| {
-                    safe_name(&f.path).ok().and_then(|name|destination(&root,name).ok())
-                        .and_then(|p|fs::metadata(p).ok()).is_some_and(|m|m.is_file()&&m.len()==f.size)
-                });
-                json!({"installed":installed,"key":f.key(),"path":f.path,"size":f.size,"quant":quant(&f.path),
-            "url":f.url.as_str(),"sha":f.sha,"fit":fit(f.size,capacity),"folder":f.folder(),"fallback":!gguf_configured&&f.path.to_ascii_lowercase().ends_with(".gguf")})
-            })
-            .collect();
-        *FILES.lock().unwrap() = available;
+        let rows = describe(&available, capacity);
+        *LISTING.lock().unwrap() = available;
         Ok(json!({"files":rows,"gpu":capacity.0,"ram":capacity.1}))
     })
     .await
@@ -481,7 +700,7 @@ async fn download(
     if target.try_exists().map_err(err)? {
         return Err("File already exists. No changes made.".into());
     }
-    let temp = format!(".pumice-{}.part", file.key());
+    let temp = file.part();
     let part = destination(root, &temp)?;
     let mut output = open_part(&part)?;
     let mut start = output.metadata().map_err(err)?.len();
@@ -584,22 +803,49 @@ async fn download(
     publish(&part, &target)?;
     Ok(json!({"name":name,"verified":file.sha.is_some()}))
 }
+// Finished shards stay on disk, so a retry continues where the last one stopped.
+async fn download_all(
+    model: &Variant,
+    root: &Path,
+    mut progress: impl FnMut(Value) -> Result<()>,
+) -> Result<Value> {
+    if !model.complete() {
+        return Err("This repository is missing part of the model. Choose another file.".into());
+    }
+    if model.progress(root).1 {
+        return Err("File already exists. No changes made.".into());
+    }
+    let mut before = 0;
+    for (i, file) in model.files.iter().enumerate() {
+        let present = file.local(root).and_then(|p| fs::metadata(p).ok());
+        if !present.is_some_and(|m| m.is_file() && m.len() == file.size) {
+            download(file, root, |mut event| {
+                event["done"] = json!(before + event["done"].as_u64().unwrap_or(0));
+                event["shard"] = json!(i + 1);
+                progress(event)
+            })
+            .await
+            .map_err(|e| if model.expected > 1 { format!("Shard {}: {e}", i + 1) } else { e })?;
+        }
+        before += file.size;
+    }
+    let verified = model.files.iter().all(|f| f.sha.is_some());
+    Ok(json!({"name":safe_name(model.path())?,"verified":verified}))
+}
 #[tauri::command]
 pub async fn discover_download(id: String, key: String, channel: Channel<Value>) -> Result<Value> {
-    let file = FILES
+    let model = LISTING
         .lock()
         .unwrap()
         .iter()
-        .find(|f| f.key() == key)
+        .find(|v| v.files[0].key() == key)
         .cloned()
         .ok_or("Refresh the repository first.")?;
-    let root = file
-        .folder()
-        .ok_or("Set the matching models folder under Settings > Engine > Advanced paths.")?;
+    let root = model.files[0].folder().ok_or("Choose a models folder first.")?;
     let _guard = crate::uninstall::MUTATION
         .try_lock()
         .map_err(|_| "A model file is being changed.")?;
-    run(id, download(&file, &root, |p| channel.send(p).map_err(err))).await
+    run(id, download_all(&model, &root, |p| channel.send(p).map_err(err))).await
 }
 
 #[cfg(test)]
@@ -655,13 +901,13 @@ mod tests {
         }
     }
     fn partial(dir: &Temp, file: &ModelFile) -> PathBuf {
-        dir.0.join(format!(".pumice-{}.part", file.key()))
+        dir.0.join(file.part())
     }
     #[tokio::test]
     async fn hub_metadata() {
         let host = mock(|request, mut socket| {
             assert!(request.starts_with(
-                "GET /api/models?search=test+%26+name&filter=gguf&sort=downloads&limit=20 "
+                "GET /api/models?filter=gguf&search=test+%26+name&sort=likes&limit=40&"
             ));
             write!(
                 socket,
@@ -670,7 +916,7 @@ mod tests {
             )
             .unwrap();
         });
-        let list = search(&host, "test & name", "downloads").await.unwrap();
+        let list = search(&host, "test & name", "likes", "all").await.unwrap();
         assert_eq!(list.as_array().unwrap().len(), 1);
         assert_eq!(list[0]["author"], "a");
         assert_eq!(list[0]["downloads"], 543);
@@ -682,9 +928,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[1].size, 789);
-        assert_eq!(rows[1].sha, Some("b".repeat(64)));
-        assert!(rows[1]
+        assert_eq!(rows[0].size, 789);
+        assert_eq!(rows[0].sha, Some("b".repeat(64)));
+        assert!(rows[0]
             .url
             .as_str()
             .ends_with("/dir/test%20%231.Q4_K_M.gguf"));
@@ -699,13 +945,41 @@ mod tests {
     #[ignore = "Explicit metadata-only smoke test against the public Hub"]
     async fn live_hub_metadata() {
         for sort in ["downloads", "likes", "lastModified"] {
-            let list = search(HUB, "Qwen2.5-0.5B-Instruct-GGUF", sort)
+            let list = search(HUB, "Qwen2.5-0.5B-Instruct-GGUF", sort, "all")
                 .await
                 .unwrap();
             assert!(!list.as_array().unwrap().is_empty());
         }
         let rows = files(HUB, "Qwen/Qwen2.5-0.5B-Instruct-GGUF").await.unwrap();
         assert!(rows.iter().any(|f| f.size > 0 && f.sha.is_some()));
+        for category in ["small", "coding", "reasoning", "vision"] {
+            let list = search(HUB, "", "downloads", category).await.unwrap();
+            assert!(!list.as_array().unwrap().is_empty(), "{category}");
+        }
+    }
+    #[tokio::test]
+    #[ignore = "Downloads a 26 MB split model from the public Hub"]
+    async fn live_split_download() {
+        let d = Temp::new();
+        let list = group(files(HUB, "ggml-org/models").await.unwrap());
+        let model = list.iter().find(|v| v.path().contains("stories15M-q8_0-00001")).unwrap();
+        assert_eq!((model.files.len(), model.complete()), (3, true));
+        let stopped = download_all(model, &d.0, |p| {
+            if p["shard"] == 2 { Err("stop".into()) } else { Ok(()) }
+        })
+        .await;
+        assert!(stopped.unwrap_err().starts_with("Shard 2"));
+        assert!(!model.progress(&d.0).1);
+        let mut shards = Vec::new();
+        let result = download_all(model, &d.0, |p| {
+            shards.push(p["shard"].as_u64().unwrap());
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(result["verified"], true);
+        assert_eq!((shards[0], *shards.last().unwrap()), (2, 3));
+        assert_eq!(model.progress(&d.0), (model.size(), true));
     }
 
     #[test]
@@ -716,9 +990,156 @@ mod tests {
                 q
             )
         }
-        assert_eq!(fit(12, (12, 32)), "Fits VRAM");
-        assert_eq!(fit(44, (12, 32)), "Hybrid VRAM + RAM");
-        assert_eq!(fit(45, (12, 32)), "Too large");
+        assert_eq!(quant("UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00001-of-00004.gguf"), "UD-Q3_K_XL");
+        assert_eq!(quant("UD-Q4_K_XL/weights.gguf"), "UD-Q4_K_XL");
+        assert_eq!(quant("BF16/Qwen-BF16-00001-of-00008.gguf"), "BF16");
+        assert_eq!(quant("plain.gguf"), "Other");
+        // 1.5 GiB is the floor. Above 10 GiB the 15% share takes over.
+        let pc = (12 * GIB, 32 * GIB);
+        assert_eq!(overhead(GIB), GIB * 3 / 2);
+        assert_eq!(overhead(100 * GIB), 100 * GIB / 100 * 15);
+        assert_eq!(fit(10 * GIB, pc), "gpu");
+        assert_eq!(fit(11 * GIB, pc), "hybrid");
+        assert_eq!(fit(31 * GIB, pc), "hybrid");
+        assert_eq!(fit(32 * GIB, pc), "large");
+        assert_eq!(fit(GIB, (0, 32 * GIB)), "unknown");
+        assert_eq!(billions("a/Qwen4-35B-A3B-GGUF"), Some(35.0));
+        assert_eq!(billions("a/Mixtral-8x7B-GGUF"), Some(56.0));
+        assert_eq!(billions("a/Bob-GGUF"), None);
+    }
+    fn listed(path: &str, size: u64) -> ModelFile {
+        ModelFile {
+            path: path.into(),
+            size,
+            url: Url::parse(&format!("http://127.0.0.1/{path}")).unwrap(),
+            sha: None,
+        }
+    }
+    fn named<'a>(rows: &'a [Value], quant: &str) -> &'a Value {
+        rows.iter().find(|r| r["quant"] == quant && r["auxiliary"] == false).unwrap()
+    }
+    // File names and sizes from unsloth/Qwen3.8-Flash-Next-GGUF.
+    #[test]
+    fn flash_next_groups_shards_and_helpers() {
+        let mut files = vec![
+            listed("MTP/mtp-Qwen3.8-Flash-Next-Q4_K_M.gguf", 2_786_204_800),
+            listed("mmproj-F16.gguf", 904_004_000),
+            listed("mtp-Qwen3.8-Flash-Next-Q8_0.gguf", 4_137_429_120),
+        ];
+        let sets: [(&str, &[u64]); 3] = [
+            ("BF16", &[
+                10_946_368, 10_447_201_664, 102_400_491_712, 48_394_236_672,
+                48_367_899_040, 48_615_233_984, 48_367_899_040, 47_426_022_016,
+            ]),
+            ("UD-Q3_K_XL", &[10_946_618, 49_742_117_248, 10_911_746_208, 28_800_138_432]),
+            ("UD-Q4_K_XL", &[10_946_618, 49_720_539_552, 32_803_030_176, 28_800_138_432]),
+        ];
+        for (quant, sizes) in sets {
+            let of = sizes.len();
+            // The Hub does not promise an order.
+            for (i, size) in sizes.iter().enumerate().rev() {
+                let name = format!("{quant}/Qwen3.8-Flash-Next-{quant}-{:05}-of-{of:05}.gguf", i + 1);
+                files.push(listed(&name, *size));
+            }
+        }
+        let list = group(files);
+        assert_eq!(list.len(), 6);
+        let rows = describe(&list, (12 * GIB, 32 * GIB));
+        assert_eq!(rows.iter().filter(|r| r["auxiliary"] == true).count(), 3);
+        let full = named(&rows, "BF16");
+        assert_eq!(full["shards"].as_array().unwrap().len(), 8);
+        assert_eq!(full["size"], 354_029_930_496u64);
+        // The 10.44 MiB header shard alone would have looked like it fits.
+        assert_eq!(full["fit"], "large");
+        let q3 = named(&rows, "UD-Q3_K_XL");
+        assert_eq!(q3["size"], 89_464_948_506u64);
+        assert_eq!(q3["complete"], true);
+        assert_eq!(q3["shards"][0], "Qwen3.8-Flash-Next-UD-Q3_K_XL-00001-of-00004.gguf");
+        assert_eq!(q3["shards"][3], "Qwen3.8-Flash-Next-UD-Q3_K_XL-00004-of-00004.gguf");
+        // Nothing here runs on this PC, so nothing is recommended, small helpers included.
+        assert!(rows.iter().all(|r| r["recommended"] == false));
+        for (gpu, fit, best) in
+            [(128, "gpu", "UD-Q4_K_XL"), (98, "gpu", "UD-Q3_K_XL"), (60, "hybrid", "UD-Q3_K_XL")]
+        {
+            let rows = describe(&list, (gpu * GIB, 64 * GIB));
+            assert_eq!(rows[0]["recommended"], true);
+            assert_eq!(rows[0]["quant"], best);
+            assert_eq!(rows[0]["fit"], fit);
+        }
+    }
+    #[test]
+    fn incomplete_sets_and_recommendation() {
+        let list = group(vec![
+            listed("m-Q4_K_M-00001-of-00003.gguf", 5),
+            listed("m-Q4_K_M-00003-of-00003.gguf", 5),
+            listed("m-Q8_0.gguf", 8 * GIB),
+            listed("m-IQ4_XS.gguf", 4 * GIB),
+            listed("m-IQ1_S.gguf", GIB),
+        ]);
+        let rows = describe(&list, (12 * GIB, 32 * GIB));
+        let broken = named(&rows, "Q4_K_M");
+        assert_eq!(broken["complete"], false);
+        assert_eq!(broken["expected"], 3);
+        assert_eq!(rows.last().unwrap()["quant"], "Q4_K_M");
+        assert_eq!(rows[0]["quant"], "IQ4_XS");
+        assert_eq!(rows[0]["recommended"], true);
+        // Out-of-range numbers never pass as a runnable set.
+        assert!(!group(vec![listed("m-00009-of-00008.gguf", 5)])[0].complete());
+        assert_eq!(shard("m-1-of-2.gguf"), None);
+        assert_eq!(shard("é.gguf"), None);
+        assert!(same_model("M-00001-of-00002.gguf", "m-00002-of-00002.GGUF"));
+        assert!(!same_model("m-00001-of-00002.gguf", "m-00001-of-00003.gguf"));
+    }
+    #[test]
+    fn auxiliary_files() {
+        for p in [
+            "mmproj-F16.gguf", "model-mmproj-f16.gguf", "MTP/model-Q8_0.gguf", "mtp-model-Q8_0.gguf",
+            "imatrix_unsloth.gguf", "MTP/dflash-Qwen-Q4_K_M.gguf", "model-draft-Q4_0.gguf", "lora-x.gguf",
+        ] {
+            assert!(auxiliary(p), "{p}");
+        }
+        for p in ["Qwen3.8-27B-NEO-MAX-MTP-Q4_K_M.gguf", "Overdrafted-Q4_0.gguf", "UD-Q4_K_XL/model.gguf"] {
+            assert!(!auxiliary(p), "{p}");
+        }
+    }
+    #[tokio::test]
+    async fn downloads_every_shard_and_resumes() {
+        let d = Temp::new();
+        let shard = |n: usize, body: &'static str, url: &str| ModelFile {
+            path: format!("Q4/m-Q4_0-{n:05}-of-00003.gguf"),
+            size: body.len() as u64,
+            url: Url::parse(url).unwrap(),
+            sha: Some(format!("{:x}", Sha256::digest(body.as_bytes()))),
+        };
+        // The second shard arrives damaged, so the set stops there and keeps the first.
+        let mut model = Variant {
+            files: vec![
+                shard(1, "abc", &reply("200 OK", "abc")),
+                shard(2, "defg", &reply("200 OK", "XXXX")),
+                shard(3, "hi", &reply("200 OK", "hi")),
+            ],
+            expected: 3,
+        };
+        let problem = download_all(&model, &d.0, |_| Ok(())).await.unwrap_err();
+        assert!(problem.contains("Shard 2") && problem.contains("SHA-256"), "{problem}");
+        assert_eq!(model.progress(&d.0), (3, false));
+        // A retry skips the finished shard. Its mock server is gone, so a request would fail.
+        model.files[1] = shard(2, "defg", &reply("200 OK", "defg"));
+        let mut events = Vec::new();
+        let result = download_all(&model, &d.0, |p| {
+            events.push(p);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(result, json!({"name":"m-Q4_0-00001-of-00003.gguf","verified":true}));
+        assert_eq!(events[0]["shard"], 2);
+        assert_eq!(events[0]["done"], 3);
+        assert_eq!(events.last().unwrap()["done"], 9);
+        assert_eq!(fs::read(d.0.join("m-Q4_0-00003-of-00003.gguf")).unwrap(), b"hi");
+        assert_eq!(model.progress(&d.0), (9, true));
+        model.files.pop();
+        assert!(download_all(&model, &d.0, |_| Ok(())).await.unwrap_err().contains("missing part"));
     }
     #[test]
     fn boundaries() {

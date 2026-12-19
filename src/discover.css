@@ -1,66 +1,121 @@
-#picker .pickerTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-#picker .pickerTop h2{margin:0}
-#discoverOpen{color:var(--accent);font-size:13px;gap:6px;background:var(--hover)}
+/* Small labels shared by the model picker and Discover */
+.pills{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.pill{flex:none;font-size:11px;line-height:1.35;font-weight:500;padding:2px 7px;border-radius:7px;color:var(--soft);background:color-mix(in srgb,currentColor 11%,transparent);white-space:nowrap}
+.pill[data-kind=quant]{font-family:Consolas,monospace}
+.pill[data-kind=size]{background:none;padding:2px 0;color:var(--muted)}
+.pill:is([data-kind=gpu],[data-kind=ok]){color:var(--ok)}
+.pill:is([data-kind=hybrid],[data-kind=warn]){color:var(--warn)}
+.pill:is([data-kind=large],[data-kind=danger]){color:var(--danger)}
+.pill[data-kind=recommended]{color:var(--on-accent);background:var(--accent);font-weight:600}
+
+/* Local model picker */
+#picker{width:min(430px,calc(100vw - 48px));padding:12px;max-height:min(640px,calc(100vh - 76px))}
+#picker:popover-open{display:flex;flex-direction:column}
+#picker .search{flex:none;height:38px;background:var(--page);border:1px solid var(--edge);border-radius:10px}
+:is(#picker,#discover) .search:focus-within{border-color:rgb(from var(--accent) r g b/.55)}
+#catalog{overflow:auto;margin:10px -4px 0;padding:0 4px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.modelRow{display:flex;align-items:stretch;border-radius:11px;border:1px solid transparent}
+.modelRow:is(:hover,.cursor){background:var(--hover)}
+.modelRow.cursor{border-color:var(--edge)}
+.modelRow.active{background:rgb(from var(--accent) r g b/.08)}
+.modelRow .modelOption{flex:1;justify-content:space-between;text-align:left;padding:9px 10px;gap:10px;background:none}
+.modelOption>span:first-child{min-width:0;display:grid;gap:5px}
+.modelOption strong{font-size:13.5px;font-weight:550;color:var(--text);overflow-wrap:anywhere;line-height:1.35}
+.modelOption[aria-disabled=true] strong{color:var(--muted)}
+.modelOption :is(.loaded,.cue){flex:none;font-size:11.5px;font-weight:600}
+.modelOption .loaded{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent);padding:3px 9px;border-radius:20px}
+.modelOption .cue{color:var(--accent);opacity:0}
+.modelRow:is(:hover,.cursor,.active) .cue{opacity:1}
+/* A divider and its own column keep the trash button away from the switch target. */
+.modelRow .uninstall{flex:none;width:38px;margin:7px 4px 7px 6px;padding:7px;border-left:1px solid var(--line);border-radius:0 8px 8px 0;color:var(--muted)}
+.modelRow .uninstall svg{width:15px;height:15px}
+#discover #hubRemove:hover,.modelRow .uninstall:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+#picker #modelNote{margin:10px 8px 0;font-size:12px;line-height:1.5}
+#picker #modelNote:empty{display:none}
+.pickerFoot{flex:none;display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pickerFoot button{font-size:13px;border:1px solid var(--line)}
+#discoverOpen{flex:1;color:var(--accent);background:rgb(from var(--accent) r g b/.08)}
+#discoverOpen:hover{background:rgb(from var(--accent) r g b/.16);color:var(--accent)}
+
+/* Discover window */
 #discover{
-  --tint:color-mix(in srgb,var(--accent) 9%,var(--rail));
-  flex:0 0 clamp(340px,34vw,460px);display:flex;flex-direction:column;
-  height:100%;min-width:0;padding:0 18px;background:var(--rail);
-  border-left:1px solid var(--line);font-size:13px
+  --tint:color-mix(in srgb,var(--accent) 9%,var(--surface));
+  width:min(920px,calc(100vw - 32px));height:min(720px,calc(100vh - 32px));max-width:none;max-height:none;
+  padding:0;border:1px solid var(--edge);border-radius:18px;background:var(--rail);color:var(--text);
+  box-shadow:0 24px 80px #000b;font-size:13px;overflow:hidden
 }
-#discover header{height:60px;font-weight:600;font-size:17px;letter-spacing:-.3px}
-#discover header span{font-size:11px;font-weight:500;color:var(--accent);background:var(--tint);border-radius:18px;padding:4px 9px;letter-spacing:0}
+#discover[open]{display:flex;flex-direction:column}
+#discover::backdrop{background:#0009}
+#discover>header{flex:none;height:56px;padding:0 12px 0 20px;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}
 #discoverClose{margin-left:auto}
-#discover :is(header,#hubSearch,#hubHeading,#hubActions,#hubFeedback){flex:none}
-#discover button{font-size:12px;gap:6px;line-height:1.4}
-#discover button:disabled:not(#hubFiles button,#hubResults button){opacity:.55}
-#hubForm,#hubButtons,#hubSort,#hubFeedback{display:flex;gap:8px;align-items:center}
-#hubQuery{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:var(--surface)}
-#discover .hubPrimary{font-weight:600;background:var(--accent);color:var(--on-accent);padding:9px 14px}
-#discover .hubPrimary:enabled:hover{filter:brightness(1.08)}
-#hubSort{margin:12px 0 16px;border:1px solid var(--line);padding:3px;background:var(--page);border-radius:12px;gap:3px}
+#discover button{font-size:12.5px;line-height:1.4}
+#discover button:disabled{opacity:.5}
+#discover p{color:var(--muted);line-height:1.55;margin:18px 6px;overflow-wrap:anywhere}
+#discover small{color:var(--muted);font-size:12px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+#hubPanes{flex:1;min-height:0;display:grid;grid-template-columns:clamp(240px,36%,330px) minmax(0,1fr)}
+#hubPanes>div{min-width:0;min-height:0;display:flex;flex-direction:column}
+#hubRepos{padding:14px 14px 0;border-right:1px solid var(--line)}
+#hubForm .search{background:var(--surface);border:1px solid var(--edge);border-radius:10px;height:38px}
+#hubSort{flex:none;display:flex;gap:3px;margin:10px 0;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--page)}
 #hubSort button{flex:1;padding:6px}
-#hubSort button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
-#hubList{overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
-#hubResults,#hubFiles{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.hubEmpty{margin:clamp(28px,12vh,112px) auto 0;display:grid;justify-items:center;gap:10px;text-align:center;max-width:255px}
-.hubEmpty [data-icon]{background:var(--tint);padding:14px;border-radius:18px}
-.hubEmpty svg{width:24px;height:24px}
-#hubFiles button[aria-pressed=true]:enabled:hover{border-color:var(--accent);background:var(--tint)}
-#hubList button{
-  display:flex;flex-direction:column;align-items:start;text-align:left;padding:13px 14px;
-  border-radius:13px;background:var(--surface);border:1px solid var(--line);overflow-wrap:anywhere
-}
-#hubList button:enabled:hover{border-color:var(--edge);background:var(--hover)}
-#hubResults span,#hubBack{color:var(--accent)}
-#discover strong{color:var(--text);font-size:14px;font-weight:600;overflow-wrap:anywhere}
-#discover small,#hubFeedback{display:block;color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
-#hubBack{padding:4px 8px;margin:0 0 6px -8px}
-#hubHardware{margin:6px 0 14px}
-#hubFiles button{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}
-#hubFiles button[aria-pressed=true]{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-#hubFiles small{width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-#hubFiles strong{font:600 13px Consolas,monospace}
-#hubFiles .fit{margin-left:auto;border-radius:12px;font-size:11px;color:var(--muted);background:color-mix(in srgb,currentColor 10%,transparent);padding:3px 7px}
-#hubFiles .fit[data-fit="Fits VRAM"]{color:var(--ok)}
-#hubFiles .fit[data-fit="Hybrid VRAM + RAM"]{color:var(--warn)}
-#hubFiles .fit[data-fit="Too large"]{color:var(--danger)}
-#hubActions{padding:14px 0 0;border-top:1px solid var(--line);margin-top:12px}
-#hubActions strong{font-size:12px}
-#hubDestination{overflow:hidden;text-overflow:ellipsis;margin:4px 0 12px}
-#hubDestination[title]:not([title^="Set the "]){white-space:nowrap}
-#discover #hubFallback{color:var(--warn);margin:-4px 0 10px}
-#hubButtons button{flex:1}
-#hubRemove{color:var(--danger);border:1px solid var(--edge)}
-#hubCopy,#hubCancel{border:1px solid var(--edge);background:var(--surface)}
-#hubCancel{flex:none}
-#hubFeedback{display:flex;justify-content:space-between;padding:12px 0;max-height:100px;overflow:auto}
+#hubChips{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#hubChips button{padding:4px 10px;border:1px solid var(--line);border-radius:20px}
+:is(#hubSort,#hubChips) button[aria-pressed=true]{color:var(--accent);background:var(--tint);border-color:rgb(from var(--accent) r g b/.4)}
+#hubResults,#hubList{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+#hubResults{margin:0 -6px;padding:0 6px 12px}
+#hubResults button{width:100%;flex-direction:column;align-items:start;text-align:left;gap:2px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--line);background:var(--surface);border-radius:11px;overflow-wrap:anywhere}
+#hubResults span{color:var(--muted);font-size:11.5px}
+#hubResults strong{color:var(--text);font-weight:600;font-size:13px}
+#discover :is(#hubResults,#hubList) button:hover{border-color:var(--edge);background:var(--hover)}
+#discover :is(#hubResults,#hubList) button[aria-pressed=true]{border-color:rgb(from var(--accent) r g b/.6);background:var(--tint)}
+#hubEmpty{margin:auto;display:grid;justify-items:center;gap:10px;text-align:center;max-width:270px;padding:24px}
+#hubEmpty [data-icon]{background:var(--tint);color:var(--accent);padding:14px;border-radius:18px}
+#hubEmpty svg{width:24px;height:24px}
+#hubDetails{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px 18px 0}
+#hubHeading{flex:none;display:flex;align-items:start;gap:12px;justify-content:space-between}
+#hubHeading strong{display:block;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+#hubLink{flex:none;border:1px solid var(--line);padding:6px 11px}
+#hubBar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:8px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+#hubHardware{font-variant-numeric:tabular-nums;color:var(--soft)}
+#hubBar label{gap:8px;cursor:pointer;color:var(--soft)}
+#hubBar input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+#hubList{margin:0 -6px;padding:0 6px 14px}
+#hubList button{width:100%;flex-wrap:wrap;justify-content:start;gap:6px 10px;text-align:left;padding:11px 13px;margin-bottom:7px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+#hubList strong{font:600 13.5px Consolas,monospace;color:var(--text);overflow-wrap:anywhere}
+#hubList .hubSize{color:var(--soft);font-variant-numeric:tabular-nums}
+#hubList .pills{margin-left:auto}
+#hubList small{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
+#hubAux{margin-top:12px}
+#hubAux>div{max-height:none;overflow:visible;white-space:normal;border:0;padding:0;margin:8px 0 0}
+#hubActions{flex:none;border-top:1px solid var(--line);background:var(--surface);padding:12px 18px}
+#hubChoice{display:flex;align-items:center;gap:14px}
+#hubChoice>div:first-child{flex:1;min-width:0}
+:is(#hubSelected,#hubActive){font-size:13px;overflow-wrap:anywhere}
+#hubPlace{display:flex;align-items:center;gap:8px;margin-top:3px}
+#discover #hubDestination{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#discover #hubChoose{flex:none;padding:3px 9px;font-size:12px;color:var(--accent);border:1px solid rgb(from var(--accent) r g b/.4);border-radius:8px}
+#discover #hubFallback{display:block;color:var(--warn);margin-top:4px}
+#hubButtons{flex:none;display:flex;gap:8px}
+#hubButtons button,#hubCancel{padding:9px 14px;border:1px solid var(--edge)}
+#discover #hubDownload{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+#discover #hubDownload:enabled:hover{filter:brightness(1.08)}
+#discover #hubRemove{color:var(--danger)}
+#hubTransfer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+#hubCancel{grid-row:1/4;grid-column:2}
 #hubProgress{width:100%;height:7px;appearance:none}
 #hubProgress::-webkit-progress-bar{background:var(--hover);border-radius:6px}
 #hubProgress::-webkit-progress-value{background:var(--accent);border-radius:6px}
-#hubRate{margin-top:6px;font-variant-numeric:tabular-nums}
-@media(max-width:1040px){body:has(#discover:not([hidden])) aside{display:none}}
-@media(max-height:640px){
-  #discover header{height:42px}
-  #hubHardware{margin:2px 0 8px}
-  #hubActions{margin-top:6px;padding-top:8px}
+#hubRate{font-variant-numeric:tabular-nums}
+#hubStatus{display:block;flex:none;padding:0 18px 12px;background:var(--surface)}
+#hubActions[hidden]+#hubStatus{padding-top:12px;border-top:1px solid var(--line)}
+#hubStatus:empty{display:none}
+@media(max-width:820px){
+  #hubChoice{flex-wrap:wrap;gap:8px 14px}
+}
+/* Stacked: the window scrolls as one page, and the model list keeps a fixed share of it. */
+@media(max-width:700px){
+  #hubPanes{display:block;overflow:auto}
+  #hubRepos{border-right:0;border-bottom:1px solid var(--line)}
+  #hubResults{flex:none;height:210px}
+  #hubList{overflow:visible}
 }
