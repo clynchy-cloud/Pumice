@@ -469,6 +469,7 @@ fn main() {
             desktop::set_shortcut,
             desktop::set_mini,
             desktop::show_window,
+            desktop::hide_window,
             engine::control,
             engine::inspect,
             engine::quit,

@@ -45,6 +45,7 @@
 }
 #preferences :is(.choiceGrid,#theme) button:enabled:hover,#preferences :is(#saveFolder,#detectServers,#restoreOpen,#detected button,#localPaths button,#backupPath button):hover{border-color:var(--rim);background:var(--hover)}
 #preferences :is(#theme,#connectionForm .choiceGrid) button:first-child,#backupHours+.choiceGrid button:first-child{grid-column:span 2}
+#closeBehavior+.choiceGrid{grid-template-columns:1fr!important}
 #preferences #theme button{justify-content:flex-start;padding-left:14px}
 #theme button::before{content:'';border-radius:50%;width:10px;height:10px;background:var(--chip)}
 #preferences .primary{background:var(--accent);color:var(--on-accent);width:100%;font-weight:600;margin-top:6px}

@@ -76,6 +76,7 @@
     "allow-set-shortcut",
     "allow-set-mini",
     "allow-show-window",
+    "allow-hide-window",
     "allow-control",
     "allow-inspect",
     "allow-quit",

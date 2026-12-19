@@ -72,6 +72,7 @@ fn main() {
             "set_shortcut",
             "set_mini",
             "show_window",
+            "hide_window",
             "control",
             "inspect",
             "quit",

@@ -53,6 +53,10 @@ export const settingHelp:Record<string,string>={
   sound:'Plays a short sound when a reply finishes. Turning it on plays a sample.',
   // System
   shortcut:'Opens a new chat from any app. Click the box and press a key combination, such as Ctrl+Alt+P. Backspace turns it off.',
+  closeBehavior:'What the X button does while a model is using your graphics memory (VRAM). Asking changes nothing until you choose. Hiding to the tray keeps the VRAM in use. Unloading frees it. With no model loaded, Pumice just closes.',
+  'closeBehavior:ask':'Shows a choice each time you close Pumice with a model loaded. The model keeps its VRAM until you pick.',
+  'closeBehavior:tray':'Hides Pumice by the clock and keeps the model in VRAM, so it is ready when you come back. Games and other apps have less VRAM meanwhile.',
+  'closeBehavior:unload_quit':'Saves your chat, frees the VRAM and closes Pumice. The model has to load again next time.',
   checkUpdates:'Looks for a new version when Pumice starts, at most once a day. Nothing installs until you click.',
   checkNow:'Looks for a new version once, right now. Nothing installs until you click.',
   sttCommand:'The program that turns your speech into text. Leave it blank to use the one built into Windows.',

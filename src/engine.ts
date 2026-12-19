@@ -15,7 +15,7 @@ let changing=''
 let target:string|undefined
 export const engineChanging=()=>Boolean(changing)
 // `target` is the model being loaded while a switch is in progress.
-export const engineState=()=>({file:active.file,id:active.id,attached:!!active.attached,busy:!!changing||!!active.busy||locked,target})
+export const engineState=()=>({file:active.file,id:active.id,vram:active.vram,attached:!!active.attached,busy:!!changing||!!active.busy||locked,target})
 let pendingLoad=false
 let timer:number|undefined
 let generation=0

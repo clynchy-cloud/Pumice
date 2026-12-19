@@ -32,6 +32,7 @@ export const preferences = get('preferences')
 export const citeModal = get<HTMLDialogElement>('citeModal')
 export const toolApprovalModal = get<HTMLDialogElement>('toolApprovalModal')
 export const kbPill = get<HTMLButtonElement>('kbPill')
+export type CloseBehavior='ask'|'tray'|'unload_quit'
 export const fields = ['temperature','topP','topK','presencePenalty'] as const
 export const defaults = {
   maxOutput:defaultOutput,revision:0, collapsed:false, selected:'', active:'', chats:[] as Chat[],
@@ -40,6 +41,7 @@ export const defaults = {
   agentEnabled:false, agentMaxSteps:6,
   autoCompact:true, notifications:true, sound:true,
   appearance:defaultAppearance, coldNotice:true, shortcut:'Ctrl+Alt+P', sttCommand:'', ttsCommand:'',
+  closeBehavior:'ask' as CloseBehavior,
   backupHours:24, backupKeep:10,
   direct:{temperature:0.7,topP:0.8,topK:20,presencePenalty:1.5},
   thinking:{temperature:1,topP:0.95,topK:20,presencePenalty:0}

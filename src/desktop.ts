@@ -1,10 +1,10 @@
-import {hydrateChat, get, dialog, promptModal, ui, save, title, state, draft} from './state'
+import {hydrateChat, get, dialog, promptModal, ui, save, title, state, draft, type CloseBehavior} from './state'
 import {busy, cancel} from './inference'
 import {invoke} from './ipc'
 import {type Turn, type Chat} from './protocol'
 import {selectNode, ensureTree} from './tree'
 import {button} from './view'
-import {running, report, unloadModel, engineChanging} from './engine'
+import {running, report, unloadModel, engineChanging, engineState} from './engine'
 import {openChat, submit} from './composer'
 import {toast} from './notify'
 import {formatBytes} from './knowledge'
@@ -18,9 +18,26 @@ import {shortcutFromEvent} from './shortcut'
 
 export const quit=get<HTMLDialogElement>('quit')
 export let closing=false
-export function showQuit(){
+const remember=get<HTMLInputElement>('quitRemember'),closeSetting=get<HTMLSelectElement>('closeBehavior')
+// While Pumice is quitting the dialog only reports progress. Its choices return if something fails.
+function describeQuit(held:boolean,quitting:boolean){
+  const {id,busy:changing,vram}=engineState()
+  quit.toggleAttribute('data-quitting',quitting)
+  get('quitTray').hidden=!held
+  get('quitNote').hidden=!held
+  get('quitTitle').textContent=quitting?'Quitting Pumice':held?'Model still using GPU':'Quit Pumice?'
+  get('quitUnloadLabel').textContent=held?'Unload Model & Quit':'Quit'
+  get('quitHint').textContent=quitting?'Pumice closes by itself when this is done.'
+    :!held?'Pumice could not close. The reason is below.'
+    :changing||!id?'A model is being loaded or unloaded.'
+    :id+' is loaded'+(vram?`, and about ${(vram/1024).toFixed(1)} GB of your graphics memory is in use.`:'.')
+}
+const modelHeld=()=>{const now=engineState();return !!now.file||now.busy}
+function showQuit(held:boolean,quitting:boolean){
   if(quit.open||get<HTMLDialogElement>('updateProgress').open)return
   get('quitStatus').hidden=true
+  remember.checked=false
+  describeQuit(held,quitting)
   if(dialog.open)dialog.close('cancel')
   if(promptModal.open)promptModal.close('cancel')
   quit.showModal()
@@ -39,7 +56,8 @@ export async function finishQuit(keep:boolean){
   const status=get('quitStatus')
   buttons.forEach(b=>b.disabled=true)
   status.hidden=false
-  status.textContent=keep?'Saving conversation…':'Unloading engine…'
+  status.textContent=keep?'Saving conversation…':'Unloading the model…'
+  describeQuit(false,true)
   try{
     await settle()
     if(ui.writeTimer)save()
@@ -49,6 +67,7 @@ export async function finishQuit(keep:boolean){
   }catch(reason){
     status.textContent=String(reason)
     closing=false
+    describeQuit(modelHeld(),false)
     buttons.forEach(b=>b.disabled=false)
     showWindow()
   }
@@ -56,8 +75,25 @@ export async function finishQuit(keep:boolean){
 // Tray actions. The window may be hidden, so anything that goes wrong brings it back.
 function quitFromTray(keep:boolean){
   if(get<HTMLDialogElement>('updateProgress').open){showWindow();return}
-  showQuit()
+  showQuit(false,true)
   void finishQuit(keep)
+}
+async function hideToTray(){
+  quit.close()
+  try{await invoke('hide_window')}catch(reason){report(reason)}
+}
+// Closing the window while a model is loaded, loading or unloading.
+window.addEventListener('pumice-close',()=>{
+  if(closing)return
+  if(state.closeBehavior==='tray')void hideToTray()
+  else if(state.closeBehavior==='unload_quit')quitFromTray(false)
+  else{showWindow();showQuit(true,false)}
+})
+function rememberChoice(choice:CloseBehavior){
+  if(!remember.checked)return
+  state.closeBehavior=closeSetting.value=choice
+  closeSetting.dispatchEvent(new Event('sync'))
+  save()
 }
 window.addEventListener('pumice-quit-keep',()=>quitFromTray(true))
 window.addEventListener('pumice-quit-unload',()=>quitFromTray(false))
@@ -76,8 +112,8 @@ window.addEventListener('pumice-flush',()=>{
 })
 quit.oncancel=e=>{if(closing)e.preventDefault()}
 get('quitCancel').onclick=()=>quit.close()
-get('quitUnload').onclick=()=>void finishQuit(false)
-get('quitKeep').onclick=()=>void finishQuit(true)
+get('quitUnload').onclick=()=>{rememberChoice('unload_quit');void finishQuit(false)}
+get('quitTray').onclick=()=>{rememberChoice('tray');void hideToTray()}
 
 // --- Milestone 10: crash recovery ---
 export type Journal={chatId:string,nodeId:string,title:string,turn:Turn}
@@ -338,6 +374,10 @@ export function wireDesktop(){
     e.stopPropagation()
     if(await applyShortcut(keys)){state.shortcut=shortcut.value=keys;save()}
   }
+  if(!Array.from(closeSetting.options).some(o=>o.value===state.closeBehavior))state.closeBehavior='ask'
+  closeSetting.value=state.closeBehavior
+  closeSetting.dispatchEvent(new Event('sync'))
+  closeSetting.onchange=()=>{state.closeBehavior=closeSetting.value as CloseBehavior;save()}
   void applyShortcut(state.shortcut).then(ok=>{
     if(!ok)toast('Quick chat shortcut is off',get('shortcutStatus').textContent??'','warn')
   })

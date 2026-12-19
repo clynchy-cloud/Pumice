@@ -40,16 +40,25 @@ pub fn show_window(app: AppHandle) {
 fn ask_page(app: &AppHandle, event: &str) -> bool {
     window(app).is_some_and(|w| w.eval(format!("window.dispatchEvent(new Event('{event}'))")).is_ok())
 }
-// Returns true if the window must stay open for now.
-pub fn close_requested(app: &AppHandle) -> bool {
-    if !crate::engine::holds_model() {
-        return ask_page(app, "pumice-flush");
-    }
-    if let Some(w) = window(app) {
+#[tauri::command]
+pub fn hide_window(app: AppHandle) {
+    if let Some(w) = window(&app) {
         let _ = w.hide();
         set_active(&w, false);
     }
-    true
+}
+// Returns true if the window must stay open for now. The page knows the chosen close behavior and
+// answers later through `hide_window` or `quit`, so nothing here waits for the user.
+pub fn close_requested(app: &AppHandle) -> bool {
+    let held = crate::engine::holds_model();
+    let asked = ask_page(app, close_event(held));
+    if held && !asked {
+        hide_window(app.clone());
+    }
+    held || asked
+}
+fn close_event(held: bool) -> &'static str {
+    if held { "pumice-close" } else { "pumice-flush" }
 }
 fn show_and(app: &AppHandle, event: &str) {
     show(app);
@@ -309,6 +318,11 @@ mod tests {
         assert!(!look(&json!({"file":"a","id":"b","caps":{"unload":false}}), false).occupied);
         let long = text(json!({"file":"a","id":"é".repeat(300),"vram":99999}), false);
         assert!(long.encode_utf16().count() < 128, "{long}");
+    }
+    #[test]
+    fn closing_asks_only_with_a_model() {
+        assert_eq!(close_event(true), "pumice-close");
+        assert_eq!(close_event(false), "pumice-flush");
     }
     #[test]
     fn badge_keeps_size_and_marks_corner() {

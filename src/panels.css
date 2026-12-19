@@ -27,6 +27,14 @@ main header #models{max-width:42%;min-width:115px}
 #quit button:enabled:hover{border-color:var(--accent);background:var(--hover)}
 #quit button:disabled{opacity:.6}
 #quit small{color:var(--soft);font-weight:400}
+#quit .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#quit .primary small{color:inherit;opacity:.8}
+#quit .primary:enabled:hover{background:var(--accent);color:var(--on-accent);filter:brightness(1.07)}
+#quitNote{margin-top:14px;font-size:13px}
+#quitNote label{gap:8px;cursor:pointer;width:max-content}
+#quitNote input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+#quitNote small{display:block;margin:4px 0 0 23px;font-size:12px}
+#quit[data-quitting] :is(button,#quitNote){display:none}
 #quit #quitStatus{color:var(--accent);margin-bottom:0}
 
 .exportrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}

@@ -168,6 +168,75 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   app.w.close()
 }
 
+// Closing with a model loaded asks, hides or unloads, as chosen in Settings. Without one it never asks.
+{
+  const close=async(app,event='pumice-close')=>{app.w.dispatchEvent(new app.w.Event(event));await wait(30)}
+  const mocks={quit:()=>{},hide_window:()=>{},show_window:()=>{},
+    inspect:()=>({attached:true,file:'m.basalt',id:'qwen',ram:1,vram:10429,vramTotal:12282})}
+  const app=await boot(base,mocks)
+  const {el,click}=app
+  assert.equal(el('#closeBehavior').value,'ask')
+  assert.match(el('#closeBehavior+.choiceGrid').dataset.tooltip,/VRAM/)
+  assert.equal(new Set([...el('#closeBehavior+.choiceGrid').children].map(b=>b.dataset.tooltip)).size,3)
+  await close(app)
+  assert.ok(el('#quit').open)
+  assert.equal(app.sent('show_window').length,1)
+  assert.equal(el('#quitTitle').textContent,'Model still using GPU')
+  assert.match(el('#quitHint').textContent,/qwen is loaded, and about 10\.2 GB/)
+  assert.equal(el('#quitRemember').checked,false)
+  click('#quitCancel')
+  assert.deepEqual([el('#quit').open,app.sent('quit').length,app.sent('hide_window').length],[false,0,0])
+  // Without the checkbox, the choice applies once.
+  await close(app)
+  click('#quitTray')
+  await wait(20)
+  assert.deepEqual([el('#quit').open,app.sent('hide_window').length,app.sent('quit').length],[false,1,0])
+  assert.equal(el('#closeBehavior').value,'ask')
+  await close(app)
+  click('#quitRemember')
+  click('#quitTray')
+  await wait(20)
+  assert.equal(app.saved.closeBehavior,'tray')
+  assert.equal(el('#closeBehavior+.choiceGrid [aria-pressed=true]').textContent,'Hide to tray (keep model loaded)')
+  await close(app)
+  assert.deepEqual([el('#quit').open,app.sent('hide_window').length],[false,3])
+  // Changing it in Settings takes effect at once.
+  el('#closeBehavior+.choiceGrid').lastChild.click()
+  await wait(10)
+  assert.equal(app.saved.closeBehavior,'unload_quit')
+  app.w.close()
+
+  // Unload and quit stops a running reply and saves it first, and offers no choices meanwhile.
+  const b=await boot({...base,closeBehavior:'unload_quit'},{...mocks,quit:()=>new Promise(()=>{})})
+  b.change('#draft','hello','input')
+  b.click('#send')
+  await wait(20)
+  b.delta({content:'partial'})
+  await close(b)
+  await wait(100)
+  assert.deepEqual(b.sent('quit'),[{keep:false}])
+  assert.equal(b.sent('hide_window').length,0)
+  assert.equal(b.saved.chats[0].turns.at(-1).text,'partial')
+  assert.ok(b.el('#quit').hasAttribute('data-quitting'))
+  b.w.close()
+
+  // Remembering Unload and Quit saves the setting before Pumice goes.
+  const c=await boot({...base,closeBehavior:'nonsense'},mocks)
+  await close(c)
+  c.click('#quitRemember')
+  c.click('#quitUnload')
+  await wait(30)
+  assert.equal(c.saved.closeBehavior,'unload_quit')
+  assert.ok(c.log.findLastIndex(([k])=>k==='save')<c.log.findIndex(([k])=>k==='quit'))
+  c.w.close()
+
+  const d=await boot(base,{...mocks,inspect:()=>({file:null,id:null,ram:1,vram:1})})
+  d.w.HTMLDialogElement.prototype.showModal=()=>assert.fail('No dialog without a model')
+  await close(d,'pumice-flush')
+  assert.deepEqual(d.sent('quit'),[{keep:true}])
+  d.w.close()
+}
+
 // Unload from the tray ends Pumice only if its window is still hidden and the engine let go.
 {
   for(const [hidden,fails] of [[true,false],[false,false],[true,true]]){
