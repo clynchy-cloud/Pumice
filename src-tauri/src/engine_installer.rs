@@ -78,12 +78,45 @@ impl Spec {
     fn program(&self, dir: &Path) -> PathBuf {
         self.exe.split('/').fold(dir.to_path_buf(), |path, part| path.join(part))
     }
+    // Newer llama.cpp builds may ship only llama.exe, which does the same job as "llama.exe serve".
+    fn names(&self) -> impl Iterator<Item = &'static str> {
+        let name = self.exe.rsplit('/').next().unwrap_or(self.exe);
+        std::iter::once(name).chain((self.kind == Kind::Llama).then_some("llama.exe"))
+    }
+    fn installed(&self, dir: &Path) -> PathBuf {
+        let usual = self.program(dir);
+        let found = self.names().map(|name| usual.with_file_name(name)).find(|p| p.is_file());
+        found.unwrap_or(usual)
+    }
 }
 fn spec(id: &str) -> Result<&'static Spec> {
     ENGINES.iter().find(|s| s.id == id).ok_or_else(|| "Unknown engine.".into())
 }
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+// The page looks for the first words, and offers to install llama.cpp instead of showing an error.
+pub const NO_LLAMA: &str = "llama.cpp is needed to run GGUF models. Install it in Settings › Engine.";
+pub fn llama() -> Result<PathBuf> {
+    resolve_llama(connection::path("llamaBinary"), &engines(), std::env::var_os("PATH"))
+}
+// The user's own copy, then the one Pumice installed, then one on PATH.
+fn resolve_llama(custom: Option<PathBuf>, root: &Path, search: Option<std::ffi::OsString>) -> Result<PathBuf> {
+    let spec = spec("llama.cpp")?;
+    if let Some(path) = custom {
+        if path.is_file() {
+            return Ok(path);
+        }
+        // A missing copy of the user's own is never swapped for another without asking.
+        if !path.starts_with(root.join(spec.id)) {
+            return Err(format!("Pumice cannot find llama.cpp at {}. Reconnect that drive, or choose another copy in Settings › Engine.", path.display()));
+        }
+    }
+    managed(root, spec).map(|(exe, _)| exe).or_else(|| on_path(spec, search)).ok_or_else(|| NO_LLAMA.into())
+}
+pub fn llama_args(exe: &Path) -> &'static [&'static str] {
+    if exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("llama.exe")) { &["serve"] } else { &[] }
 }
 
 // --- Hardware
@@ -334,7 +367,7 @@ fn engines() -> PathBuf {
 const MANIFEST: &str = "pumice-engine.json";
 fn managed(root: &Path, spec: &Spec) -> Option<(PathBuf, Value)> {
     let dir = root.join(spec.id);
-    let exe = spec.program(&dir);
+    let exe = spec.installed(&dir);
     let manifest = crate::read_json(&dir.join(MANIFEST))?;
     exe.is_file().then_some((exe, manifest))
 }
@@ -372,13 +405,15 @@ fn detected(spec: &Spec) -> Option<(PathBuf, Option<String>)> {
             None => app,
         };
     }
-    let name = Path::new(spec.exe).file_name()?;
-    let search = || {
-        std::env::split_paths(&std::env::var_os("PATH")?)
+    own.or_else(|| on_path(spec, std::env::var_os("PATH"))).map(|path| (path, None))
+}
+fn on_path(spec: &Spec, search: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let search = search?;
+    spec.names().find_map(|name| {
+        std::env::split_paths(&search)
             .map(|dir| dir.join(name))
             .find(|p| p.is_absolute() && p.is_file() && (spec.kind != Kind::Basalt || edition(p) == spec.id))
-    };
-    own.or_else(search).map(|path| (path, None))
+    })
 }
 fn describe(spec: &Spec) -> Value {
     let current = configured(spec);
@@ -390,8 +425,10 @@ fn describe(spec: &Spec) -> Value {
         (None, Some((exe, v))) => (Some(exe.clone()), v.clone(), None),
         _ => (None, None, None),
     };
+    // With no path set, GGUF models load with the copy found here.
+    let found = spec.kind == Kind::Llama && current.is_none() && crate::adapters::endpoint().is_none();
     json!({"id":spec.id,"repo":spec.repo,"state":state,"version":version,"variant":variant,"path":exe,
-        "active":exe.is_some()&&exe==current,"configured":current,"suits":suits(spec.id,gpu())})
+        "active":exe.is_some()&&(found||exe==current),"configured":current,"suits":suits(spec.id,gpu())})
 }
 #[tauri::command]
 pub async fn engine_catalog() -> Result<Value> {
@@ -591,7 +628,8 @@ fn check_free(spec: &Spec, dir: &Path) -> Result<()> {
     if holds_models(dir) {
         return Err(format!("Model files are stored in {}. Move them out first, so they are not deleted.", dir.display()));
     }
-    if configured(spec).is_some_and(|p| p.starts_with(dir)) && engine::current_kind() == Some(spec.kind) && engine::holds_model() {
+    let used = configured(spec).map_or(spec.kind == Kind::Llama && dir.is_dir(), |p| p.starts_with(dir));
+    if used && engine::current_kind() == Some(spec.kind) && engine::holds_model() {
         return Err("This engine is running. Click Free GPU first.".into());
     }
     Ok(())
@@ -644,7 +682,7 @@ fn run(exe: &Path, args: &[&str], seconds: u64) -> Result<(Option<i32>, String)>
     Ok((status.code(), read(out) + &read(log)))
 }
 fn starts(exe: &Path) -> Result<()> {
-    let (code, output) = run(exe, &["--version"], 60)?;
+    let (code, output) = run(exe, &[llama_args(exe), &["--version"]].concat(), 60)?;
     match code {
         Some(0) => Ok(()),
         // Windows could not find a DLL.
@@ -751,7 +789,7 @@ fn health(spec: &Spec, exe: &Path, variant: &str) -> Vec<Value> {
         }
         Kind::Llama if matches!(variant, "cuda" | "vulkan") => {
             let wanted = if variant == "cuda" { "CUDA0" } else { "Vulkan0" };
-            match run(exe, &["--list-devices"], 60) {
+            match run(exe, &[llama_args(exe), &["--list-devices"]].concat(), 60) {
                 Ok((Some(0), text)) if !text.contains(wanted) => vec![issue(
                     "Your graphics card was not found",
                     "Models will run on the processor, which is slower. Updating the graphics driver usually fixes this.",
@@ -802,7 +840,7 @@ fn finish(
         })?;
     }
     let found = unwrapped(files)?;
-    let exe = spec.program(&found);
+    let exe = spec.installed(&found);
     if !exe.is_file() {
         return Err(format!("{} is missing from the download.", spec.exe));
     }
@@ -816,7 +854,7 @@ fn finish(
         return Err(STOPPED.into());
     }
     swap(&found, &dir)?;
-    let exe = spec.program(&dir);
+    let exe = spec.installed(&dir);
     Ok(json!({"version":release.version,"issues":health(spec, &exe, variant)}))
 }
 async fn install(spec: &'static Spec, variant: String, channel: Channel<Value>) -> Result<Value> {
@@ -875,7 +913,7 @@ async fn install(spec: &'static Spec, variant: String, channel: Channel<Value>) 
             return wire(spec, &exe, json!({"version":version,"issues":[]}));
         }
         let result = finish(spec, found, &variant, archives, staging, &root, &stop, &send)?;
-        wire(spec, &spec.program(&root.join(spec.id)), result)
+        wire(spec, &spec.installed(&root.join(spec.id)), result)
     })
     .await
     .map_err(err)?
@@ -1227,6 +1265,53 @@ mod tests {
         assert!(has_doctor(&t.0));
         let report = json!({"checks":[{"id":"python","status":"fail","message":"x"}]});
         assert!(prerequisites(&report, &t.0, "basalt-ampere")[0]["detail"].as_str().unwrap().contains("uv sync"));
+    }
+    #[test]
+    fn llama_is_found_in_order() {
+        let t = Temp::new();
+        let (root, bin, own) = (t.0.join("engines"), t.0.join("bin"), t.0.join("mine.exe"));
+        let home = root.join("llama.cpp");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir(&bin).unwrap();
+        let find = |custom: Option<&PathBuf>| resolve_llama(custom.cloned(), &root, Some(bin.clone().into()));
+        let missing = find(None).unwrap_err();
+        assert_eq!(missing, NO_LLAMA);
+        assert!(!missing.contains("llamaBinary"));
+        for name in ["llama.exe", "llama-server.exe"] {
+            fs::write(bin.join(name), "").unwrap();
+            assert_eq!(find(None).unwrap(), bin.join(name));
+        }
+        fs::write(home.join(MANIFEST), "{}").unwrap();
+        for name in ["llama.exe", "llama-server.exe"] {
+            fs::write(home.join(name), "").unwrap();
+            assert_eq!(find(None).unwrap(), home.join(name));
+        }
+        // A missing copy of the user's own stops here, although two others would work.
+        let lost = find(Some(&own)).unwrap_err();
+        assert!(lost.contains("mine.exe") && lost.contains("Settings") && !lost.contains("llamaBinary"));
+        fs::write(&own, "").unwrap();
+        assert_eq!(find(Some(&own)).unwrap(), own);
+        // An update may rename the program in Pumice's own folder.
+        fs::remove_file(home.join("llama-server.exe")).unwrap();
+        assert_eq!(find(Some(&home.join("llama-server.exe"))).unwrap(), home.join("llama.exe"));
+        assert_eq!(llama_args(&home.join("llama.exe")), ["serve"]);
+        assert!(llama_args(&home.join("llama-server.exe")).is_empty());
+    }
+    #[test]
+    fn installing_sets_the_path_only_when_it_is_empty() {
+        let _shared = connection::SHARED.lock().unwrap();
+        let llama = spec("llama.cpp").unwrap();
+        let (exe, own) = (engines().join("llama.cpp").join("llama-server.exe"), std::env::temp_dir().join("mine.exe"));
+        connection::adopt(&[("llamaBinary", None)], false).unwrap();
+        let result = wire(llama, &exe, json!({})).unwrap();
+        assert_eq!((&result["active"], &result["paths"]), (&json!(true), &json!({"llamaBinary":exe})));
+        assert_eq!(connection::path("llamaBinary"), Some(exe.clone()));
+        connection::adopt(&[("llamaBinary", Some(own.clone()))], false).unwrap();
+        let result = wire(llama, &exe, json!({})).unwrap();
+        assert_eq!((&result["active"], &result["paths"]), (&json!(false), &json!({})));
+        assert_eq!(connection::path("llamaBinary"), Some(own));
+        connection::adopt(&[("llamaBinary", None)], false).unwrap();
+        fs::remove_file(crate::data().join("connections.json")).unwrap();
     }
     #[test]
     fn links_and_errors_stay_plain() {

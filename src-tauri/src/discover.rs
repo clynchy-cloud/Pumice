@@ -862,6 +862,7 @@ mod tests {
     use super::*;
     #[test]
     fn default_gguf_folder_is_created_and_scanned() {
+        let _shared = connection::SHARED.lock().unwrap();
         let root = connection::default_gguf();
         let _ = fs::remove_dir_all(&root);
         assert!(destination(&root, "new-Q4_0.gguf").is_err());

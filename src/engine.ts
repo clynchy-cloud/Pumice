@@ -151,7 +151,13 @@ async function change(file:string|null){
   display()
   void refresh()
   try{await invoke('control',{file})}
-  catch(reason){done=false;pendingLoad=false;report(reason)}
+  catch(reason){
+    done=false
+    pendingLoad=false
+    // A missing llama.cpp gets a window that installs it, not an error.
+    if(file&&String(reason).startsWith('llama.cpp is needed'))document.dispatchEvent(new CustomEvent('engineneeded',{detail:file}))
+    else report(reason)
+  }
   finally{
     changing=''
     target=undefined

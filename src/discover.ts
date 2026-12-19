@@ -2,6 +2,7 @@ import {Channel,invoke} from './ipc'
 import {get} from './state'
 import {catalog,uninstall} from './modelPicker'
 import {setMini} from './desktop'
+import {offerLlama} from './engines'
 import {report} from './engine'
 import {toast} from './notify'
 import {badge,fits,quantHelp,recommendedHelp,size,type Fit} from './quant'
@@ -247,7 +248,7 @@ export function wireDiscover(){
     else sync()
     status.textContent=title+': '+outcome
     if(!panel.open&&!current.cancelled)toast(ok?'Model downloaded':'Download stopped',status.textContent,ok?'ok':'warn')
-    if(ok)void catalog().catch(report)
+    if(ok)void catalog().then(()=>file.auxiliary||!/\.gguf$/i.test(file.path)?undefined:offerLlama(file.shards[0])).catch(report)
   }
   function stop(){
     if(!transfer||transfer.cancelled)return

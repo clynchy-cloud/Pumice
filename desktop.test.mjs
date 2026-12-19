@@ -612,6 +612,85 @@ const variant=(quant,size,more={})=>({
 })
 const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2,updated:'2026-01-02T00:00:00.000Z',...more})
 
+// A GGUF model without llama.cpp leads to a one-click install, then loads. No setting names are shown.
+{
+  const file='m-Q4_K_M.gguf',idle={file:null,id:null,ram:1,vram:1},path='D:\\data\\engines\\llama.cpp\\llama-server.exe'
+  async function start(more={}){
+    const s={installed:false,loaded:false}
+    s.app=await boot({...base,selected:''},{
+      inspect:()=>s.loaded?{file,id:'m',ram:1,vram:1}:idle,
+      models:()=>[{file,engine:'llama.cpp',name:file,local:true,size:2**30}],
+      control:()=>{if(!s.installed)throw 'llama.cpp is needed to run GGUF models. Install it in Settings › Engine.';s.loaded=true},
+      engine_catalog:()=>engineCatalog(s.installed?{'llama.cpp':{state:'managed',active:true,version:'v1.2.0',variant:'cuda',path,configured:path}}:{}),
+      engine_release:({engine})=>engineReleases[engine],
+      engine_install:()=>new Promise((resolve,reject)=>{s.done={resolve,reject}}),
+      ...more
+    })
+    for(let i=0;i<100&&!s.app.el('.modelOption');i++)await wait(10)
+    s.button=label=>[...s.app.w.document.querySelectorAll('#needBody button')].find(b=>b.textContent.includes(label))
+    return s
+  }
+  const s=await start(),{el,click,sent,w}=s.app
+  click('.modelOption')
+  await wait(30)
+  assert.ok(el('#needEngine').open)
+  assert.equal(el('#needTitle').textContent,'llama.cpp is needed to run GGUF models')
+  assert.equal(el('#engineError').hidden,true)
+  assert.doesNotMatch(w.document.body.textContent,/llamaBinary|ggufDir|basaltBinary|strataData/)
+  assert.match(el('#needBody').textContent,/CUDA build suits NVIDIA RTX 4070/)
+  assert.ok([...w.document.querySelectorAll('#needBody button')].every(b=>b.dataset.tooltip))
+  // A failed install stays here with a way forward.
+  s.button('Install llama.cpp (Recommended) · 625.6 MiB').click()
+  await wait(5)
+  assert.equal(s.button('Install llama.cpp'),undefined)
+  assert.ok(el('#needBody progress'))
+  s.done.reject('Could not reach GitHub.')
+  await wait(20)
+  assert.match(el('#needBody .engineProblem').textContent,/Could not reach GitHub/)
+  s.button('Install llama.cpp').click()
+  await wait(5)
+  s.installed=true
+  s.done.resolve({version:'v1.2.0',active:true,issues:[],paths:{llamaBinary:path}})
+  await wait(60)
+  assert.equal(el('#needEngine').open,false)
+  assert.equal(sent('engine_install').length,2)
+  assert.deepEqual(sent('control'),[{file},{file}])
+  assert.equal(el('#phase').textContent,'Ready')
+  w.close()
+
+  // The other way out opens the engine list. Closing the window loads nothing later.
+  const b=await start()
+  b.app.click('.modelOption')
+  await wait(30)
+  b.button('Open Engine Settings').click()
+  await wait(20)
+  assert.deepEqual([b.app.el('#needEngine').open,b.app.el('#pageEngine').hidden,b.app.el('#preferences').hidden,b.app.el('#engineManager').open],[false,false,false,true])
+  b.app.click('.modelOption')
+  await wait(30)
+  b.button('Install llama.cpp').click()
+  await wait(5)
+  b.app.click('#needClose')
+  b.installed=true
+  b.done.resolve({version:'v1.2.0',active:true,issues:[],paths:{llamaBinary:path}})
+  await wait(40)
+  assert.equal(b.app.sent('control').length,2)
+  b.app.w.close()
+
+  // A finished Discover download asks too, unless a server or an engine is set up already.
+  for(const [more,asks] of [[{},true],[{connection_info:()=>({kind:'ollama',url:'http://127.0.0.1:11434'})},false],
+    [{engine_catalog:()=>engineCatalog({'llama.cpp':{state:'detected',path}})},false]]){
+    const d=await start({discover_search:()=>[repository('a/m')],discover_files:()=>({gpu:1,ram:1,files:[variant('Q4_K_M',5)]}),discover_download:()=>({verified:true}),...more})
+    d.app.click('#discoverOpen')
+    await wait(10)
+    d.app.click('#hubResults button')
+    await wait(10)
+    d.app.click('#hubDownload')
+    await wait(40)
+    assert.equal(d.app.el('#needEngine').open??false,asks)
+    d.app.w.close()
+  }
+}
+
 // Only local models expose removal. Both entry points require the same confirmation.
 {
   let exists=true

@@ -46,7 +46,7 @@ Experimental engines pass tests against simulated servers but have not been chec
 
 Pumice downloads from each project's own GitHub Releases and never hosts copies. It checks the published SHA-256 before unpacking or running anything, and refuses a file without one. Engines go to `engines` in the Pumice data folder, with any license files they ship. The CUDA build of llama.cpp includes NVIDIA runtime files published by that project. All three Basalt versions also need the CUDA 13 math library and Python. After installing one, Pumice lists what is missing and links to the official downloads. Strata has its own installer, which Pumice downloads, checks and opens.
 
-A path you set yourself stays in use until you press **Use** on another engine. Pumice contacts GitHub only when you open the engine list or the welcome window.
+A path you set yourself stays in use until you press **Use** on another engine. Without one, GGUF models load with the llama.cpp that Pumice installed, or one on your PATH. If neither exists, Pumice offers to install it. Pumice contacts GitHub only when you open the engine list or the welcome window.
 
 ## Windows support and download checks
 

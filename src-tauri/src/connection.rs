@@ -37,6 +37,23 @@ fn or_default(key: &str, chosen: Option<PathBuf>) -> Option<PathBuf> {
 pub(crate) fn default_gguf() -> PathBuf {
     data().join("models").join("gguf")
 }
+// The names of the fields on the settings page, for messages.
+pub(crate) fn label(key: &str) -> &'static str {
+    match key {
+        "basalt" => "Basalt binary",
+        "models" => "Basalt models",
+        "strata" => "Strata launcher",
+        "strataData" => "Strata data",
+        "profiles" => "Strata profiles",
+        "llamaBinary" => "llama-server",
+        "gguf" => "GGUF models",
+        "backup" => "Backup folder",
+        _ => "this setting",
+    }
+}
+// Held by tests that change the shared data folder or the live settings.
+#[cfg(test)]
+pub(crate) static SHARED: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // Earlier versions saved GGUF files in the Basalt folder when no GGUF folder was set.
 #[cfg(windows)]
 pub(crate) fn old_gguf_folder() -> Option<PathBuf> {
@@ -139,7 +156,7 @@ fn store(file: &std::path::Path, paths: &[(&str, &str)], local: bool) -> Result<
         } else if std::path::Path::new(folder).is_absolute() {
             object.insert((*key).into(), json!(folder));
         } else {
-            return Err(format!("Use an absolute {key} path"));
+            return Err(format!("Enter the full path for “{}”, starting with the drive.", label(key)));
         }
     }
     // An engine that Pumice starts needs the local backend. A saved server address stays in place.
@@ -214,7 +231,7 @@ pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(
             .filter(|s| !s.is_empty())
         {
             if !std::path::Path::new(v).is_absolute() {
-                return Err(format!("Use an absolute path for {key}"));
+                return Err(format!("Enter the full path for “{}”, starting with the drive.", label(key)));
             }
             clean[key] = json!(v)
         }
@@ -269,7 +286,7 @@ mod tests {
         let mut after = before;
         after["gguf"] = json!(models);
         assert_eq!(crate::read_json(&file).unwrap(), after);
-        assert!(store_folder(&file, "gguf", "relative").is_err());
+        assert!(store_folder(&file, "gguf", "relative").unwrap_err().contains("“GGUF models”"));
         // Switching to a local engine keeps the server address for later.
         store(&file, &[("llamaBinary", &models), ("gguf", "")], true).unwrap();
         assert_eq!(crate::read_json(&file).unwrap(),

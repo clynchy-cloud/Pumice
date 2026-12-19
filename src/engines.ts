@@ -4,7 +4,8 @@ import {report} from './engine'
 import {toast} from './notify'
 import {ask,openDrawer} from './dialogs'
 import {showTab} from './preferences'
-import {catalog} from './modelPicker'
+import {catalog,loadFile} from './modelPicker'
+import {setMini} from './desktop'
 import {explain,explainText} from './help'
 import {badge,size} from './quant'
 
@@ -39,6 +40,8 @@ let chosen=''
 const releases=new Map<Id,Release|string>(),asking=new Set<Id>()
 const issues=new Map<Id,Issue[]>(),problems=new Map<Id,string>()
 const welcome=get<HTMLDialogElement>('welcome')
+const needed=get<HTMLDialogElement>('needEngine')
+let waiting=''
 const dismissed='pumice.welcome.dismissed'
 
 function el(tag:string,text='',className=''){
@@ -336,6 +339,7 @@ function render(){
       get('welcomeEngine').replaceChildren(card(main,true),more)
     }
   }
+  if(needed.open)drawNeeded()
   progress()
   if(at>=0){
     const target=engine?document.querySelector(`${root}[data-engine="${engine}"]`):get('welcomeNext')
@@ -343,6 +347,60 @@ function render(){
     const next=buttons?.[Math.min(at,buttons.length-1)]??(welcome.open?get('welcomeManual'):null)
     next?.focus()
   }else if(welcome.open&&!welcome.contains(document.activeElement))get('welcomeManual').focus()
+}
+
+// --- A GGUF model without llama.cpp
+function leaveNeeded(){
+  needed.close()
+  const hub=get<HTMLDialogElement>('discover')
+  if(hub.open)hub.close()
+}
+async function needLlama(file:string){
+  if(needed.open)return
+  const found=(await refreshEngines()).engines.find(e=>e.id==='llama.cpp')!
+  if(found.state!=='none')return report('llama.cpp could not start this model. Try again, or check Settings › Engine.')
+  waiting=file
+  needed.showModal()
+  askGithub('llama.cpp')
+  render()
+}
+// After a download. Servers and engines that are already set up need nothing.
+export async function offerLlama(file:string){
+  const info=await invoke<{kind:string}>('connection_info')
+  if(info.kind!=='managed')return
+  const found=(await refreshEngines()).engines.find(e=>e.id==='llama.cpp')!
+  if(found.state==='none'&&!found.configured)await needLlama(file)
+}
+function drawNeeded(){
+  const id='llama.cpp',release=releases.get(id),pick=build(id)
+  if(!job&&ofEngine(id).state!=='none'){
+    leaveNeeded()
+    void loadFile(waiting).catch(report)
+    return
+  }
+  const box=get('needBody'),working=job?.engine===id
+  box.replaceChildren(el('p','llama.cpp is the free program that runs this model. Pumice downloads it from its official GitHub page, checks it, and then loads your model.'))
+  if(pick)box.append(el('small',`The ${builds[pick.id][0]} build suits ${data!.gpu.name?gpuName().split(' · ')[0]:'this PC'}.`))
+  const problem=problems.get(id)??(typeof release==='string'?release:'')
+  if(working)box.append(jobBox())
+  else if(problem)box.append(failure(id,problem))
+  else if(job)box.append(el('small','Another engine is still being installed. You can continue when it is done.'))
+  const row=el('div','','engineActions')
+  if(!working){
+    const go=act('Install llama.cpp (Recommended)'+(pick?' · '+size(pick.size):''),'Downloads the build that suits this PC, checks it and sets it up. Your model loads when it is ready.',()=>install(id,pick!.id),'primary')
+    go.disabled=!!job||!pick
+    row.append(go)
+  }
+  row.append(act('Open Engine Settings','Lets you pick another build, or point Pumice to a copy you already have.',openEngines))
+  box.append(row)
+  if(!needed.contains(document.activeElement)||document.activeElement===needed)(box.querySelector<HTMLButtonElement>('button:enabled')??get('needClose')).focus()
+}
+async function openEngines(){
+  leaveNeeded()
+  if(document.documentElement.classList.contains('mini'))await setMini(false)
+  showTab('tabEngine')
+  openDrawer('preferences')
+  get<HTMLDetailsElement>('engineManager').open=true
 }
 
 // --- First run
@@ -362,6 +420,8 @@ export function wireEngines(){
   // Closing the window by any route counts as an answer. Settings keeps the same tools.
   welcome.addEventListener('close',()=>{try{localStorage.setItem(dismissed,'yes')}catch{}})
   get('welcomeClose').onclick=closeWelcome
+  get('needClose').onclick=()=>needed.close()
+  document.addEventListener('engineneeded',e=>void needLlama((e as CustomEvent<string>).detail).catch(report))
   get('welcomeManual').onclick=()=>{
     closeWelcome()
     showTab('tabEngine')

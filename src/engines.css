@@ -51,6 +51,19 @@
 .engineNext button.primary{padding:10px 16px}
 #welcomeManual{margin-top:20px}
 
+/* Shown when a GGUF model has no engine */
+#needEngine{width:min(500px,calc(100vw - 32px));padding:0;border:1px solid var(--edge);border-radius:18px;background:var(--rail);color:var(--text);box-shadow:0 24px 80px #000b;font-size:13.5px}
+#needEngine::backdrop{background:#0009}
+#needEngine>header{min-height:56px;padding:0 12px 0 22px;font-size:16px;font-weight:600;border-bottom:1px solid var(--line)}
+#needClose{margin-left:auto}
+#needBody{padding:16px 22px 20px}
+#needBody p{color:var(--soft);line-height:1.55;margin:0 0 10px}
+#needBody small{color:var(--soft);line-height:1.5}
+#needBody>.engineActions{margin-top:16px}
+#needBody .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+#needBody .primary:enabled:hover{filter:brightness(1.08)}
+#needBody button:disabled{opacity:.5}
+
 /* Settings */
 #engineManager,#engineManager>div,#engineManager details{max-height:none;overflow:visible;white-space:normal;border:0;padding:0}
 #engineSummary{width:100%;padding:10px 13px;border:1px solid var(--edge);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer}

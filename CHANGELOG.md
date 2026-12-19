@@ -7,6 +7,8 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Added a welcome window for PCs without an engine. It shows your graphics card, installs a recommended engine and leads to your first model.
 - Added one-click install, update and uninstall for llama.cpp, Basalt, Basalt-Ada and Basalt-Ampere in **Settings → Engine**. Strata is installed through its own installer. Files come from each project's GitHub Releases and are checked against the published SHA-256.
 - Engine paths set by the installer take effect without a restart.
+- Loading a GGUF model finds llama.cpp by itself: your own path first, then the copy Pumice installed, then one on PATH. If there is none, a window installs it and then loads the model.
+- Engine messages name settings as they appear on screen.
 - Added Discover, which searches Hugging Face for GGUF models and downloads them with resume. Split models are one entry and download together. Each entry shows its total size, an estimate of whether it fits your GPU, and a recommended file. Projectors, draft models and other helper files are listed separately.
 - Discover saves to `models\gguf` in the data folder by default. You can change the folder there without a restart. Downloads continue after its window closes.
 - The model menu now filters by name, works from the keyboard and loads a model in one click. If a switch fails before the old model is unloaded, that model stays selected.

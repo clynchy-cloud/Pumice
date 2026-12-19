@@ -24,7 +24,7 @@ use windows_sys::Win32::System::{
 
 use crate::connection::path;
 fn required(key: &str) -> Result<std::path::PathBuf, String> {
-    path(key).ok_or_else(|| format!("Configure {key} in Settings > Engine > Advanced paths."))
+    path(key).ok_or_else(|| format!("Choose “{}” in Settings › Engine › Advanced paths first.", crate::connection::label(key)))
 }
 const MIB: u64 = 1024 * 1024;
 pub struct Job {
@@ -495,8 +495,9 @@ fn command(file: &str) -> Result<Command, String> {
         .find(|m| m["file"] == file)
         .ok_or("Model no longer available. Refresh the picker.")?;
     if model["engine"] == "llama.cpp" {
-        let mut cmd = Command::new(required("llamaBinary")?);
-        cmd.arg("-m").arg(required("gguf")?.join(file)).args([
+        let exe = crate::engine_installer::llama()?;
+        let mut cmd = Command::new(&exe);
+        cmd.args(crate::engine_installer::llama_args(&exe)).arg("-m").arg(required("gguf")?.join(file)).args([
             "--host",
             "127.0.0.1",
             "--port",
@@ -986,12 +987,46 @@ mod tests {
     use super::*;
     #[test]
     fn local_catalog() {
+        let _shared = crate::connection::SHARED.lock().unwrap();
         let rows = models();
         println!("{rows:?}");
         for m in rows {
             command(m["file"].as_str().unwrap()).unwrap();
         }
         assert!(command("../bad").is_err());
+    }
+    #[test]
+    fn gguf_models_start_with_the_managed_engine() {
+        let _shared = crate::connection::SHARED.lock().unwrap();
+        let (home, models) = (data().join("engines").join("llama.cpp"), crate::connection::default_gguf());
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&models).unwrap();
+        fs::write(models.join("tiny.gguf"), "").unwrap();
+        assert!(crate::connection::path("llamaBinary").is_none());
+        if let Err(missing) = command("tiny.gguf") {
+            assert_eq!(missing, crate::engine_installer::NO_LLAMA);
+        }
+        fs::write(home.join("pumice-engine.json"), "{}").unwrap();
+        fs::write(home.join("llama.exe"), "").unwrap();
+        let newer = command("tiny.gguf").unwrap();
+        fs::write(home.join("llama-server.exe"), "").unwrap();
+        let usual = command("tiny.gguf").unwrap();
+        fs::remove_dir_all(&home).unwrap();
+        fs::remove_dir_all(&models).unwrap();
+        assert_eq!(newer.get_program(), home.join("llama.exe"));
+        assert_eq!(newer.get_args().take(2).collect::<Vec<_>>(), ["serve", "-m"]);
+        assert_eq!(usual.get_program(), home.join("llama-server.exe"));
+        assert_eq!(usual.get_args().next().unwrap(), "-m");
+    }
+    #[test]
+    fn missing_settings_are_named_as_on_screen() {
+        for key in ["models", "profiles", "strata", "strataData", "basalt", "llamaBinary"] {
+            let label = crate::connection::label(key);
+            assert_ne!(label, key);
+            if let Err(text) = required(key) {
+                assert!(text.contains(label) && !text.contains("strataData") && !text.contains("llamaBinary"), "{text}");
+            }
+        }
     }
     #[test]
     fn copied_config_paths() {

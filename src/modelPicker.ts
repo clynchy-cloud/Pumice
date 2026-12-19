@@ -43,6 +43,11 @@ async function choose(model:Model){
   const file=engineState().file
   if(file&&file!==state.selected)select(file)
 }
+export async function loadFile(file:string){
+  if(!rows.some(r=>r.model.file===file))await catalog()
+  const row=rows.find(r=>r.model.file===file)
+  if(row)await choose(row.model)
+}
 
 function paint(){
   const now=engineState()

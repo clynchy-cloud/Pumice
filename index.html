@@ -123,6 +123,10 @@
     <button id="welcomeManual" class="link">I already have an engine / Configure manually</button>
   </div>
 </dialog>
+<dialog id="needEngine" aria-labelledby="needTitle">
+  <header><span id="needTitle">llama.cpp is needed to run GGUF models</span><button id="needClose" data-icon="close" title="Close (Esc)"></button></header>
+  <div id="needBody"></div>
+</dialog>
 <dialog id="discover" aria-labelledby="discoverTitle">
   <header><span id="discoverTitle">Discover models</span><small>Searches are sent to huggingface.co</small><button id="discoverClose" data-icon="close" title="Close (Esc)"></button></header>
   <div id="hubPanes">
