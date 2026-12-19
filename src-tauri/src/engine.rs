@@ -218,7 +218,7 @@ impl Process {
             .iter()
             .filter(|m| {
                 if basalt {
-                    m["engine"] == "Basalt-Ada"
+                    m["engine"].as_str().is_some_and(|e| e.starts_with("Basalt"))
                 } else {
                     m["engine"] == "Strata"
                 }

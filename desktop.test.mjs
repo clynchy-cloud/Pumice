@@ -26,15 +26,16 @@ assert.deepEqual([wav.length,wav.readInt16LE(44),wav.readInt16LE(46),wav.readInt
 const html=readFileSync('dist/index.html','utf8')
 const bundle=readFileSync('dist'+html.match(/src="(\/assets\/[^"]+\.js)"/)[1],'utf8')
 const user=text=>({role:'user',text})
-function engineCatalog(found={},gpu={vendor:'Nvidia',name:'NVIDIA GeForce RTX 4070',vram:12282}){
-  const repos={'llama.cpp':'ggml-org/llama.cpp',basalt:'jesdga95/basalt','basalt-ada':'KurrynDev13/Basalt-Ada',strata:'Niko1221/Strata'}
-  const engines=Object.entries(repos).map(([id,repo])=>({id,repo,state:'none',version:null,variant:null,path:null,active:false,configured:null,suits:id==='basalt'?'no':'yes',...found[id]}))
-  return {gpu,variant:'cuda',others:['basalt-ada'],oldDriver:false,ready:engines.some(e=>e.state!=='none'||e.configured),engines}
+function engineCatalog(found={},gpu={vendor:'Nvidia',name:'NVIDIA GeForce RTX 4070',vram:12282},others=['basalt-ada']){
+  const repos={'llama.cpp':'ggml-org/llama.cpp',basalt:'jesdga95/basalt','basalt-ada':'KurrynDev13/Basalt-Ada','basalt-ampere':'dunkman/Basalt-Ampere',strata:'Niko1221/Strata'}
+  const engines=Object.entries(repos).map(([id,repo])=>({id,repo,state:'none',version:null,variant:null,path:null,active:false,configured:null,suits:id.startsWith('basalt')&&!others.includes(id)?'no':'yes',...found[id]}))
+  return {gpu,variant:'cuda',others,oldDriver:false,ready:engines.some(e=>e.state!=='none'||e.configured),engines}
 }
 const engineReleases={
   'llama.cpp':{version:'v1.2.0',variants:[{id:'cuda',size:656026160,files:['a','b']},{id:'vulkan',size:30696248,files:['c']},{id:'cpu',size:27446602,files:['d']}]},
   basalt:{version:'v0.10.0',variants:[{id:'cuda',size:98286673,files:['e']}]},
   'basalt-ada':{version:'v0.9.0-ada.1',variants:[{id:'cuda',size:84479508,files:['f']}]},
+  'basalt-ampere':{version:'v0.7.2-ampere.1',variants:[{id:'cuda',size:68524261,files:['h']}]},
   strata:{version:'v0.2.35',variants:[{id:'setup',size:104797682,files:['g']}]}
 }
 async function boot(workspace,mocks={},storage={}){
@@ -202,7 +203,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.match(card('llama.cpp').textContent,/Recommended/)
   assert.equal(el('#welcome details').open,false)
   // Name, license, source and size of each engine are visible before anything downloads.
-  for(const [id,repo] of [['llama.cpp','ggml-org/llama.cpp'],['basalt','jesdga95/basalt'],['basalt-ada','KurrynDev13/Basalt-Ada'],['strata','Niko1221/Strata']]){
+  for(const [id,repo] of [['llama.cpp','ggml-org/llama.cpp'],['basalt','jesdga95/basalt'],['basalt-ada','KurrynDev13/Basalt-Ada'],['basalt-ampere','dunkman/Basalt-Ampere'],['strata','Niko1221/Strata']]){
     assert.ok(card(id).textContent.includes('github.com/'+repo),id)
     assert.ok(button(card(id),'MIT License')&&/[\d.]+ MiB/.test(card(id).querySelector('.engineActions').textContent),id)
     assert.ok(card(id).querySelector('.engineHead strong').dataset.tooltip.length>60,id)
@@ -284,6 +285,35 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   d.w.close()
 }
 
+// An RTX 30-series card is offered Basalt-Ampere, and the other editions say which card they need.
+{
+  let path=null
+  const own='D:\\data\\engines\\basalt-ampere\\bin\\basalt.exe'
+  const app=await boot(base,{
+    engine_catalog:()=>engineCatalog(path?{'basalt-ampere':{state:'managed',version:'v0.7.2-ampere.1',variant:'cuda',path,active:true,configured:path}}:{},
+      {vendor:'Nvidia',name:'NVIDIA GeForce RTX 3090',vram:24576},['basalt-ampere']),
+    engine_release:({engine})=>engineReleases[engine],
+    engine_install:()=>{path=own;return {version:'v0.7.2-ampere.1',active:true,issues:[],paths:{basalt:own}}},
+    models:()=>[{file:'m.basalt',engine:path?'Basalt-Ampere':'Basalt',name:'m'}]
+  })
+  const {el,click}=app,card=id=>el(`#engineList [data-engine="${id}"]`)
+  click('#options')
+  el('#engineManager').open=true
+  await wait(40)
+  assert.match(card('basalt-ampere').textContent,/Suits this PC.*Recommended.*Basalt for RTX 30-series \(Ampere\) cards\. Uses \.basalt model packs \(non-FP8\)\./)
+  assert.match(card('llama.cpp').textContent,/Recommended/)
+  assert.match(card('basalt').textContent,/Needs RTX 50-series/)
+  assert.match(card('basalt-ada').textContent,/Needs RTX 40-series/)
+  for(const id of ['basalt','basalt-ada','strata'])assert.doesNotMatch(card(id).textContent,/Recommended/)
+  assert.match(card('basalt-ampere').querySelector('.engineHead strong').dataset.tooltip,/without hardware FP8 \(hc_fp8 or mxfp8/)
+  ;[...card('basalt-ampere').querySelectorAll('button')].find(b=>b.textContent.startsWith('Install')).click()
+  await wait(30)
+  assert.equal(el('#localPaths input[name=basalt]').value,own)
+  assert.match(card('basalt-ampere').textContent,/In use.*Up to date|Up to date.*In use/)
+  assert.equal(el('#catalog .pills').firstChild.textContent,'Basalt-Ampere')
+  app.w.close()
+}
+
 // The engine list in Settings shows each state with its actions, and asks before uninstalling.
 {
   const own='C:\\mine\\llama-server.exe',copy='D:\\data\\engines\\llama.cpp\\llama-server.exe',ada='D:\\data\\engines\\basalt-ada\\bin\\basalt.exe'
@@ -306,7 +336,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.equal(app.sent('engine_release').length,0,'Settings contacts GitHub only when the list opens')
   el('#engineManager').open=true
   await wait(40)
-  assert.equal(app.sent('engine_release').length,4)
+  assert.equal(app.sent('engine_release').length,5)
   assert.match(card('llama.cpp').textContent,/v1\.1\.0 · CUDA.*v1\.2\.0 available.*Installed \(Managed\)/)
   assert.match(card('basalt-ada').textContent,/Up to date/)
   assert.deepEqual(labels('llama.cpp'),['Update · 625.6 MiB','Use','Uninstall'])
@@ -314,6 +344,8 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   assert.deepEqual(labels('basalt-ada'),['Uninstall'])
   assert.match(card('strata').textContent,/Detected/)
   assert.deepEqual(labels('strata'),['Use'])
+  assert.match(card('basalt-ampere').textContent,/For RTX 30-series/)
+  assert.doesNotMatch(card('basalt-ampere').textContent,/Recommended|Suits this PC/)
   assert.match(card('basalt').textContent,/Not installed.*Needs RTX 50-series.*Could not reach GitHub/s)
   assert.equal(el('#advancedPaths').closest('details').querySelectorAll('input').length,7)
   const silent=[...w.document.querySelectorAll('#engineManager :is(button,summary)')].filter(b=>!b.closest('[data-tooltip]'))

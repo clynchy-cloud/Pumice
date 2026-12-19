@@ -30,7 +30,7 @@ pub struct Spec {
     kind: Kind,
     variants: &'static [&'static str],
 }
-static ENGINES: [Spec; 4] = [
+static ENGINES: [Spec; 5] = [
     Spec {
         id: "llama.cpp",
         repo: "ggml-org/llama.cpp",
@@ -50,6 +50,14 @@ static ENGINES: [Spec; 4] = [
     Spec {
         id: "basalt-ada",
         repo: "KurrynDev13/Basalt-Ada",
+        key: "basalt",
+        exe: "bin/basalt.exe",
+        kind: Kind::Basalt,
+        variants: &["cuda"],
+    },
+    Spec {
+        id: "basalt-ampere",
+        repo: "dunkman/Basalt-Ampere",
         key: "basalt",
         exe: "bin/basalt.exe",
         kind: Kind::Basalt,
@@ -99,7 +107,9 @@ pub struct Gpu {
 enum Generation {
     Blackwell,
     Ada,
-    // RTX 20 and 30 series, and GTX 16.
+    // RTX 30 series and RTX A-series workstation cards.
+    Ampere,
+    // RTX 20 series and GTX 16.
     Rtx,
     Older,
 }
@@ -108,17 +118,25 @@ fn generation(gpu: &Gpu) -> Generation {
         return match compute {
             (12, _) => Generation::Blackwell,
             (8, 9) => Generation::Ada,
+            (8, 6) => Generation::Ampere,
             c if c >= (7, 5) => Generation::Rtx,
             _ => Generation::Older,
         };
     }
-    let series = gpu.name.to_ascii_uppercase().split_once("RTX ").and_then(|(_, rest)| {
+    let name = gpu.name.to_ascii_uppercase();
+    let series = name.split_once("RTX ").and_then(|(_, rest)| {
+        // "RTX A4000" is Ampere. "RTX 4000 Ada" has no letter in front.
+        if rest.strip_prefix('A').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) {
+            return Some("30".to_owned());
+        }
         let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
         (digits.len() == 4).then(|| digits[..2].to_owned())
     });
     match series.as_deref() {
         Some("50") => Generation::Blackwell,
         Some("40") => Generation::Ada,
+        // The Quadro RTX 3000 is a generation older than its number suggests.
+        Some("30") if !name.contains("QUADRO") => Generation::Ampere,
         Some("20" | "30") => Generation::Rtx,
         _ => Generation::Older,
     }
@@ -139,6 +157,7 @@ fn recommend(gpu: &Gpu) -> (&'static str, &'static [&'static str]) {
             let others: &[_] = match age {
                 Blackwell => &["basalt"],
                 Ada => &["basalt-ada"],
+                Ampere => &["basalt-ampere"],
                 Rtx => &["strata"],
                 Older => &[],
             };
@@ -156,6 +175,7 @@ fn suits(id: &str, gpu: &Gpu) -> &'static str {
     let good = match id {
         "basalt" => nvidia && generation(gpu) == Generation::Blackwell,
         "basalt-ada" => nvidia && generation(gpu) == Generation::Ada,
+        "basalt-ampere" => nvidia && generation(gpu) == Generation::Ampere,
         "strata" if nvidia => generation(gpu) != Generation::Older,
         "strata" => return if gpu.vendor == Vendor::Unknown { "no" } else { "maybe" },
         _ => true,
@@ -240,7 +260,7 @@ fn pick<'a>(id: &str, variant: &str, assets: &'a [Asset], cuda: i32) -> Option<V
         ("llama.cpp", "vulkan" | "cpu") => {
             find("llama-", &format!("-bin-win-{variant}-x64.zip")).map(|a| vec![a])
         }
-        ("basalt" | "basalt-ada", _) => find("basalt-v", "-windows-x64.zip").map(|a| vec![a]),
+        ("basalt" | "basalt-ada" | "basalt-ampere", _) => find("basalt-v", "-windows-x64.zip").map(|a| vec![a]),
         ("strata", _) => find("Strata-", "-windows-x64-setup.exe").map(|a| vec![a]),
         _ => None,
     }
@@ -318,12 +338,26 @@ fn managed(root: &Path, spec: &Spec) -> Option<(PathBuf, Value)> {
     let manifest = crate::read_json(&dir.join(MANIFEST))?;
     exe.is_file().then_some((exe, manifest))
 }
-fn is_ada(path: &Path) -> bool {
-    path.to_string_lossy().to_ascii_lowercase().contains("-ada")
+// Every Basalt edition is called basalt.exe, so the folder name tells them apart. The last match wins.
+fn edition(path: &Path) -> &'static str {
+    let path = path.to_string_lossy().to_ascii_lowercase();
+    match (path.rfind("-ada"), path.rfind("-ampere")) {
+        (None, None) => "basalt",
+        (ada, ampere) if ada > ampere => "basalt-ada",
+        _ => "basalt-ampere",
+    }
+}
+// The name shown beside .basalt models: the edition that will load them.
+pub fn basalt_label() -> &'static str {
+    match connection::path("basalt").as_deref().map(edition) {
+        Some("basalt-ada") => "Basalt-Ada",
+        Some("basalt-ampere") => "Basalt-Ampere",
+        _ => "Basalt",
+    }
 }
 fn configured(spec: &Spec) -> Option<PathBuf> {
     let path = connection::path(spec.key)?;
-    (spec.kind != Kind::Basalt || is_ada(&path) == (spec.id == "basalt-ada")).then_some(path)
+    (spec.kind != Kind::Basalt || edition(&path) == spec.id).then_some(path)
 }
 // A copy the user installed: the configured one, one on PATH, or Strata's own install.
 fn detected(spec: &Spec) -> Option<(PathBuf, Option<String>)> {
@@ -342,7 +376,7 @@ fn detected(spec: &Spec) -> Option<(PathBuf, Option<String>)> {
     let search = || {
         std::env::split_paths(&std::env::var_os("PATH")?)
             .map(|dir| dir.join(name))
-            .find(|p| p.is_absolute() && p.is_file() && (spec.kind != Kind::Basalt || is_ada(p) == (spec.id == "basalt-ada")))
+            .find(|p| p.is_absolute() && p.is_file() && (spec.kind != Kind::Basalt || edition(p) == spec.id))
     };
     own.or_else(search).map(|path| (path, None))
 }
@@ -618,11 +652,56 @@ fn starts(exe: &Path) -> Result<()> {
         _ => Err(format!("The engine did not pass its start check. {}", output.lines().next_back().unwrap_or_default())),
     }
 }
+// Basalt-Ampere's releases have no "doctor" so far, and link cuBLAS so that Windows cannot start them without it.
+fn has_doctor(dir: &Path) -> bool {
+    dir.join("serve/doctor.py").is_file()
+}
+fn finds_cublas(exe: &Path, search: Option<std::ffi::OsString>) -> bool {
+    let mut dirs: Vec<PathBuf> = exe.parent().into_iter().map(Path::to_path_buf).collect();
+    dirs.extend(search.iter().flat_map(std::env::split_paths));
+    ["cublas64_13.dll", "cublasLt64_13.dll"].iter().all(|dll| dirs.iter().any(|dir| dir.join(dll).is_file()))
+}
+fn basalt_dir(exe: &Path) -> &Path {
+    exe.parent().and_then(Path::parent).unwrap_or(exe)
+}
+fn check_start(spec: &Spec, exe: &Path) -> Result<()> {
+    // The checklist asks for cuBLAS instead, as it does for the other Basalt editions.
+    if spec.kind == Kind::Basalt && !has_doctor(basalt_dir(exe)) && !finds_cublas(exe, std::env::var_os("PATH")) {
+        return Ok(());
+    }
+    starts(exe)
+}
+// What Basalt's doctor would report, for a build without one.
+fn own_report(suits: bool, gpu: &Gpu, cublas: bool, python: bool) -> Value {
+    let check = |id, ok: bool, message| json!({"id":id,"status":if ok { "ok" } else { "fail" },"message":message});
+    json!({"checks":[
+        check("gpu", suits, "The graphics card is not from the generation this build was made for."),
+        check("driver", gpu.vendor != Vendor::Nvidia || gpu.cuda >= 13, "The NVIDIA driver does not support CUDA 13."),
+        check("cublas", cublas, "cublas64_13.dll or cublasLt64_13.dll is not in any PATH folder."),
+        check("python", python, "The .venv folder is missing, or lacks packages from requirements.txt."),
+    ]})
+}
+fn has_packages(dir: &Path) -> bool {
+    let python = dir.join(".venv").join("Scripts").join("python.exe");
+    let modules = "import numpy, jinja2, markupsafe, regex, yaml, tqdm, PIL, pypdf, psutil";
+    python.is_file() && matches!(run(&python, &["-c", modules], 60), Ok((Some(0), _)))
+}
 fn issue(title: &str, detail: &str, link: &str) -> Value {
     json!({"title":title,"detail":detail,"link":link,"raw":null})
 }
 // Basalt's own report, reduced to what the user has to do.
-fn prerequisites(report: &Value, dir: &Path, ada: bool) -> Vec<Value> {
+fn prerequisites(report: &Value, dir: &Path, id: &str) -> Vec<Value> {
+    let card = match id {
+        "basalt-ada" => "Needs an RTX 40-series card",
+        "basalt-ampere" => "Needs an RTX 30-series card",
+        _ => "Needs an RTX 50-series card",
+    };
+    // "uv sync" needs a lock file, which Basalt-Ampere's releases do not have so far.
+    let packages = if dir.join("requirements.txt").is_file() && !dir.join("uv.lock").is_file() {
+        "uv venv --python 3.12 and then: uv pip install -r requirements.txt"
+    } else {
+        "uv sync"
+    };
     report["checks"]
         .as_array()
         .into_iter()
@@ -632,7 +711,7 @@ fn prerequisites(report: &Value, dir: &Path, ada: bool) -> Vec<Value> {
             let mut item = match c["id"].as_str().unwrap_or_default() {
             "driver" => issue("Update your NVIDIA driver", "Basalt needs driver 580 or newer.", "driver"),
             "gpu" => issue(
-                if ada { "Needs an RTX 40-series card" } else { "Needs an RTX 50-series card" },
+                card,
                 "This engine is built for one generation of NVIDIA cards. llama.cpp works on yours.",
                 "",
             ),
@@ -643,7 +722,7 @@ fn prerequisites(report: &Value, dir: &Path, ada: bool) -> Vec<Value> {
             ),
             "python" => issue(
                 "Set up Basalt’s Python packages",
-                &format!("Install uv, open a terminal in {} and run: uv sync", dir.display()),
+                &format!("Install uv, open a terminal in {} and run: {packages}", dir.display()),
                 "uv",
             ),
             _ => issue(
@@ -659,12 +738,16 @@ fn prerequisites(report: &Value, dir: &Path, ada: bool) -> Vec<Value> {
 }
 fn health(spec: &Spec, exe: &Path, variant: &str) -> Vec<Value> {
     match spec.kind {
+        Kind::Basalt if !has_doctor(basalt_dir(exe)) => {
+            let dir = basalt_dir(exe);
+            let cublas = finds_cublas(exe, std::env::var_os("PATH"));
+            prerequisites(&own_report(suits(spec.id, gpu()) == "yes", gpu(), cublas, has_packages(dir)), dir, spec.id)
+        }
         Kind::Basalt => {
             let report = run(exe, &["doctor", "--json"], 60)
                 .ok()
                 .and_then(|(_, text)| serde_json::from_str::<Value>(text.get(text.find('{')?..=text.rfind('}')?)?).ok());
-            let dir = exe.parent().and_then(Path::parent).unwrap_or(exe);
-            report.map_or(Vec::new(), |r| prerequisites(&r, dir, spec.id == "basalt-ada"))
+            report.map_or(Vec::new(), |r| prerequisites(&r, basalt_dir(exe), spec.id))
         }
         Kind::Llama if matches!(variant, "cuda" | "vulkan") => {
             let wanted = if variant == "cuda" { "CUDA0" } else { "Vulkan0" };
@@ -724,7 +807,7 @@ fn finish(
         return Err(format!("{} is missing from the download.", spec.exe));
     }
     send(json!({"stage":"check"}));
-    starts(&exe)?;
+    check_start(spec, &exe)?;
     let manifest = json!({"engine":spec.id,"version":release.version,"variant":variant,"source":format!("https://github.com/{}", spec.repo)});
     crate::tools::write_atomic(&found.join(MANIFEST), &manifest)?;
     let dir = root.join(spec.id);
@@ -859,7 +942,7 @@ pub async fn engine_check(engine: String) -> Result<Vec<Value>> {
     tauri::async_runtime::spawn_blocking(move || {
         let spec = spec(&engine)?;
         let (exe, manifest) = managed(&engines(), spec).ok_or("Install this engine first.")?;
-        starts(&exe)?;
+        check_start(spec, &exe)?;
         Ok(health(spec, &exe, manifest["variant"].as_str().unwrap_or_default()))
     })
     .await
@@ -903,14 +986,21 @@ mod tests {
         for (gpu, build, others) in [
             (card(Nvidia, "NVIDIA GeForce RTX 5080", Some((12, 0)), 13), "cuda", &["basalt"][..]),
             (card(Nvidia, "NVIDIA GeForce RTX 4070 Ti", Some((8, 9)), 13), "cuda", &["basalt-ada"]),
-            (card(Nvidia, "NVIDIA GeForce RTX 3060", Some((8, 6)), 12), "cuda", &["strata"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3060", Some((8, 6)), 12), "cuda", &["basalt-ampere"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3090", Some((8, 6)), 13), "cuda", &["basalt-ampere"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3070", Some((8, 6)), 13), "cuda", &["basalt-ampere"]),
+            (card(Nvidia, "NVIDIA RTX A6000", Some((8, 6)), 13), "cuda", &["basalt-ampere"]),
             (card(Nvidia, "NVIDIA GeForce RTX 2070", Some((7, 5)), 13), "cuda", &["strata"]),
             (card(Nvidia, "NVIDIA GeForce GTX 1080", Some((6, 1)), 12), "vulkan", &[]),
             // An old driver cannot run the CUDA build.
             (card(Nvidia, "NVIDIA GeForce RTX 5080", Some((12, 0)), 12), "vulkan", &["basalt"]),
-            (card(Nvidia, "NVIDIA GeForce RTX 3060", Some((8, 6)), 11), "vulkan", &["strata"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3060", Some((8, 6)), 11), "vulkan", &["basalt-ampere"]),
             // Without the driver library, the name still gives the generation.
             (card(Nvidia, "NVIDIA GeForce RTX 4060 Laptop GPU", None, 0), "vulkan", &["basalt-ada"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3080 Ti", None, 0), "vulkan", &["basalt-ampere"]),
+            (card(Nvidia, "NVIDIA RTX A2000 12GB", None, 0), "vulkan", &["basalt-ampere"]),
+            (card(Nvidia, "NVIDIA RTX 4000 Ada Generation", None, 0), "vulkan", &["basalt-ada"]),
+            (card(Nvidia, "Quadro RTX 3000", None, 0), "vulkan", &["strata"]),
             (card(Amd, "AMD Radeon RX 7800 XT", None, 0), "vulkan", &["strata"]),
             (card(Intel, "Intel(R) Arc(TM) B580 Graphics", None, 0), "vulkan", &["strata"]),
             (card(Intel, "Intel(R) UHD Graphics 770", None, 0), "cpu", &[]),
@@ -918,10 +1008,17 @@ mod tests {
         ] {
             assert_eq!(recommend(&gpu), (build, others), "{gpu:?}");
         }
-        let ada = card(Nvidia, "NVIDIA GeForce RTX 4070", Some((8, 9)), 13);
-        assert_eq!(["llama.cpp", "basalt", "basalt-ada", "strata"].map(|id| suits(id, &ada)), ["yes", "no", "yes", "yes"]);
-        let amd = card(Amd, "AMD Radeon RX 7800 XT", None, 0);
-        assert_eq!(["llama.cpp", "basalt", "basalt-ada", "strata"].map(|id| suits(id, &amd)), ["yes", "no", "no", "maybe"]);
+        let ids = ["llama.cpp", "basalt", "basalt-ada", "basalt-ampere", "strata"];
+        for (gpu, expected) in [
+            (card(Nvidia, "NVIDIA GeForce RTX 5080", Some((12, 0)), 13), ["yes", "yes", "no", "no", "yes"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 4070", Some((8, 9)), 13), ["yes", "no", "yes", "no", "yes"]),
+            (card(Nvidia, "NVIDIA GeForce RTX 3090", Some((8, 6)), 13), ["yes", "no", "no", "yes", "yes"]),
+            (card(Amd, "AMD Radeon RX 7800 XT", None, 0), ["yes", "no", "no", "no", "maybe"]),
+            (card(Intel, "Intel(R) UHD Graphics 770", None, 0), ["yes", "no", "no", "no", "maybe"]),
+            (card(Unknown, "", None, 0), ["yes", "no", "no", "no", "no"]),
+        ] {
+            assert_eq!(ids.map(|id| suits(id, &gpu)), expected, "{gpu:?}");
+        }
         assert_eq!(cuda_limit(&card(Nvidia, "GTX 1080", Some((6, 1)), 13)), 12);
     }
 
@@ -967,6 +1064,16 @@ mod tests {
         assert_eq!(names("basalt", "cuda", &basalt, 13).unwrap(), ["basalt-v0.10.0-windows-x64.zip"]);
         let ada = listed("KurrynDev13/Basalt-Ada", "v0.9.0-ada.1", &["basalt-v0.9.0-ada.1-linux-x64.tar.gz", "basalt-v0.9.0-ada.1-windows-x64.zip"]);
         assert_eq!(names("basalt-ada", "cuda", &ada, 13).unwrap(), ["basalt-v0.9.0-ada.1-windows-x64.zip"]);
+        let file = "basalt-v0.7.2-ampere.1-windows-x64.zip";
+        let ampere = listed("dunkman/Basalt-Ampere", "v0.7.2-ampere.1", &["basalt-v0.7.2-ampere.1-linux-x64.tar.gz", file, "SHA256SUMS.txt"]);
+        assert_eq!(names("basalt-ampere", "cuda", &ampere, 13).unwrap(), [file]);
+        // GitHub's digest and the project's own list agree on this release.
+        let hash = "7b952d7e88fda81b3a2cc8fd3b6a21adf3052f5d067d8b1f0d11f66cadf914c6";
+        let published = parse_release("dunkman/Basalt-Ampere", &json!({"tag_name":"v0.7.2-ampere.1","assets":[{"name":file,"size":68524261,
+            "digest":format!("sha256:{hash}"),"browser_download_url":format!("https://github.com/dunkman/Basalt-Ampere/releases/download/v0.7.2-ampere.1/{file}")}]})).unwrap();
+        let sums = format!("c989145adca815ef335e10d0fd4f8f4d51c1ccdbe79199ac00032d23e052a88d  basalt-v0.7.2-ampere.1-linux-x64.tar.gz\n{hash}  {file}\n");
+        assert_eq!(pick("basalt-ampere", "cuda", &published.assets, 13).unwrap()[0].sha.as_deref(), Some(hash));
+        assert_eq!(listed_sha(&sums, file).as_deref(), Some(hash));
         let strata = listed("Niko1221/Strata", "v0.2.35", &["Strata-0.2.35-windows-x64-setup.exe.sig", "Strata-0.2.35-windows-x64-setup.exe", "strata-control-0.1.85-windows-x86_64.zip"]);
         assert_eq!(names("strata", "setup", &strata, 0).unwrap(), ["Strata-0.2.35-windows-x64-setup.exe"]);
         // Files from anywhere but the pinned repository are ignored.
@@ -1068,7 +1175,7 @@ mod tests {
             {"id":"ram","status":"warn","message":"low"},
             {"id":"python","status":"fail","message":"lacks pypdf"},
             {"id":"new","status":"fail","message":"Something else"}]});
-        let list = prerequisites(&report, Path::new("C:/e"), true);
+        let list = prerequisites(&report, Path::new("C:/e"), "basalt-ada");
         assert_eq!(list.iter().map(|c| c["link"].as_str().unwrap()).collect::<Vec<_>>(), ["cuda", "uv", ""]);
         assert!(!list[0]["detail"].as_str().unwrap().contains(".dll"));
         assert!(list[0]["raw"].as_str().unwrap().contains(".dll"));
@@ -1079,7 +1186,51 @@ mod tests {
         }
     }
     #[test]
+    fn editions_are_told_apart_by_folder() {
+        for (path, id) in [
+            (r"C:\basalt\bin\basalt.exe", "basalt"),
+            (r"D:\data\engines\basalt-ada\bin\basalt.exe", "basalt-ada"),
+            (r"D:\data\engines\basalt-ampere\bin\basalt.exe", "basalt-ampere"),
+            (r"D:\basalt-v0.7.2-ampere.1-windows-x64\bin\basalt.exe", "basalt-ampere"),
+            (r"D:\Basalt-Ada\Basalt-Ampere\bin\basalt.exe", "basalt-ampere"),
+        ] {
+            assert_eq!(edition(Path::new(path)), id, "{path}");
+        }
+    }
+    #[test]
+    fn a_build_without_doctor_still_gets_a_checklist() {
+        let t = Temp::new();
+        let exe = spec("basalt-ampere").unwrap().program(&t.0);
+        fs::create_dir(t.0.join("bin")).unwrap();
+        fs::write(t.0.join("requirements.txt"), "").unwrap();
+        assert!(!has_doctor(&t.0) && !has_packages(&t.0) && !finds_cublas(&exe, None));
+        let old = card(Vendor::Nvidia, "NVIDIA GeForce RTX 3090", Some((8, 6)), 12);
+        let list = prerequisites(&own_report(true, &old, false, false), &t.0, "basalt-ampere");
+        assert_eq!(list.iter().map(|c| c["link"].as_str().unwrap()).collect::<Vec<_>>(), ["driver", "cuda", "uv"]);
+        let python = list[2]["detail"].as_str().unwrap();
+        assert!(python.contains("uv pip install -r requirements.txt") && !python.contains("uv sync"));
+        let other = card(Vendor::Nvidia, "NVIDIA GeForce RTX 4070", Some((8, 9)), 13);
+        let list = prerequisites(&own_report(false, &other, true, true), &t.0, "basalt-ampere");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["title"], "Needs an RTX 30-series card");
+        // Both files count, wherever Windows would find them.
+        let cuda = t.0.join("cuda");
+        fs::create_dir(&cuda).unwrap();
+        fs::write(cuda.join("cublas64_13.dll"), "").unwrap();
+        assert!(!finds_cublas(&exe, Some(cuda.clone().into())));
+        fs::write(cuda.join("cublasLt64_13.dll"), "").unwrap();
+        assert!(finds_cublas(&exe, Some(cuda.into())));
+        // A later release with a doctor and a lock file takes the usual path.
+        fs::create_dir(t.0.join("serve")).unwrap();
+        fs::write(t.0.join("serve/doctor.py"), "").unwrap();
+        fs::write(t.0.join("uv.lock"), "").unwrap();
+        assert!(has_doctor(&t.0));
+        let report = json!({"checks":[{"id":"python","status":"fail","message":"x"}]});
+        assert!(prerequisites(&report, &t.0, "basalt-ampere")[0]["detail"].as_str().unwrap().contains("uv sync"));
+    }
+    #[test]
     fn links_and_errors_stay_plain() {
+        assert_eq!(address("basalt-ampere:license").unwrap(), "https://github.com/dunkman/Basalt-Ampere/blob/HEAD/LICENSE");
         assert_eq!(address("llama.cpp:releases").unwrap(), "https://github.com/ggml-org/llama.cpp/releases/latest");
         assert_eq!(address("basalt-ada:license").unwrap(), "https://github.com/KurrynDev13/Basalt-Ada/blob/HEAD/LICENSE");
         for bad in ["https://evil.example", "llama.cpp:https://evil.example", "other:repo", ""] {
@@ -1123,6 +1274,11 @@ mod tests {
     #[ignore = "Downloads about 85 MB from GitHub and runs Basalt-Ada's doctor"]
     async fn live_basalt_ada() {
         live("basalt-ada", "cuda").await;
+    }
+    #[tokio::test]
+    #[ignore = "Downloads about 70 MB from GitHub and lists what Basalt-Ampere still needs"]
+    async fn live_basalt_ampere() {
+        live("basalt-ampere", "cuda").await;
     }
     #[tokio::test]
     #[ignore = "Downloads about 100 MB from GitHub and runs Basalt's doctor"]

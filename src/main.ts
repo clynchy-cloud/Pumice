@@ -115,7 +115,7 @@ async function start(){
   startMonitor((file,id)=>{
     state.selected=file
     if(file.startsWith('attached/')){
-      ui.attachedModel={file,name:id??'Local server',engine:file.endsWith('.basalt')?'Basalt-Ada':file.toLowerCase().endsWith('.gguf')?'llama.cpp':'Strata'}
+      ui.attachedModel={file,name:id??'Local server',engine:file.endsWith('.basalt')?'Basalt':file.toLowerCase().endsWith('.gguf')?'llama.cpp':'Strata'}
     }
     void catalog().catch(report)
   })

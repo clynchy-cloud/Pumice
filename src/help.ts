@@ -11,6 +11,7 @@ export const settingHelp:Record<string,string>={
   'engine:llama.cpp':'The most widely used engine. It runs GGUF models, which is the format Discover downloads. CUDA is its fastest build on NVIDIA cards, and Vulkan is a small build for almost any card.',
   'engine:basalt':'A fast engine made only for RTX 50-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
   'engine:basalt-ada':'A version of Basalt made for RTX 40-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
+  'engine:basalt-ampere':'A version of Basalt made for RTX 30-series and RTX A-series cards. Choose model packs without hardware FP8 (hc_fp8 or mxfp8 in their details), because those need an RTX 40- or 50-series card. Pumice lists any NVIDIA and Python parts it still needs after installing it.',
   'engine:strata':'Best for models that are far bigger than your graphics memory. It has its own app, where you choose and download models.',
   backend:'The program that runs the AI model. Keep “Local binaries” to let Pumice start it for you, or pick a server that is already running.',
   'backend:managed':'Pumice starts and stops the AI engine on this PC for you. The best choice if you are not sure.',

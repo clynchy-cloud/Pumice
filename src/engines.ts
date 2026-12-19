@@ -8,7 +8,7 @@ import {catalog} from './modelPicker'
 import {explain,explainText} from './help'
 import {badge,size} from './quant'
 
-type Id='llama.cpp'|'basalt'|'basalt-ada'|'strata'
+type Id='llama.cpp'|'basalt'|'basalt-ada'|'basalt-ampere'|'strata'
 type Engine={id:Id,repo:string,state:'managed'|'detected'|'none',version:string|null,variant:string|null,path:string|null,active:boolean,configured:string|null,suits:'yes'|'maybe'|'no'}
 type Catalog={gpu:{vendor:string,name:string,vram:number},variant:string,others:Id[],oldDriver:boolean,ready:boolean,engines:Engine[]}
 type Build={id:string,size:number,files:string[]}
@@ -18,11 +18,12 @@ type Progress={stage:'download'|'verify'|'extract'|'check'|'setup',done?:number,
 type Installed={version:string|null,active:boolean,issues:Issue[],paths:Record<string,string|null>}
 type Job={id:string,engine:Id,text:string,ratio:number|null,cancelled:boolean,setup:boolean}
 
-const names:Record<Id,string>={'llama.cpp':'llama.cpp',basalt:'Basalt','basalt-ada':'Basalt-Ada',strata:'Strata'}
+const names:Record<Id,string>={'llama.cpp':'llama.cpp',basalt:'Basalt','basalt-ada':'Basalt-Ada','basalt-ampere':'Basalt-Ampere',strata:'Strata'}
 const about:Record<Id,string>={
   'llama.cpp':'Best for beginners (works with Discover models).',
   basalt:'Very fast on RTX 50-series cards. Uses its own .basalt model packs.',
   'basalt-ada':'Basalt for RTX 40-series cards. Uses its own .basalt model packs.',
+  'basalt-ampere':'Basalt for RTX 30-series (Ampere) cards. Uses .basalt model packs (non-FP8).',
   strata:'Runs very large models by sharing them between the graphics card and RAM. Downloads its own models.'
 }
 const builds:Record<string,[string,string]>={
@@ -138,7 +139,7 @@ async function attempt(id:Id,work:()=>Promise<void>){
   await refreshEngines().catch(report)
 }
 const use=(e:Engine)=>attempt(e.id,async()=>{
-  const before=e.configured??data!.engines.find(o=>o.active&&(o.id==='basalt'||o.id==='basalt-ada')&&(e.id==='basalt'||e.id==='basalt-ada'))?.path
+  const before=e.configured??data!.engines.find(o=>o.active&&o.id.startsWith('basalt')&&e.id.startsWith('basalt'))?.path
   const result=await invoke<{paths:Record<string,string|null>,restart:boolean}>('engine_use',{engine:e.id})
   changed(result.paths)
   if(result.restart)document.dispatchEvent(new Event('localbackend'))
@@ -224,6 +225,7 @@ function state(e:Engine){
   const card=data!.gpu.name?gpuName().split(' · ')[0]:'this PC'
   row.append(e.suits==='yes'?badge('Suits this PC','gpu','This engine works with '+card+'.')
     :e.suits==='maybe'?badge('Check your card','hybrid','It supports many AMD cards and some Intel ones. Its GitHub page lists them.')
+    :e.id==='basalt-ampere'?badge('For RTX 30-series','large','This engine is made for RTX 30-series and RTX A-series cards, not for '+card+'.')
     :badge(e.id==='basalt'?'Needs RTX 50-series':e.id==='basalt-ada'?'Needs RTX 40-series':'Not for this card','large','This engine will not run on '+card+'.'))
   if(e.id==='llama.cpp'||data!.others.includes(e.id))row.append(badge('Recommended','recommended',e.id==='llama.cpp'
     ?'Runs any GGUF model from Discover. Start here if you are not sure.':'A faster choice for your card once you are comfortable. It uses its own model files.'))
@@ -291,7 +293,7 @@ function models(e:Engine){
     box.append(el('p','Open Strata once and choose a model there. It then appears in Pumice’s model menu.'),
       act('Done','Closes this window.',closeWelcome,'primary'))
   }else{
-    box.append(el('p','Basalt uses .basalt model packs. Its GitHub page links to them.'),
+    box.append(el('p','Basalt uses .basalt model packs. Its GitHub page links to them.'+(e.id==='basalt-ampere'?' Choose packs without FP8.':'')),
       act('Pick .basalt folder','Choose the folder that holds your .basalt files.',()=>folder('pick_basalt_folder','models'),'primary'),
       act('Find model packs ↗','Opens the engine’s GitHub page.',()=>visit(e.id+':repo'),'link'))
   }
@@ -327,7 +329,7 @@ function render(){
     get('welcomeNext').replaceChildren(...(done?[models(done)]:[]))
     if(!done){
       const [main,...rest]=data.engines,more=document.createElement('details')
-      const summary=el('summary','Other engines (Basalt, Basalt-Ada, Strata)')
+      const summary=el('summary','Other engines (Basalt, Basalt-Ada, Basalt-Ampere, Strata)')
       explainText(summary,'For enthusiasts. These can be faster on some cards, but use their own model files.')
       more.open=open
       more.append(summary,...rest.map(e=>card(e,false)))

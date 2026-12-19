@@ -194,7 +194,7 @@ fn models() -> Vec<Value> {
                     .as_array()
                     .and_then(|a| a.iter().find(|m| m["model"].as_str().and_then(|s|Path::new(s).file_name())==entry.path().file_name()))
                     .and_then(|m| m["alias"].as_str());
-                list.push(json!({"engine":"Basalt-Ada","name":alias.unwrap_or(&file),"file":file,"local":cfg!(windows),
+                list.push(json!({"engine":engine_installer::basalt_label(),"name":alias.unwrap_or(&file),"file":file,"local":cfg!(windows),
                     "quant":quant_of(&file),"size":entry.metadata().ok().map(|m|m.len())}));
             }
         }

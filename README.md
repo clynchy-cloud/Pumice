@@ -24,7 +24,7 @@ Sizes exclude WebView2, engines and models.
 
 | Engine | Status in 0.1.0 |
 | --- | --- |
-| Basalt and Basalt-Ada | Live-tested with Basalt-Ada |
+| Basalt, Basalt-Ada and Basalt-Ampere | Live-tested with Basalt-Ada |
 | llama.cpp | Live-tested with a CUDA build of `llama-server` |
 | Strata | Experimental. Cache trimming, Answer Now and exact token counts are unavailable. |
 | LM Studio, Ollama | Experimental |
@@ -34,16 +34,17 @@ Experimental engines pass tests against simulated servers but have not been chec
 
 ### One-click install
 
-**Settings → Engine → Install, update or switch engines** can download four open-source engines. All are under the MIT License, and the credit for them belongs to their authors:
+**Settings → Engine → Install, update or switch engines** can download five open-source engines. All are under the MIT License, and the credit for them belongs to their authors:
 
 | Engine | Made by | Best for |
 | --- | --- | --- |
 | llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Beginners. Works with the models in Discover, on almost any PC. |
 | Basalt | [jesdga95/basalt](https://github.com/jesdga95/basalt) | RTX 50-series cards |
 | Basalt-Ada | [KurrynDev13/Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | RTX 40-series cards |
+| Basalt-Ampere | [dunkman/Basalt-Ampere](https://github.com/dunkman/Basalt-Ampere) | RTX 30-series and RTX A-series cards. Use packs without FP8. |
 | Strata | [Niko1221/Strata](https://github.com/Niko1221/Strata) | Models far bigger than your graphics memory |
 
-Pumice downloads from each project's own GitHub Releases and never hosts copies. It checks the published SHA-256 before unpacking or running anything, and refuses a file without one. Engines go to `engines` in the Pumice data folder, with any license files they ship. The CUDA build of llama.cpp includes NVIDIA runtime files published by that project. Both Basalt versions also need the CUDA 13 math library and Python. After installing one, Pumice lists what is missing and links to the official downloads. Strata has its own installer, which Pumice downloads, checks and opens.
+Pumice downloads from each project's own GitHub Releases and never hosts copies. It checks the published SHA-256 before unpacking or running anything, and refuses a file without one. Engines go to `engines` in the Pumice data folder, with any license files they ship. The CUDA build of llama.cpp includes NVIDIA runtime files published by that project. All three Basalt versions also need the CUDA 13 math library and Python. After installing one, Pumice lists what is missing and links to the official downloads. Strata has its own installer, which Pumice downloads, checks and opens.
 
 A path you set yourself stays in use until you press **Use** on another engine. Pumice contacts GitHub only when you open the engine list or the welcome window.
 
