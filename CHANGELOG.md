@@ -17,7 +17,7 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Compacting a chat with branches now asks first, and the archive keeps every branch.
 - Fixed status polls and new messages stalling while an engine loads, unloads or switches.
 - Fixed relative paths in the Basalt configuration that Pumice generates.
-- Reduced `pumice.exe` from 14.1 MB to 6.2 MB.
+- Reduced `pumice.exe` from 14.1 MB to 6.3 MB.
 - Changed the default shortcut for new workspaces to Ctrl+Alt+P.
 
 ## 0.1.0-beta.1

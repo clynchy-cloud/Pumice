@@ -11,8 +11,8 @@ A Windows x64 desktop client for local language models. Connect an existing HTTP
 | Download or file | Size |
 | --- | --- |
 | Portable ZIP | ~3.2 MB |
-| Per-user installer | ~3.5 MB |
-| `pumice.exe`, native Windows x64 | ~6.2 MB |
+| Per-user installer | ~3.6 MB |
+| `pumice.exe`, native Windows x64 | ~6.3 MB |
 
 Sizes exclude WebView2, engines and models.
 
