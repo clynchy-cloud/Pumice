@@ -155,7 +155,7 @@ export function compactionTranscript(turns:Turn[],priorSummary?:string){
   const parts:string[]=[]
   if(priorSummary)parts.push('=== Prior Compacted Context ===\n'+priorSummary.trim())
   turns.forEach((turn,i)=>{
-    const role=turn.role==='user'?'User':'Assistant'+(turn.model?' ('+turn.model+')':'')
+    const role=turn.role==='user'?'User':'Assistant'+(turn.model?' ('+modelLabel(turn.model)+')':'')
     const lines:string[]=[`[${i+1}] ${role}:`]
     for(const file of turn.files??[]){
       if(file.image)lines.push(`[Image attachment: ${file.name}]`)
@@ -194,10 +194,16 @@ export function compactionRequest(transcript:string,model:string,maxTokens:numbe
   }
 }
 
+// Keep endpoint IDs intact on the wire and preserve namespaced Hub aliases.
+export function modelLabel(id:string){
+  if(!/\.gguf$/i.test(id)&&!/[\\]|^\/|^[a-z]:\//i.test(id))return id
+  return id.split(/[\\/]/).pop()!.replace(/\.gguf$/i,'')
+}
+
 export function chatModels(chat:Chat){
   const seen=new Set<string>()
-  for(const turn of chat.turns)if(turn.model)seen.add(turn.model)
-  if(chat.compaction?.model)seen.add(chat.compaction.model)
+  for(const turn of chat.turns)if(turn.model)seen.add(modelLabel(turn.model))
+  if(chat.compaction?.model)seen.add(modelLabel(chat.compaction.model))
   return Array.from(seen)
 }
 
@@ -222,7 +228,7 @@ export function formatChatMarkdown(chat:Chat,fallbackTitle:string,exportedAt=new
     out.push('', `## Compacted Context${meta}`, '', chat.summary)
   }
   for(const turn of chat.turns){
-    out.push('', turn.role==='user'?'## You':`## Assistant${turn.model?` (${turn.model})`:''}`)
+    out.push('', turn.role==='user'?'## You':`## Assistant${turn.model?` (${modelLabel(turn.model)})`:''}`)
     if(turn.files?.length){
       out.push('', 'Attachments: '+turn.files.map(f=>f.image?`\`${f.name}\` (image)`:`\`${f.name}\``).join(', '))
     }

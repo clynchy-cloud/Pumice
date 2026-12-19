@@ -3,7 +3,7 @@ import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
-  contextLimit,estimate,imageReserve,limit,makeRequest,replyBudget,Trace,
+  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
@@ -93,7 +93,7 @@ export async function generate(
   }):undefined
   const run:Run={id:crypto.randomUUID(),session:chat.id,stopped:false,steered:false,streaming:false,done:donePromise,resolve:resolveDone,agent:controller}
   current=run
-  const turn:Turn={role:'assistant',text:'',model:engine.model}
+  const turn:Turn={role:'assistant',text:'',model:modelLabel(engine.model)}
   const trace=new Trace(turn)
   let timer=0
   let begun=false
@@ -446,7 +446,7 @@ export async function compact(
           auto:opts.auto,
           chatId:chat.id,
           chatTitle:chat.title??'',
-          model:engine.model,
+          model:modelLabel(engine.model),
           beforeTokens,
           system:chat.system??null,
           priorSummary:chat.summary??null,
@@ -470,7 +470,7 @@ export async function compact(
       beforeTokens,
       afterTokens,
       archivePath,
-      model:engine.model
+      model:modelLabel(engine.model)
     }
     chat.summary=summary
     chat.compaction=record

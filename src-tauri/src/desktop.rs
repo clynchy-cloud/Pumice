@@ -167,6 +167,13 @@ fn look(status: &Value, unloading: bool) -> Look {
     } else if status["file"].is_null() {
         "No model loaded".into()
     } else if let Some(id) = status["id"].as_str() {
+        let id = if id.to_ascii_lowercase().ends_with(".gguf") {
+            id[..id.len()-5].rsplit(['/', '\\']).next().unwrap_or_default()
+        } else if id.contains('\\') || id.starts_with('/') {
+            id.rsplit(['/', '\\']).next().unwrap_or_default()
+        } else {
+            id
+        };
         // Windows cuts tooltips at 128 characters.
         let mut name: String = id.chars().take(60).collect();
         if name.len() < id.len() {

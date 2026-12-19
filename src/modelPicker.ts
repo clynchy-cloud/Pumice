@@ -1,5 +1,6 @@
 import {state,get,ui,save,type Model} from './state'
 import {invoke} from './ipc'
+import {modelLabel} from './protocol'
 import {icon} from './art'
 import {selectionChanged,report,engineState,loadModel} from './engine'
 import {toast} from './notify'
@@ -25,7 +26,7 @@ function select(file:string){
 }
 function label(){
   const model=rows.find(r=>r.model.file===state.selected&&!problem(r.model))?.model
-  get('selection').textContent=model?model.engine+' · '+model.name:'Select model'
+  get('selection').textContent=model?model.engine+' · '+modelLabel(model.name):'Select model'
 }
 async function choose(model:Model){
   const reason=problem(model)
@@ -98,8 +99,8 @@ export async function catalog(){
     option.setAttribute('role','option')
     const text=document.createElement('span'),name=document.createElement('strong')
     const facts=document.createElement('span'),status=document.createElement('span')
-    name.textContent=model.name.replace(/\.(gguf|basalt)$/i,'')
-    name.title=model.file
+    name.textContent=modelLabel(model.name).replace(/\.basalt$/i,'')
+    name.title=modelLabel(model.file.replace(/^(attached|endpoint)\//,''))
     facts.className='pills'
     facts.append(badge(model.engine,'engine','The program that runs this model.'))
     if(model.quant)facts.append(badge(model.quant,'quant',quantHelp(model.quant)))
@@ -115,7 +116,7 @@ export async function catalog(){
     if(model.local){
       const remove=document.createElement('button')
       remove.className='uninstall'
-      remove.title='Uninstall '+model.file
+      remove.title='Uninstall '+modelLabel(model.file)
       remove.setAttribute('aria-label',remove.title)
       remove.innerHTML=icon('trash')
       remove.onclick=()=>{

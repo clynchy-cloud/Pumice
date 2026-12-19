@@ -2,7 +2,7 @@ import {invoke} from './ipc'
 import {notify} from './notify'
 import {explainText} from './help'
 
-import {limit,setContext} from './protocol'
+import {limit,modelLabel,setContext} from './protocol'
 type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
 const launch=document.querySelector<HTMLButtonElement>('#launch')!
 const unload=document.querySelector<HTMLButtonElement>('#unload')!
@@ -15,7 +15,7 @@ let changing=''
 let target:string|undefined
 export const engineChanging=()=>Boolean(changing)
 // `target` is the model being loaded while a switch is in progress.
-export const engineState=()=>({file:active.file,id:active.id,vram:active.vram,attached:!!active.attached,busy:!!changing||!!active.busy||locked,target})
+export const engineState=()=>({file:active.file,id:active.id&&modelLabel(active.id),vram:active.vram,attached:!!active.attached,busy:!!changing||!!active.busy||locked,target})
 let pendingLoad=false
 let timer:number|undefined
 let generation=0
@@ -48,7 +48,7 @@ function display(){
   unload.disabled=locked || !!changing || !!active.busy
   document.dispatchEvent(new Event('enginechange'))
   phase.textContent=changing || (active.busy?'Switching…':active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')
-  explainText(phase,(active.id&&!changing?active.id+'\n':'')+(changing||active.busy||active.file&&!active.id
+  explainText(phase,(active.id&&!changing?modelLabel(active.id)+'\n':'')+(changing||active.busy||active.file&&!active.id
     ?'The model is being loaded or unloaded. Large models can take a few minutes.'
     :active.id?(active.attached
       ?'Attached: Pumice connected to a model that was already running, so nothing had to load.'
@@ -122,7 +122,7 @@ async function refresh(){
     if(connected&&status.file)onAttach?.(status.file,status.id)
     if(status.id && wasLoading){
       pendingLoad=false
-      notify({title:'Model loaded',body:status.id,kind:'ok'})
+      notify({title:'Model loaded',body:modelLabel(status.id),kind:'ok'})
     }else if(!status.file){
       pendingLoad=false
     }

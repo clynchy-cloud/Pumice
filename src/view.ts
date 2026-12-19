@@ -12,7 +12,7 @@ import bash from 'highlight.js/lib/languages/bash'
 import cpp from 'highlight.js/lib/languages/cpp'
 import powershell from 'highlight.js/lib/languages/powershell'
 import 'highlight.js/styles/github-dark.css'
-import {isHtmlCode,type Attachment,type Chat,type Citation,type Turn} from './protocol'
+import {modelLabel,isHtmlCode,type Attachment,type Chat,type Citation,type Turn} from './protocol'
 import {isShellCode} from './workspace'
 import {report} from './engine'
 import {icon} from './art'
@@ -124,7 +124,7 @@ export function turnView(
   const head=document.createElement('div')
   head.className='turnhead'
   const name=document.createElement('strong')
-  name.textContent=turn.role==='user'?(turn.steered?'You · Steered':'You'):turn.model||'Assistant'
+  name.textContent=turn.role==='user'?(turn.steered?'You · Steered':'You'):modelLabel(turn.model||'Assistant')
   const meta=document.createElement('span')
   head.append(name,meta)
   const attachments=document.createElement('div')

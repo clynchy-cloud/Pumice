@@ -489,6 +489,10 @@ fn absolute_paths(options: &mut serde_json::Map<String, Value>, folder: &Path, c
     }
 }
 
+fn llama_context(context: &Value) -> u64 {
+    context.as_u64().filter(|n| (256..=16_777_216).contains(n)).unwrap_or(16_384)
+}
+
 fn command(file: &str) -> Result<Command, String> {
     let model = models()
         .into_iter()
@@ -502,7 +506,10 @@ fn command(file: &str) -> Result<Command, String> {
             "127.0.0.1",
             "--port",
             "8080",
-        ]);
+            "--parallel",
+            "1",
+            "--ctx-size",
+        ]).arg(llama_context(&crate::adapters::settings()["context"]).to_string());
         return Ok(cmd);
     }
     if model["engine"] == "Strata" {
@@ -1017,6 +1024,12 @@ mod tests {
         assert_eq!(newer.get_args().take(2).collect::<Vec<_>>(), ["serve", "-m"]);
         assert_eq!(usual.get_program(), home.join("llama-server.exe"));
         assert_eq!(usual.get_args().next().unwrap(), "-m");
+        for cmd in [usual, newer] {
+            let args = cmd.get_args().map(|a| a.to_str().unwrap()).collect::<Vec<_>>();
+            assert!(args.ends_with(&["--host", "127.0.0.1", "--port", "8080", "--parallel", "1", "--ctx-size", "16384"]));
+        }
+        assert_eq!(llama_context(&json!(0)), 16384);
+        assert_eq!(llama_context(&json!(32768)), 32768);
     }
     #[test]
     fn missing_settings_are_named_as_on_screen() {

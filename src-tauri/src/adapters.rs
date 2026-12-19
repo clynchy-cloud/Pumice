@@ -80,6 +80,9 @@ impl EngineAdapter for Kind {
             }
             if self == Llama {
                 map.remove("reasoning_effort");
+                if map.get("chat_template_kwargs").is_some_and(|v| v["enable_thinking"] == false) {
+                    map.insert("reasoning_budget".into(), json!(0));
+                }
             }
         }
     }
@@ -384,6 +387,15 @@ pub fn running() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn llama_off_is_per_request() {
+        let mut off = json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}});
+        Llama.prepare(&mut off);
+        assert_eq!(off, json!({"chat_template_kwargs":{"enable_thinking":false},"reasoning_budget":0}));
+        let mut on = json!({"reasoning_effort":"high"});
+        Llama.prepare(&mut on);
+        assert_eq!(on, json!({}));
+    }
     #[test]
     fn contracts() {
         let model = json!({"file":"endpoint/m","instance":{"id":"m-1"}});

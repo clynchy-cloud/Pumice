@@ -1,4 +1,4 @@
-import type {Chat,TurnNode} from './protocol'
+import {modelLabel,type Chat,type TurnNode} from './protocol'
 import {activePath,childIndex,ensureTree,pruneBranch,selectNode,siblingInfo} from './tree'
 
 type LayoutNode={
@@ -82,7 +82,7 @@ export function renderBranchNavigator(
     const sib=siblingInfo(chat,item.node.id,index)
     const head=document.createElement('span')
     head.className='bn-head'
-    const role=item.node.turn.role==='user'?'You':(item.node.turn.model||'Assistant')
+    const role=item.node.turn.role==='user'?'You':(modelLabel(item.node.turn.model||'Assistant'))
     head.textContent=sib.total>1?`${role} · ${sib.index+1}/${sib.total}`:role
     const snippet=document.createElement('span')
     snippet.className='bn-text'

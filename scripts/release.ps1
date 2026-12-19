@@ -9,7 +9,7 @@ $publicKey = ([string]$env:TAURI_SIGNING_PUBLIC_KEY).Trim()
 $signed = $repo -and $publicKey -and $env:TAURI_SIGNING_PRIVATE_KEY
 if ($signed) {
     if ($repo -cnotmatch '^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$' -or $repo -cne $env:GITHUB_REPOSITORY) {
-        throw 'PUMICE_UPDATER_REPOSITORY must match GITHUB_REPOSITORY (owner/repo).'
+        throw 'PUMICE_UPDATER_REPOSITORY must match GITHUB_REPOSITORY.'
     }
     $config = @{
         bundle = @{ createUpdaterArtifacts = $true }

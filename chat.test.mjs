@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 import {
-  setContext,Trace,makeRequest,estimate,imageReserve,contextLimit,replyBudget,
+  setContext,Trace,modelLabel,makeRequest,estimate,imageReserve,contextLimit,replyBudget,
   compactSplit,compactionTranscript,compactionRequest,buildPreviewDoc,
   isHtmlCode,formatChatMarkdown,formatChatJson,autoCompactThreshold
 } from './src/protocol.ts'
@@ -60,6 +60,13 @@ console.log('10,000-turn active path (ms)',(performance.now()-pathStart).toFixed
 
 const files=[{name:'diagram.png',data:'data:image/png;base64,YQ==',image:true},{name:'example.ts',data:'let x=1',image:false}]
 const example={id:'x',turns:[{role:'user',text:'Explain',files}]}
+const localId='D:\\weights\\Qwen3.5-0.8B-Q4_K_M.gguf'
+assert.equal(modelLabel(localId),'Qwen3.5-0.8B-Q4_K_M')
+assert.equal(modelLabel('/models/example.GGUF'),'example')
+assert.equal(modelLabel('org/alias'),'org/alias')
+const direct=makeRequest(example,localId,false,'Off',{temperature:.7,topP:.8,topK:20})
+assert.equal(direct.model,localId)
+assert.deepEqual(direct.chat_template_kwargs,{enable_thinking:false})
 const request=makeRequest(example,'strata-runtime',false,'Off',{temperature:.7,topP:.8,topK:20})
 assert.equal(request.reasoning_effort,'none')
 assert.equal(request.chat_template_kwargs.enable_thinking,false)
