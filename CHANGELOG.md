@@ -6,6 +6,11 @@
 - Added uninstall for local model files, with a confirmation that lists every file to be deleted.
 - Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
 - Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.
+- GPU memory now comes from Basalt or Strata when they report it, with the NVIDIA driver as fallback.
+- Added notices for missing engine status fields, failed cache trims and failed project searches.
+- Compacting a chat with branches now asks first, and the archive keeps every branch.
+- Fixed status polls and new messages stalling while an engine loads, unloads or switches.
+- Fixed relative paths in the Basalt configuration that Pumice generates.
 - Changed the default shortcut for new workspaces to Ctrl+Alt+P.
 
 ## 0.1.0-beta.1

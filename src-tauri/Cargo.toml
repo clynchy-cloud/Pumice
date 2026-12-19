@@ -31,3 +31,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 [profile.release]
 strip = true
 opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

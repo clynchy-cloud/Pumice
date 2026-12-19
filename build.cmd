@@ -32,6 +32,9 @@ exit /b %errorlevel%
 call npm.cmd run tauri build -- --config src-tauri/updater.generated.json --bundles nsis -- --locked
 exit /b %errorlevel%
 :test
+rem Tests ignore panic=abort. Skipping LTO changes link time only.
+set "CARGO_PROFILE_RELEASE_LTO=off"
+set "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16"
 cargo test --locked --release --manifest-path src-tauri/Cargo.toml
 exit /b %errorlevel%
 :dev
