@@ -53,7 +53,7 @@ The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+
 
 - Vite and TypeScript render conversation branches, Markdown, code previews, reasoning streams and optional tools in the system WebView2 runtime.
 - Tauri commands route requests through Rust. Adapters translate discovery, sampling and lifecycle calls. Windows jobs track managed processes. External servers retain ownership of their processes.
-- When you quit, **Keep running** leaves the engine loaded, and Pumice reattaches on the next launch. The engine also keeps running if Pumice crashes. Nothing stops it automatically, so free the GPU by reopening Pumice and unloading.
+- When you quit, **Keep engine running & quit** leaves the engine loaded, and Pumice reattaches on the next launch. The engine also keeps running if Pumice crashes. Nothing stops it automatically, so reopen Pumice and click **Free GPU** to release the memory.
 - The local store separates chat metadata, conversation files and content-addressed attachments. Project search defaults to 256-dimensional CPU feature hashing and lexical matches. It uses no VRAM. An external `/embeddings` endpoint is optional, and its results are merged by reciprocal rank fusion. Retrieved text consumes prompt space.
 - GPU memory comes from the engine's `/v1/status` when reported, otherwise from NVML on NVIDIA GPUs. KV capacity appears when the engine reports it. It is a maximum, not current use. With llama.cpp on an AMD GPU, VRAM shows "—".
 - MCP support is early. Pumice runs local stdio servers and starts a new process for every call, so servers cannot keep state between calls. Refresh each server's tool list manually in every session.
