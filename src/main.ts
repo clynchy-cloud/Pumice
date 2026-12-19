@@ -1,12 +1,14 @@
 import {renderPreview} from './preview'
 import './art'
+import './fonts'
 import {wireUpdates} from './updates'
 import {wireConnection} from './connection'
 import {invoke} from './ipc'
 import {defaults, state, ui, draft, findBtn, finder, branchBtn, branchesDrawer, get, extensionsDrawer, knowledgeDrawer, dialog, promptModal, citeModal, toolApprovalModal, preview, workspaceDrawer, toolsDrawer, preferences, thread, search, error, save} from './state'
 import {defaultPrompts} from './prompts'
 import {cleanAppearance} from './appearance'
-import {wireDesktop, quit, restoreModal, findInterrupted, openRestore} from './desktop'
+import {wirePreferences} from './preferences'
+import {wireDesktop, quit, findInterrupted, openRestore} from './desktop'
 import {configureNotifications} from './notify'
 import {button} from './view'
 import {ensureTree} from './tree'
@@ -18,11 +20,14 @@ import {wireSidebar} from './sidebar'
 import {openDrawer, closePreview} from './dialogs'
 import {wireEditor} from './editor'
 import {buildPreviewDoc} from './protocol'
+import {wireDiscover} from './discover'
 import {wireSettings, catalog} from './settings'
 import {busy, cancel} from './inference'
 import {startMonitor, report} from './engine'
 
 async function start(){
+  wirePreferences()
+  get('settingsClose').onclick=()=>openDrawer(null)
   const stored=await invoke<typeof defaults|null>('workspace')
   if(stored!==null){
     if(!Array.isArray(stored.chats)||!stored.revision) throw Error('Invalid workspace. Original preserved.')
@@ -31,6 +36,8 @@ async function start(){
       ...stored,
       folders:Array.isArray(stored.folders)?stored.folders:[],
       prompts:Array.isArray(stored.prompts)?stored.prompts:structuredClone(defaultPrompts),
+      direct:{...defaults.direct,...stored.direct},
+      thinking:{...defaults.thinking,...stored.thinking},
       appearance:cleanAppearance(stored.appearance)
     })
   }
@@ -60,10 +67,20 @@ async function start(){
   get('previewReload').onclick=()=>{if(ui.previewSource)void renderPreview(buildPreviewDoc(ui.previewSource))}
 
   wireSettings()
+  wireDiscover()
   document.onkeydown=e=>{
-    if(dialog.open||quit.open||get<HTMLDialogElement>('updateProgress').open||get<HTMLDialogElement>('extReview').open||promptModal.open||citeModal.open||toolApprovalModal.open||restoreModal.open)return
+    if(['removeModel','updateProgress','extReview'].some(id=>get<HTMLDialogElement>(id).open)||dialog.open||quit.open||promptModal.open||citeModal.open||toolApprovalModal.open)return
     if(e.key==='Escape' && document.querySelector(':popover-open'))return
+    if(e.key==='Escape'&&!get('discover').hidden){e.preventDefault();get('discoverClose').click();return}
     if(e.key==='Escape' && finder.open){finder.close();return}
+    if(e.key==='Escape' && !preferences.hidden){
+      e.preventDefault()
+      const menu=get<HTMLDetailsElement>('backendMenu')
+      if(!e.ctrlKey&&menu.open&&!get('pageEngine').hidden){menu.open=false;menu.querySelector('summary')!.focus()}
+      else if(!e.ctrlKey&&!get('restoreView').hidden)get('restoreClose').click()
+      else openDrawer(null)
+      return
+    }
     if(e.key==='Escape' && busy()){cancel();return}
     if(e.key==='Escape' && (!preview.hidden||!branchesDrawer.hidden||!extensionsDrawer.hidden||!knowledgeDrawer.hidden||!workspaceDrawer.hidden||!toolsDrawer.hidden||!preferences.hidden)){
       openDrawer(null)

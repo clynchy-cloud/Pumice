@@ -38,10 +38,14 @@ async function boot(workspace,mocks={},storage={}){
   app.finish=()=>{app.channel.onmessage('[DONE]');app.emit('')}
   app.vars=name=>w.document.documentElement.style.getPropertyValue(name)
   w.HTMLDialogElement.prototype.showModal??=function(){this.open=true}
-  w.HTMLDialogElement.prototype.close??=function(){this.open=false}
+  w.HTMLDialogElement.prototype.close??=function(value){
+    this.open=false
+    if(value!==undefined)this.returnValue=value
+    this.dispatchEvent(new w.Event('close'))
+  }
   w.structuredClone=structuredClone
   w.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
-    app.log.push([cmd,structuredClone(cmd==='stream'?{}:args)])
+    app.log.push([cmd,structuredClone(cmd==='stream'||cmd==='discover_download'?{}:args)])
     if(cmd in mocks)return mocks[cmd](args)
     switch(cmd){
       case 'connection_info':return {kind:'managed'}
@@ -65,6 +69,17 @@ async function boot(workspace,mocks={},storage={}){
   return app
 }
 const base={revision:1,selected:'m.basalt',active:'',chats:[]}
+
+// Tauri rejects any registered command that the permission files do not list.
+{
+  const handlers=readFileSync('src-tauri/src/main.rs','utf8').match(/generate_handler!\[([^\]]*)\]/)[1]
+    .split(',').map(name=>name.trim().split('::').at(-1)).filter(Boolean).sort()
+  const declared=[...readFileSync('src-tauri/build.rs','utf8').matchAll(/^ {12}"(\w+)",/gm)].map(m=>m[1]).sort()
+  const allowed=JSON.parse(readFileSync('src-tauri/capabilities/main.json','utf8')).permissions
+  assert.deepEqual(declared,handlers)
+  for(const name of handlers)assert.ok(allowed.includes('allow-'+name.replaceAll('_','-')),name)
+}
+
 // KV notice uses existing telemetry only. No inference, inspection or save on dismissal.
 {
   let pid=100
@@ -142,6 +157,16 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   d.w.close()
 }
 
+// Closing without a running engine must flush a pending draft before exiting.
+{
+  const app=await boot(base,{quit:()=>{}})
+  app.change('#draft','draft survives exit','input')
+  app.w.dispatchEvent(new app.w.Event('pumice-flush'))
+  await wait(30)
+  assert.equal(app.saved.chats[0].draft,'draft survives exit')
+  assert.ok(app.log.findIndex(([k])=>k==='save')<app.log.findIndex(([k])=>k==='quit'))
+  app.w.close()
+}
 
 // Loading metadata must not read an inactive conversation until it is opened.
 {
@@ -169,15 +194,156 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   app.w.close()
 }
 
-// Closing without a running engine must flush a pending draft before exiting.
+// Only local models expose removal. Both entry points require the same confirmation.
 {
-  const app=await boot(base,{quit:()=>{}})
-  app.change('#draft','draft survives exit','input')
-  app.w.dispatchEvent(new app.w.Event('pumice-flush'))
+  let exists=true
+  const file='local.gguf',path='D:\\Models\\local.gguf'
+  const app=await boot(base,{
+    models:()=>[
+      {name:'server.gguf',file:'remote.gguf',engine:'HTTP'},
+      {name:'Profile',file:'launch/profile.json',engine:'Strata'},
+      ...(exists?[{name:'Local',engine:'llama.cpp',file,local:true}]:[])
+    ],
+    cancel_model_delete:()=>{},
+    model_delete_info:()=>({file,path,size:2**30,parts:[{path:path+'.part',size:123}]}),
+    delete_model:()=>{exists=false;return {freed:2**30+123,warnings:[]}},
+    discover_search:()=>[{id:'author/test',author:'author',downloads:1,likes:1}],
+    discover_files:()=>({gpu:1,ram:2,files:[{installed:true,key:'key',path:'sub/'+file,size:2**30,quant:'Q4_0',folder:'D:\\Models',fit:'Fits VRAM'}]})
+  })
+  const {click,el,w}=app
+  assert.equal(w.document.querySelectorAll('#catalog .uninstall').length,1)
+  click('#catalog .uninstall')
+  await wait(15)
+  assert.equal(el('#removeModel').open,true)
+  assert.equal(el('#removeName').textContent,file)
+  assert.equal(el('#removePath').textContent,path)
+  assert.match(el('#removeSize').textContent,/1\.000 GiB/)
+  assert.match(el('#removeParts').textContent,/local\.gguf\.part/)
+  click('#removeCancel')
+  await wait(20)
+  assert.equal(app.sent('cancel_model_delete').length,1)
+  assert.equal(app.sent('delete_model').length,0)
+  click('#discoverOpen')
+  app.change('#hubQuery','test','input')
+  click('#hubForm button')
+  await wait(15)
+  click('#hubResults button')
+  await wait(15)
+  assert.equal(el('#hubRemove').hidden,false)
+  assert.equal(el('#hubDownload').hidden,true)
+  click('#hubRemove')
+  await wait(15)
+  assert.equal(el('#removeModel').open,true)
+  assert.equal(app.sent('delete_model').length,0)
+  click('#removeConfirm')
   await wait(30)
-  assert.equal(app.saved.chats[0].draft,'draft survives exit')
-  assert.ok(app.log.findIndex(([k])=>k==='save')<app.log.findIndex(([k])=>k==='quit'))
-  app.w.close()
+  assert.deepEqual(app.sent('delete_model'),[{file}])
+  assert.equal(el('#hubRemove').hidden,true)
+  assert.equal(el('#hubDownload').hidden,false)
+  assert.equal(el('#catalog .uninstall'),null)
+  assert.match(el('#toasts').textContent,/Freed 1\.000 GiB/)
+  w.close()
+}
+
+// Discover only searches on submit. Closing the drawer cancels the active transfer.
+{
+  let interrupted
+  const app=await boot(base,{
+    discover_search:()=>[{id:'author/model',author:'author',downloads:42,likes:2}],
+    discover_files:()=>({gpu:12e9,ram:32e9,files:[
+      {key:'small',path:'m.Q4_K_M.gguf',quant:'Q4_K_M',size:1000,fit:'Fits VRAM',folder:'D:\\gguf'},
+      {key:'big',path:'m.Q8_0.gguf',quant:'Q8_0',size:2000,fit:'Hybrid VRAM + RAM',folder:'D:\\gguf'}
+    ]}),
+    discover_download:({channel})=>{
+      channel.onmessage({done:1000,speed:100})
+      return new Promise((_,reject)=>{interrupted=reject})
+    },
+    discover_cancel:()=>interrupted('Cancelled.')
+  })
+  const {w,click,el}=app
+  click('#discoverOpen')
+  app.change('#hubQuery','test','input')
+  assert.equal(app.sent('discover_search').length,0)
+  click('#hubForm button')
+  await wait(10)
+  assert.equal(app.sent('discover_search')[0].sort,'downloads')
+  assert.equal(app.sent('discover_files').length,0)
+  click('#hubResults button')
+  await wait(10)
+  click('#hubFiles button:last-child')
+  assert.match(el('#hubDestination').textContent,/Q8_0/)
+  click('#hubDownload')
+  await wait(10)
+  assert.equal(el('#hubProgress').value,0.5)
+  assert.match(el('#hubRate').textContent,/ETA 10s/)
+  click('#options')
+  await wait(10)
+  assert.equal(el('#discover').hidden,true)
+  assert.equal(app.sent('discover_cancel').length,1)
+  assert.equal(app.sent('configure').length,0)
+  w.close()
+}
+
+// Docked settings keep the last tab and never submit a different tab's draft.
+{
+  const app=await boot({...base,shortcut:'Alt+F8'},{
+    connection_info:()=>({kind:'managed',backup:'D:\\existing',models:'D:\\models'}),
+    configure_backup:()=>{},configure:()=>{},
+    backup:()=> 'D:\\existing\\long-backup-name.json'
+  })
+  const {click,el,w}=app
+  click('#settings')
+  assert.equal(w.document.querySelectorAll('#preferences [role=tab]').length,6)
+  assert.equal(el('#preferences select:not([hidden])'),null)
+  assert.equal(el('#managedFields').hidden,false)
+  assert.equal(el('#endpointFields').hidden,true)
+  assert.equal(el('#managedFields details').open,false)
+  click('#backendMenu summary')
+  click('#connectionForm .choiceGrid button:nth-child(6)')
+  assert.equal(el('#backendMenu').open,false)
+  assert.equal(el('#backendMenu summary').textContent,'Ollama')
+  assert.equal(el('#endpointFields').hidden,false)
+  assert.equal(el('#managedFields').hidden,true)
+  el('#serverSecret').value='draft'
+  click('#tabBackups')
+  el('#backupPath input').value='D:\\new'
+  click('#saveFolder')
+  await wait(10)
+  assert.deepEqual(app.sent('configure_backup'),[{folder:'D:\\new'}])
+  assert.equal(app.sent('configure').length,0)
+  el('#backupPath input').value='D:\\unsaved'
+  click('#tabEngine')
+  click('#connectionForm button[type=submit]')
+  await wait(10)
+  const request=app.sent('configure')[0]
+  assert.equal(request.config.kind,'ollama')
+  assert.equal(request.config.backup,'D:\\new')
+  assert.equal(request.config.models,'D:\\models')
+  assert.equal(request.secret,'draft')
+  click('#tabContext')
+  click('#coldNotice')
+  await wait(10)
+  assert.equal(app.saved.coldNotice,false)
+  click('#tabSystem')
+  assert.equal(el('#shortcut').value,'Alt+F8')
+  el('#shortcut').dispatchEvent(new w.KeyboardEvent('keydown',{code:'Escape',key:'Escape',ctrlKey:true,bubbles:true}))
+  assert.equal(el('#preferences').hidden,true)
+  assert.equal(w.localStorage.getItem('pumice.settingsTab'),'tabSystem')
+  click('#options')
+  assert.equal(el('#pageSystem').hidden,false)
+  click('#tabBackups')
+  click('#backup')
+  await wait(10)
+  assert.equal(el('#result').title,'D:\\existing\\long-backup-name.json')
+  assert.equal(el('#result').textContent,'Saved long-backup-name.json')
+  click('#restoreOpen')
+  assert.equal(el('#restoreView').hidden,false)
+  assert.equal(el('dialog[open]'),null)
+  click('#restoreClose')
+  assert.equal(el('#backupHome').hidden,false)
+  click('#settingsClose')
+  assert.equal(el('#preferences').hidden,true)
+  w.close()
 }
 
 // Appearance, shortcut, mini window and backups
@@ -186,7 +352,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   const {el,click,change,vars}=app
   assert.equal(vars('--page'),'#0c0c0e')
   assert.equal(vars('--accent'),'#ffa472')
-  change('#theme','pine')
+  click('[data-theme=pine]')
   assert.equal(vars('--page'),'#0b0f0d')
   assert.equal(vars('--accent'),'#7ed9a7')
   change('#accentHex','1B2A8A')
@@ -208,7 +374,7 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   await wait(10)
   assert.deepEqual(app.saved.appearance,{theme:'pine',accent:'#1b2a8a',font:'Bad"; Font',size:18,width:1000})
 
-  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+B'})
+  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+P'})
   el('#shortcut').dispatchEvent(new app.w.KeyboardEvent('keydown',{code:'F9',key:'F9',altKey:true,cancelable:true}))
   await wait(10)
   assert.equal(app.saved.shortcut,'Alt+F9')

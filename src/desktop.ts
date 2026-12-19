@@ -12,6 +12,7 @@ import {ask, openDrawer} from './dialogs'
 import {dictate, silence, speak} from './speech'
 import {insertIntoDraft} from './library'
 import {applyAppearance, type Appearance, cleanAppearance, themes, accents, isHex} from './appearance'
+import {showTab, savedFile} from './preferences'
 import {shortcutFromEvent} from './shortcut'
 
 export const quit=get<HTMLDialogElement>('quit')
@@ -130,13 +131,19 @@ export async function resumeLost(){
 export let backupTimer=0,backupWarned=false
 export async function autoBackup(){
   const status=get('backupStatus')
+  status.title=''
   clearTimeout(backupTimer)
   if(!state.backupHours){status.textContent='Automatic backups are off.';return}
   let next=15*60_000
   try{
     const result=await invoke<{path:string|null,nextMs:number}>('auto_backup',{hours:state.backupHours,keep:state.backupKeep})
     next=Math.max(60_000,result.nextMs)
-    status.textContent=(result.path?'Saved '+result.path+'. ':'')+'Next check '+new Date(Date.now()+next).toLocaleString()
+    status.textContent='Next check '+new Date(Date.now()+next).toLocaleString()
+    if(result.path){
+      const file=document.createElement('span')
+      savedFile(file,'Saved',result.path)
+      status.prepend(file)
+    }
     backupWarned=false
   }catch(e){
     status.textContent=String(e)+' Retrying in 15 minutes.'
@@ -146,13 +153,16 @@ export async function autoBackup(){
   clearTimeout(backupTimer)
   if(state.backupHours)backupTimer=window.setTimeout(autoBackup,next)
 }
-export const restoreModal=get<HTMLDialogElement>('restoreModal')
 export async function openRestore(){
   const host=get('restoreList')
   host.textContent='Loading…'
-  if(!restoreModal.open)restoreModal.showModal()
+  showTab('tabBackups')
+  openDrawer('preferences')
+  get('backupHome').hidden=true
+  get('restoreView').hidden=false
+  get('restoreClose').focus()
   try{
-    const list=await invoke<{name:string,at:number,size:number}[]>('list_backups')
+    const list=await invoke<{name:string,path?:string,at:number,size:number}[]>('list_backups')
     host.replaceChildren()
     if(!list.length)host.textContent='No backups found. The drive may be offline.'
     for(const item of list){
@@ -160,7 +170,7 @@ export async function openRestore(){
       row.className='restore-row'
       const info=document.createElement('span')
       info.textContent=new Date(item.at).toLocaleString()
-      info.title=item.name
+      info.title=item.path??item.name
       const detail=document.createElement('small')
       const name=item.name.replace(/^basalt-/,'pumice-')
       const kind=name.startsWith('pumice-auto-')?'Automatic':name.startsWith('pumice-portable-')?'Portable copy':name.startsWith('pumice-before-restore-')?'Before a restore':'Manual'
@@ -181,7 +191,7 @@ export async function restoreBackup(name:string){
     await invoke('restore_backup',{name})
     location.reload()
   }catch(e){
-    restoreModal.close()
+    get('restoreClose').click()
     report(e)
   }
 }
@@ -235,12 +245,12 @@ export function speakButton(article:HTMLElement){
   return el
 }
 export function wireAppearance(){
-  const theme=get<HTMLSelectElement>('theme'),pick=get<HTMLInputElement>('accentPick'),hex=get<HTMLInputElement>('accentHex')
+  const theme=get('theme'),pick=get<HTMLInputElement>('accentPick'),hex=get<HTMLInputElement>('accentHex')
   const font=get<HTMLInputElement>('fontFamily'),size=get<HTMLInputElement>('chatSize'),width=get<HTMLInputElement>('chatWidth')
   function show(){
     const a=state.appearance
     applyAppearance(a)
-    theme.value=a.theme
+    for(const b of theme.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.theme===a.theme))
     pick.value=hex.value=a.accent
     font.value=a.font
     size.value=String(a.size);get('chatSizeOut').textContent=a.size+'px'
@@ -254,9 +264,9 @@ export function wireAppearance(){
     if(store)save()
   }
   for(const [id,t] of Object.entries(themes)){
-    const option=document.createElement('option')
-    option.value=id
-    option.textContent=t.label
+    const option=button(t.label,()=>set({theme:id,accent:t.accent}))
+    option.dataset.theme=id
+    option.style.setProperty('--chip',t.accent)
     theme.append(option)
   }
   for(const color of accents){
@@ -267,7 +277,6 @@ export function wireAppearance(){
     swatch.style.setProperty('--swatch',color)
     get('accents').append(swatch)
   }
-  theme.onchange=()=>set({theme:theme.value,accent:themes[theme.value].accent})
   pick.oninput=()=>set({accent:pick.value},false)
   pick.onchange=()=>set({accent:pick.value})
   hex.onchange=()=>{
@@ -315,6 +324,7 @@ export function wireDesktop(){
   }
   const hours=get<HTMLSelectElement>('backupHours'),keep=get<HTMLInputElement>('backupKeep')
   hours.value=String(state.backupHours)
+  hours.dispatchEvent(new Event('sync'))
   hours.onchange=()=>{state.backupHours=Number(hours.value);save();void autoBackup()}
   keep.value=String(state.backupKeep)
   keep.onchange=()=>{
@@ -324,4 +334,5 @@ export function wireDesktop(){
   void autoBackup()
 }
 get('restoreOpen').onclick=()=>void openRestore()
-get('restoreClose').onclick=()=>restoreModal.close()
+
+

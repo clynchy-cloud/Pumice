@@ -1,4 +1,6 @@
 @import './panels.css';
+@import './preferences.css';
+@import './discover.css';
 :root {
   color-scheme:dark;
   --page:#0c0c0e; --rail:#08080a; --surface:#17171b; --hover:#212127;
@@ -59,11 +61,6 @@ section{width:min(720px,90%);margin:auto;display:flex;flex-direction:column;alig
 #terrain{width:min(480px,90%);height:clamp(80px,15vh,120px);color:var(--accent);filter:drop-shadow(0 0 18px rgb(from var(--accent) r g b/.28));mask-image:linear-gradient(to right,transparent,#000 27% 73%,transparent)}
 #terrain svg{width:100%;height:100%;mask-image:linear-gradient(#000 45%,transparent 98%)}
 h1{font-size:clamp(29px,3vw,38px);letter-spacing:-1.3px;font-weight:500;line-height:1.2;margin:4px 0 32px}
-#kvNotice{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:7px 10px 7px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--edge);border-radius:13px;color:var(--soft);font-size:12px}
-#kvNotice strong{color:var(--accent);font-weight:550;margin-right:6px}
-#kvNotice button{padding:5px 7px;font-size:12px;color:var(--soft)}
-#kvNotice button:hover{color:var(--accent)}
-#kvNotice button:disabled{opacity:.45}
 .composer{width:100%;background:var(--surface);border:1px solid var(--edge);border-radius:20px;padding:18px 15px 14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 32px rgba(0,0,0,.34);transition:border-color .18s,box-shadow .25s}
 .composer:focus-within{border-color:#5c5653}
 .composer:has(#stop:not([hidden])){border-color:rgb(from var(--accent) r g b/.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 28px rgb(from var(--accent) r g b/.16)}
@@ -248,7 +245,7 @@ mark.find-hit.current{background:var(--accent);color:#141417}
 .chatrow>button:nth-child(2){width:31px;flex:none;text-align:center;padding:6px;font-size:10px}
 nav .chatmenu{width:148px;padding:5px}
 nav .chatmenu button{margin:0}
-#preferences select{background:var(--surface);padding:6px;border-radius:6px}
+
 #action{padding:22px;background:var(--surface);color:var(--text);border:1px solid var(--edge);border-radius:16px;width:min(350px,90vw)}
 #action::backdrop{background:#0007}
 #action h3{margin:0 0 16px}
@@ -263,15 +260,9 @@ nav .chatmenu button{margin:0}
 }
 
 #messages>article{content-visibility:auto;contain-intrinsic-size:auto 160px}
-#connection{width:min(540px,92vw);max-height:88vh;overflow:auto;padding:26px;background:var(--surface);color:var(--text);border:1px solid var(--edge);border-radius:18px;box-shadow:0 24px 80px #0009}
-#connection::backdrop{background:#05050988}
-#connection h2{margin:6px 0;font-size:22px}
-#connection p,#detected{font-size:13px;color:var(--soft);line-height:1.5;margin:10px 0 17px}
-#connection small,#detected button{color:var(--accent);letter-spacing:.04em}
-#connection label{display:grid;grid-template-columns:125px 1fr auto;gap:8px;margin:10px 0;font-size:13px}
-#connection :is(input,select){width:100%;min-width:0;padding:8px;background:var(--page);border:1px solid var(--edge);border-radius:7px;color:inherit}
-#connection button,#connectionOpen{padding:8px 12px;background:var(--hover);border-radius:8px}
-#connection button:hover,#connectionOpen:hover{outline:1px solid var(--edge)}
-#detected button{margin-top:5px}
-.connectionActions{display:flex;gap:8px;justify-content:flex-end}
-#connection button[type=submit]{background:var(--accent);color:var(--on-accent);font-weight:600}
+#kvNotice{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:7px 10px 7px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--edge);border-radius:13px;color:var(--soft);font-size:12px}
+#kvNotice strong{color:var(--accent);font-weight:550;margin-right:6px}
+#kvNotice button{padding:5px 7px;font-size:12px;color:var(--soft)}
+#kvNotice button:hover{color:var(--accent)}
+#kvNotice button:disabled{opacity:.45}
+#kvNotice>div:last-child{display:flex;flex-wrap:wrap}

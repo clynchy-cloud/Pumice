@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn shortcut_rules() {
         assert!(parse("").unwrap().is_none());
-        for keys in ["Ctrl+Alt+B", "Ctrl+Shift+Space", "Alt+F9", "Super+Alt+1", "Ctrl+ArrowUp", "Ctrl+Comma"] {
+        for keys in ["Ctrl+Alt+P", "Ctrl+Alt+B", "Ctrl+Shift+Space", "Alt+F9", "Super+Alt+1", "Ctrl+ArrowUp", "Ctrl+Comma"] {
             assert!(parse(keys).unwrap().is_some(), "{keys}");
         }
         assert!(parse("Shift+A").is_err());

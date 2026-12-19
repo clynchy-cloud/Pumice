@@ -1,0 +1,66 @@
+#picker .pickerTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#picker .pickerTop h2{margin:0}
+#discoverOpen{color:var(--accent);font-size:13px;gap:6px;background:var(--hover)}
+#discover{
+  --tint:color-mix(in srgb,var(--accent) 9%,var(--rail));
+  flex:0 0 clamp(340px,34vw,460px);display:flex;flex-direction:column;
+  height:100%;min-width:0;padding:0 18px;background:var(--rail);
+  border-left:1px solid var(--line);font-size:13px
+}
+#discover header{height:60px;font-weight:600;font-size:17px;letter-spacing:-.3px}
+#discover header span{font-size:11px;font-weight:500;color:var(--accent);background:var(--tint);border-radius:18px;padding:4px 9px;letter-spacing:0}
+#discoverClose{margin-left:auto}
+#discover :is(header,#hubSearch,#hubHeading,#hubActions,#hubFeedback){flex:none}
+#discover button{font-size:12px;gap:6px;line-height:1.4}
+#discover button:disabled:not(#hubFiles button,#hubResults button){opacity:.55}
+#hubForm,#hubButtons,#hubSort,#hubFeedback{display:flex;gap:8px;align-items:center}
+#hubQuery{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:var(--surface)}
+#discover .hubPrimary{font-weight:600;background:var(--accent);color:var(--on-accent);padding:9px 14px}
+#discover .hubPrimary:enabled:hover{filter:brightness(1.08)}
+#hubSort{margin:12px 0 16px;border:1px solid var(--line);padding:3px;background:var(--page);border-radius:12px;gap:3px}
+#hubSort button{flex:1;padding:6px}
+#hubSort button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+#hubList{overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+#hubResults,#hubFiles{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.hubEmpty{margin:clamp(28px,12vh,112px) auto 0;display:grid;justify-items:center;gap:10px;text-align:center;max-width:255px}
+.hubEmpty [data-icon]{background:var(--tint);padding:14px;border-radius:18px}
+.hubEmpty svg{width:24px;height:24px}
+#hubFiles button[aria-pressed=true]:enabled:hover{border-color:var(--accent);background:var(--tint)}
+#hubList button{
+  display:flex;flex-direction:column;align-items:start;text-align:left;padding:13px 14px;
+  border-radius:13px;background:var(--surface);border:1px solid var(--line);overflow-wrap:anywhere
+}
+#hubList button:enabled:hover{border-color:var(--edge);background:var(--hover)}
+#hubResults span,#hubBack{color:var(--accent)}
+#discover strong{color:var(--text);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+#discover small,#hubFeedback{display:block;color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+#hubBack{padding:4px 8px;margin:0 0 6px -8px}
+#hubHardware{margin:6px 0 14px}
+#hubFiles button{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}
+#hubFiles button[aria-pressed=true]{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+#hubFiles small{width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#hubFiles strong{font:600 13px Consolas,monospace}
+#hubFiles .fit{margin-left:auto;border-radius:12px;font-size:11px;color:var(--muted);background:color-mix(in srgb,currentColor 10%,transparent);padding:3px 7px}
+#hubFiles .fit[data-fit="Fits VRAM"]{color:var(--ok)}
+#hubFiles .fit[data-fit="Hybrid VRAM + RAM"]{color:var(--warn)}
+#hubFiles .fit[data-fit="Too large"]{color:var(--danger)}
+#hubActions{padding:14px 0 0;border-top:1px solid var(--line);margin-top:12px}
+#hubActions strong{font-size:12px}
+#hubDestination{overflow:hidden;text-overflow:ellipsis;margin:4px 0 12px}
+#hubDestination[title]:not([title^="Set the "]){white-space:nowrap}
+#discover #hubFallback{color:var(--warn);margin:-4px 0 10px}
+#hubButtons button{flex:1}
+#hubRemove{color:var(--danger);border:1px solid var(--edge)}
+#hubCopy,#hubCancel{border:1px solid var(--edge);background:var(--surface)}
+#hubCancel{flex:none}
+#hubFeedback{display:flex;justify-content:space-between;padding:12px 0;max-height:100px;overflow:auto}
+#hubProgress{width:100%;height:7px;appearance:none}
+#hubProgress::-webkit-progress-bar{background:var(--hover);border-radius:6px}
+#hubProgress::-webkit-progress-value{background:var(--accent);border-radius:6px}
+#hubRate{margin-top:6px;font-variant-numeric:tabular-nums}
+@media(max-width:1040px){body:has(#discover:not([hidden])) aside{display:none}}
+@media(max-height:640px){
+  #discover header{height:42px}
+  #hubHardware{margin:2px 0 8px}
+  #hubActions{margin-top:6px;padding-top:8px}
+}

@@ -8,9 +8,19 @@ import {renderWorkspaceView} from './editor'
 import {renderToolsView} from './toolPanel'
 import {type Citation, buildPreviewDoc} from './protocol'
 
-export type Drawer='preferences'|'preview'|'branches'|'extensions'|'knowledge'|'workspace'|'tools'|null
+export type Drawer='discover'|'preferences'|'preview'|'branches'|'extensions'|'knowledge'|'workspace'|'tools'|null
 
 export function openDrawer(which:Drawer){
+  if(which!=='preferences'&&!preferences.hidden){
+    get<HTMLInputElement>('serverSecret').value=''
+    get<HTMLInputElement>('clearSecret').checked=false
+    get('restoreView').hidden=true
+    get('backupHome').hidden=false
+  }
+  const discover=get('discover')
+  if(which!=='discover'&&!discover.hidden)discover.dispatchEvent(new Event('dismiss'))
+  discover.hidden=which!=='discover'
+  get('discoverOpen').setAttribute('aria-expanded',String(!discover.hidden))
   const prevOpen=!preview.hidden
   preferences.hidden=which!=='preferences'
   preview.hidden=which!=='preview'
@@ -108,3 +118,4 @@ export function openFormModal(heading:string,okLabel:string,spec:ModalField[]){
     }
   })
 }
+

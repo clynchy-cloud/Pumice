@@ -5,6 +5,7 @@ mod boundary;
 mod connection;
 mod credentials;
 mod desktop;
+mod discover;
 #[cfg(windows)]
 mod engine;
 #[cfg(not(windows))]
@@ -12,6 +13,7 @@ mod engine;
 mod engine;
 mod extensions;
 mod knowledge;
+mod uninstall;
 #[cfg(windows)]
 mod listener;
 mod preview;
@@ -44,7 +46,9 @@ static PORTABLE: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     if dir.join("portable.txt").is_file() || dir.join("data").is_dir() {
         return Some(dir.join("data"));
     }
-    None
+    let project = dir.ancestors().nth(3)?;
+    (project.join("src-tauri/Cargo.toml").is_file() && project.join("data").is_dir())
+        .then(|| project.join("data"))
 });
 // Tells portable folders apart from each other and from the main app.
 fn portable_id() -> Option<String> {
@@ -150,12 +154,12 @@ fn models() -> Vec<Value> {
         let config = read_json(&basalt.join("basalt_config.json")).unwrap_or_default();
         for entry in fs::read_dir(basalt).into_iter().flatten().flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
-            if file.to_lowercase().ends_with(".basalt") && entry.path().is_file() {
+            if file.to_lowercase().ends_with(".basalt") && entry.path().is_file() && !boundary::skip(&entry.path()) {
                 let alias = config["models"]
                     .as_array()
                     .and_then(|a| a.iter().find(|m| m["model"].as_str().and_then(|s|Path::new(s).file_name())==entry.path().file_name()))
                     .and_then(|m| m["alias"].as_str());
-                list.push(json!({"engine":"Basalt-Ada","name":alias.unwrap_or(&file),"file":file}));
+                list.push(json!({"engine":"Basalt-Ada","name":alias.unwrap_or(&file),"file":file,"local":cfg!(windows)}));
             }
         }
     }
@@ -166,7 +170,7 @@ fn models() -> Vec<Value> {
                 && item.path().is_file()
                 && !boundary::skip(&item.path())
             {
-                list.push(json!({"engine":"llama.cpp","name":file,"file":file}));
+                list.push(json!({"engine":"llama.cpp","name":file,"file":file,"local":cfg!(windows)}));
             }
         }
     }
@@ -367,8 +371,16 @@ fn main() {
     );
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            uninstall::model_delete_info,
+            uninstall::delete_model,
+            uninstall::cancel_model_delete,
+            discover::discover_search,
+            discover::discover_files,
+            discover::discover_download,
+            discover::discover_cancel,
             connection::connection_info,
             connection::configure,
+            connection::configure_backup,
             connection::pick_path,
             connection::probe,
             adapters::models,

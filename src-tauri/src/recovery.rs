@@ -113,7 +113,7 @@ pub async fn list_backups() -> Result<Vec<Value>, String> {
             .into_iter()
             .map(|e| {
                 let at = e.modified.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
-                json!({"name": e.name, "at": at, "size": e.size})
+                json!({"name": e.name, "path": e.path, "at": at, "size": e.size})
             })
             .collect())
     })

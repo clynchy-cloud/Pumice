@@ -21,7 +21,7 @@ use windows_sys::Win32::System::{
 
 use crate::connection::path;
 fn required(key: &str) -> Result<std::path::PathBuf, String> {
-    path(key).ok_or_else(|| format!("Configure {key} in Settings > Connection."))
+    path(key).ok_or_else(|| format!("Configure {key} in Settings > Engine > Advanced paths."))
 }
 const MIB: u64 = 1024 * 1024;
 pub struct Job {
@@ -321,6 +321,16 @@ fn memory() -> Option<(u64, u64)> {
         .as_ref()?;
     let info = driver.device_by_index(0).ok()?.memory_info().ok()?;
     Some((info.used / MIB, info.total / MIB))
+}
+pub fn capacity() -> (u64, u64) {
+    let gpu = total().unwrap_or(0) * MIB;
+    // GlobalMemoryStatusEx writes a structure of the supplied size.
+    let ram = unsafe {
+        let mut info: MEMORYSTATUSEX = mem::zeroed();
+        info.dwLength = mem::size_of_val(&info) as u32;
+        if GlobalMemoryStatusEx(&mut info) != 0 { info.ullTotalPhys } else { 0 }
+    };
+    (gpu, ram)
 }
 fn ram() -> Option<u64> {
     // The API requires the complete, initialized structure size.
@@ -666,6 +676,32 @@ pub async fn quit(app: tauri::AppHandle, keep: bool) -> Result<(), String> {
     Ok(())
 }
 
+// Serialize the final check and removal with managed launch, switch and reattachment.
+pub(crate) fn with_idle_model<T>(
+    file: &str,
+    action: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let mut manager = MANAGER.try_lock()
+        .map_err(|_| "Engine busy. Retry after the current operation.")?;
+    if crate::adapters::endpoint().is_some() {
+        // An API model ID alone cannot establish which local file is in use.
+        if crate::adapters::status()?["file"].is_string() {
+            return Err(crate::uninstall::IN_USE.into());
+        }
+    } else {
+        manager.discover();
+    }
+    if let Some(p) = manager.running.as_ref() {
+        crate::uninstall::check_active(file, Some(&p.file))?;
+    } else if listener::listener().is_some() {
+        // The listener may have started after initial discovery.
+        if !matches!(transport::identify(), Some((_, _, false))) {
+            return Err(crate::uninstall::IN_USE.into());
+        }
+    }
+    action()
+}
+
 pub fn current_kind() -> Option<crate::adapters::Kind> {
     if let Some(k) = crate::adapters::endpoint() {
         return Some(k);
@@ -688,6 +724,7 @@ pub fn require_running() -> Result<(), String> {
 pub async fn control(file: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(k) = crate::adapters::endpoint() {
+            let _guard = MANAGER.lock().map_err(|_| "Manager unavailable")?;
             return crate::adapters::change(k, file);
         }
         MANAGER

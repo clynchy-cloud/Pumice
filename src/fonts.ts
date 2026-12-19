@@ -1,0 +1,6 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/space-grotesk'
+import '@fontsource-variable/outfit'
+import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/newsreader'
+import '@fontsource-variable/jetbrains-mono'

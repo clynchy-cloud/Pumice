@@ -1,4 +1,5 @@
 import {type Chat, formatChatMarkdown, formatChatJson, compactSplit, limit, type Turn} from './protocol'
+import {savedFile} from './preferences'
 import {refreshCacheNotice} from './cacheNotice'
 import {hydrateChat, get, ui, title, active, saveIfPersistent, branchesDrawer, tempBadge, findBtn, branchBtn, branchCount, send, draft, steerBtn, effort, compactBtn, exportMdBtn, exportJsonBtn, state, thread, latest, messages, finder} from './state'
 import {invoke} from './ipc'
@@ -18,13 +19,14 @@ import {openDrawer, openFormModal, ask} from './dialogs'
 
 export async function exportSingleChat(chat:Chat,format:'md'|'json'){
   const result=get('result')
+  result.title=''
   ui.resultDirty=true
   result.textContent=`Exporting .${format}…`
   try{
     if(chat._lazy)await hydrateChat(chat)
     const content=format==='md'?formatChatMarkdown(chat,title(chat)):formatChatJson(chat,title(chat))
     const path=await invoke<string>('export_chat',{name:title(chat),ext:format,content})
-    result.textContent='Exported '+path
+    savedFile(result,'Exported',path)
     toast('Chat exported',path,'ok')
   }catch(e){
     const msg=String(e)

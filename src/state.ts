@@ -7,7 +7,7 @@ import {invoke} from './ipc'
 import {ThreadFinder} from './find'
 import {ensureTree} from './tree'
 
-export type Model = {engine:string, name:string, file:string}
+export type Model = {engine:string, name:string, file:string, local?:boolean, storageOnly?:boolean}
 export const get = <T extends HTMLElement=HTMLElement>(id:string) => document.getElementById(id) as T
 export const draft = get<HTMLTextAreaElement>('draft')
 export const search = get<HTMLInputElement>('search')
@@ -32,17 +32,17 @@ export const preferences = get('preferences')
 export const citeModal = get<HTMLDialogElement>('citeModal')
 export const toolApprovalModal = get<HTMLDialogElement>('toolApprovalModal')
 export const kbPill = get<HTMLButtonElement>('kbPill')
-export const fields = ['temperature','topP','topK'] as const
+export const fields = ['temperature','topP','topK','presencePenalty'] as const
 export const defaults = {
   maxOutput:defaultOutput,revision:0, collapsed:false, selected:'', active:'', chats:[] as Chat[],
   folders:[] as Folder[], prompts:structuredClone(defaultPrompts) as PromptTemplate[],
   effort:'High', system:'', workspaceDir:'',
   agentEnabled:false, agentMaxSteps:6,
   autoCompact:true, notifications:true, sound:true,
-  appearance:defaultAppearance, shortcut:'Ctrl+Alt+B', sttCommand:'', ttsCommand:'',
+  appearance:defaultAppearance, coldNotice:true, shortcut:'Ctrl+Alt+P', sttCommand:'', ttsCommand:'',
   backupHours:24, backupKeep:10,
-  direct:{temperature:0.7,topP:0.8,topK:20},
-  thinking:{temperature:1,topP:0.95,topK:20}
+  direct:{temperature:0.7,topP:0.8,topK:20,presencePenalty:1.5},
+  thinking:{temperature:1,topP:0.95,topK:20,presencePenalty:0}
 }
 export const state=structuredClone(defaults)
 
@@ -147,3 +147,5 @@ export function releaseChat(chat:Chat){
 }
 export const active=()=>state.chats.find(c=>c.id===state.active)
 export const title=(c:Chat)=>c.title||c._preview||c.turns[0]?.text.trim().slice(0,64)||c.draft.trim().slice(0,64)||c.files[0]?.name||(c.temp?'Temporary chat':'New chat')
+
+

@@ -6,6 +6,10 @@ The MIT grant in LICENSE covers original Pumice work. Third-party components ret
 
 The project uses the supplied Pumice stone mark (pumice.png), squircle icons and installer artwork (src-tauri/icons), and inline controls and contours (src/art.ts). The Windows ICO includes dedicated small frames. Preserve the original ICO when regenerating other icon sizes. No third-party icon pack is required.
 
+## Fonts
+
+Binaries include Inter, Space Grotesk, Outfit, Bricolage Grotesque, Newsreader and JetBrains Mono under the SIL Open Font License 1.1. Their notices are in the license inventory.
+
 ## Software components
 
 See [the license inventory](src-tauri/THIRD_PARTY_LICENSES.txt) in the source tree, or THIRD_PARTY_LICENSES.txt beside the executable. Keep it with binary distributions. The inventory includes the Windows Rust dependency tree, frontend runtime packages, WebView2 loader notices and installer notices. It also includes some build-time components and alternative license options.

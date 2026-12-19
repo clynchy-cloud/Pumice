@@ -21,7 +21,7 @@ export function refreshCacheNotice(){
   const chat=active()
   const engine=running()
   banner.hidden=true
-  if(!engine||!chat?.turns.length||chat._lazy||busy())return
+  if(!state.coldNotice||!engine||!chat?.turns.length||chat._lazy||busy())return
   // Compaction rebuilds the tree without creation dates. Retained replies still carry old totals.
   const compacted=chat.compaction&&!chat.nodes?.[chat.leafId??'']?.createdAt
   const tokens=compacted?chat.compaction!.afterTokens:chat.turns.at(-1)?.total??estimate(chat)

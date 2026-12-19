@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added Discover, which searches Hugging Face for GGUF files and downloads them with resume.
+- Added uninstall for local model files, with a confirmation that lists every file to be deleted.
+- Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
+- Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.
+- Changed the default shortcut for new workspaces to Ctrl+Alt+P.
+
 ## 0.1.0-beta.1
 
 First public beta candidate for Windows x64.

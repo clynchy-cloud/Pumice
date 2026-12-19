@@ -95,30 +95,129 @@
   </section>
   <footer class="metrics"><span data-icon="pulse"></span><span id="speed">— tok/s</span><span id="latency">TTFT —</span><span id="usage">— / 128K</span><button id="compact" hidden title="Summarize older turns and free context">Compact</button><span id="mtp" hidden title="Speculative token acceptance"></span><span id="vram">VRAM —</span><span id="ram">RAM —</span></footer>
 </main>
-<div id="picker" popover><h2>Local models</h2><div id="catalog"></div><small>Choose a model, then click Launch.</small></div>
+<div id="picker" popover><div class="pickerTop"><h2>Local models</h2><button id="discoverOpen" aria-controls="discover" aria-expanded="false"><span data-icon="search"></span>Discover</button></div><div id="catalog"></div><small>Choose a model, then click Launch.</small></div>
+<div id="discover" role="complementary" aria-label="Discover models" hidden>
+  <header>Discover <span>Hugging Face</span><button id="discoverClose" data-icon="close" aria-label="Close Discover and pause downloads"></button></header>
+  <div id="hubSearch">
+    <form id="hubForm">
+      <input id="hubQuery" type="search" required maxlength="150" placeholder="Search GGUF models" aria-label="Search Hugging Face" autocomplete="off" spellcheck="false">
+      <button class="hubPrimary"><span data-icon="search"></span>Search</button>
+    </form>
+    <div id="hubSort" role="group" aria-label="Sort by">
+      <button data-sort="downloads" aria-pressed="true">Downloads</button>
+      <button data-sort="lastModified" aria-pressed="false">Updated</button>
+      <button data-sort="likes" aria-pressed="false">Likes</button>
+    </div>
+  </div>
+  <div id="hubHeading" hidden>
+    <button id="hubBack">‹ Results</button>
+    <strong id="hubRepo"></strong>
+    <small id="hubHardware"></small>
+  </div>
+  <div id="hubList">
+    <div id="hubResults">
+      <div class="hubEmpty">
+        <span data-icon="layers"></span>
+        <strong>Find a local model</strong>
+        <small>Search public GGUF repositories, compare file sizes and check hardware fit before downloading.</small>
+      </div>
+    </div>
+    <div id="hubFiles" role="group" aria-label="Choose a file" hidden></div>
+  </div>
+  <div id="hubActions" hidden>
+    <strong id="hubSelected"></strong>
+    <small id="hubDestination"></small>
+    <small id="hubFallback" hidden>GGUF folder unset. Saving to Basalt models. Configure GGUF in Settings › Engine for llama.cpp discovery.</small>
+    <div id="hubButtons">
+      <button class="hubPrimary" id="hubDownload"><span data-icon="download"></span>Download</button>
+      <button id="hubRemove" hidden><span data-icon="trash"></span>Uninstall</button>
+      <button id="hubCopy">Copy URL</button>
+    </div>
+    <div id="hubTransfer" hidden>
+      <progress id="hubProgress" max="1" value="0" aria-label="Download progress"></progress>
+      <small id="hubRate"></small>
+    </div>
+  </div>
+  <div id="hubFeedback">
+    <span id="hubStatus" role="status">Search sends your query to Hugging Face. Closing Discover pauses transfers.</span>
+    <button id="hubCancel" hidden>Cancel</button>
+  </div>
+</div>
 <div id="preferences" role="complementary" aria-label="Settings" hidden>
-  <header>Settings<button data-icon="close" title="Close settings"></button></header>
-  <button id="connectionOpen">Engine &amp; storage settings</button>
-  <h2>Appearance</h2>
-  <label>Theme<select id="theme"></select></label>
-  <div id="accents" class="accent-row" role="group" aria-label="Accent color"></div>
-  <label>Custom accent<span class="accent-row"><input id="accentPick" type="color" aria-label="Pick accent color"><input id="accentHex" maxlength="7" spellcheck="false" placeholder="#ffa472" aria-label="Accent hex"></span></label>
-  <label>Font<input id="fontFamily" list="fonts" maxlength="80" spellcheck="false"></label>
-  <datalist id="fonts"><option>Segoe UI</option><option>Calibri</option><option>Verdana</option><option>Georgia</option><option>Cambria</option><option>Consolas</option><option>Cascadia Code</option></datalist>
-  <label><span>Text size <output id="chatSizeOut"></output></span><input id="chatSize" type="range" min="12" max="22" step="1"></label>
-  <label><span>Chat width <output id="chatWidthOut"></output></span><input id="chatWidth" type="range" min="600" max="1400" step="20"></label>
-  <h2>Generation defaults</h2>
+  <header>Settings<button id="settingsClose" data-icon="close" aria-label="Close settings" title="Close settings (Ctrl+Esc)"></button></header>
+  <div role="tablist" aria-label="Settings categories">
+    <button role="tab" id="tabEngine" aria-controls="pageEngine">Engine</button>
+    <button role="tab" id="tabGeneration" aria-controls="pageGeneration">Generation</button>
+    <button role="tab" id="tabLook" aria-controls="pageLook">Look</button>
+    <button role="tab" id="tabContext" aria-controls="pageContext">Context</button>
+    <button role="tab" id="tabSystem" aria-controls="pageSystem">System</button>
+    <button role="tab" id="tabBackups" aria-controls="pageBackups">Backups</button>
+  </div>
+  <div id="settingsScroll">
+    <div class="settingsPage" id="pageEngine" role="tabpanel" aria-labelledby="tabEngine" hidden>
+  <form id="connectionForm">
+    <h2>Backend</h2>
+    <details id="backendMenu">
+    <summary>Choose backend</summary>
+    <select id="backend" aria-label="Backend" name="kind">
+      <option value="managed">Local binaries</option>
+      <option value="basalt">Basalt server</option><option value="strata">Strata server</option>
+      <option value="llama">llama.cpp · llama-server</option><option value="studio">LM Studio</option>
+      <option value="ollama">Ollama</option><option value="compatible">OpenAI compatible</option>
+    </select>
+    </details>
+    <div id="managedFields">
+      <small class="hint">Launch Basalt-Ada, Strata or llama.cpp from the model picker.</small>
+      <details><summary>Advanced paths</summary><div id="localPaths"></div></details>
+    </div>
+    <div id="endpointFields">
+      <label>Server URL<input name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
+      <label>API key<input id="serverSecret" type="password" autocomplete="off" placeholder="Optional · Windows Credential Manager"></label>
+      <label class="toggle">Remove saved key<input id="clearSecret" type="checkbox"></label>
+      <label>Fallback context<input name="context" type="number" min="256" max="16777216" placeholder="4096"></label>
+      <p>Remote servers receive chat content, attachments, memory and retrieved text. Only connect to a trusted server.</p>
+    </div>
+    <button class="primary" type="submit">Save connection</button>
+    <small id="connectionFeedback" role="status">Changes apply next launch.</small>
+    <h2>Local discovery</h2>
+    <button type="button" id="detectServers">Detect local servers</button>
+    <div id="detected" role="status"></div>
+  </form>
+    </div>
+    <div class="settingsPage" id="pageGeneration" role="tabpanel" aria-labelledby="tabGeneration" hidden>
+  <h2>Sampling</h2>
   <label>Max output<input id="maxOutput" type="number" min="1" max="32768" step="1" title="1–32,768 tokens, including thinking"></label>
   <label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.01"></label>
   <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
   <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>
-  <label for="preset">New chat preset<select id="preset"><option>Custom</option><option>Default</option><option>Concise</option><option>Developer</option></select></label>
-  <label for="system">System prompt for new chats</label><textarea id="system" rows="3" placeholder="Optional instructions"></textarea>
-  <h2>Context &amp; alerts</h2>
+  <label>Presence penalty<input id="presencePenalty" type="number" min="-2" max="2" step="0.1"></label>
+  <h2>New chat preset</h2>
+  <select aria-label="Preset" id="preset"><option>Custom</option><option>Default</option><option>Concise</option><option>Developer</option></select>
+  <label for="system">System prompt</label><textarea id="system" rows="6" placeholder="Optional instructions"></textarea>
+    </div>
+    <div class="settingsPage" id="pageLook" role="tabpanel" aria-labelledby="tabLook" hidden>
+  <h2>Theme</h2>
+  <div id="theme" role="group" aria-label="Theme"></div>
+  <h2>Accent</h2>
+  <div id="accents" class="accent-row" role="group" aria-label="Accent color"></div>
+  <label>Custom accent<span class="accent-row"><input id="accentPick" type="color" aria-label="Pick accent color"><input id="accentHex" maxlength="7" spellcheck="false" placeholder="#ffa472" aria-label="Accent hex"></span></label>
+  <h2>Typography</h2>
+  <label>Font<input id="fontFamily" list="fonts" maxlength="80" spellcheck="false"></label>
+  <datalist id="fonts"><option>Inter</option><option>Space Grotesk</option><option>Outfit</option><option>Bricolage Grotesque</option><option>Newsreader</option><option>JetBrains Mono</option><option>Segoe UI</option><option>Calibri</option><option>Verdana</option><option>Georgia</option><option>Cambria</option><option>Consolas</option><option>Cascadia Code</option></datalist>
+  <label><span>Text size <output id="chatSizeOut"></output></span><input id="chatSize" type="range" min="12" max="22" step="1"></label>
+  <label><span>Chat width <output id="chatWidthOut"></output></span><input id="chatWidth" type="range" min="600" max="1400" step="20"></label>
+    </div>
+    <div class="settingsPage" id="pageContext" role="tabpanel" aria-labelledby="tabContext" hidden>
+  <h2>Conversation</h2>
   <label class="toggle"><span>Auto-compact at 90%</span><input id="autoCompact" type="checkbox"></label>
   <small class="hint">Summarizes older turns at 90% context. Originals archive locally.</small>
+  <label class="toggle"><span>Cold KV notice</span><input id="coldNotice" type="checkbox"></label>
+  <small class="hint">Warn when a chat of 16K+ tokens may need a full prefill.</small>
+  <h2>Alerts</h2>
   <label class="toggle"><span>Desktop notifications</span><input id="notifications" type="checkbox"></label>
   <label class="toggle"><span>Completion chime</span><input id="sound" type="checkbox"></label>
+    </div>
+    <div class="settingsPage" id="pageSystem" role="tabpanel" aria-labelledby="tabSystem" hidden>
   <h2>Desktop</h2>
   <label>Quick chat shortcut<input id="shortcut" readonly placeholder="Off" title="Press a key combination. Backspace turns it off."></label>
   <small id="shortcutStatus" class="hint" role="status"></small>
@@ -131,14 +230,31 @@
   <label class="stack">Voice input command<input id="sttCommand" spellcheck="false" placeholder="Blank uses Windows speech"></label>
   <label class="stack">Read aloud command<input id="ttsCommand" spellcheck="false" placeholder="Blank uses a Windows voice"></label>
   <small class="hint">Optional local programs. {wav} is the audio file, for example <code>whisper-cli.exe -m model.bin -nt -np -f {wav}</code> or <code>piper.exe -m voice.onnx -f {wav}</code>.</small>
-  <h2>Local storage</h2>
-  <label>Automatic backup<select id="backupHours"><option value="0">Off</option><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="24">Daily</option><option value="168">Weekly</option></select></label>
-  <label>Automatic copies to keep<input id="backupKeep" type="number" min="1" max="100" step="1"></label>
+    </div>
+    <div class="settingsPage" id="pageBackups" role="tabpanel" aria-labelledby="tabBackups" hidden>
+  <div id="backupHome">
+    <h2>Destination</h2>
+    <div id="backupPath"></div>
+    <button id="saveFolder" disabled>Save folder</button>
+    <small id="folderStatus" role="status"></small>
+    <h2>Schedule</h2>
+  <select aria-label="Automatic backup" id="backupHours"><option value="0">Off</option><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="24">Daily</option><option value="168">Weekly</option></select>
+  <label>Copies to keep<input id="backupKeep" type="number" min="1" max="100" step="1"></label>
   <small id="backupStatus" class="hint" role="status"></small>
-  <button id="backup"><span data-icon="download"></span>Back up workspace</button>
+  <h2>Workspace</h2>
+  <button class="primary" id="backup"><span data-icon="download"></span>Back up workspace</button>
   <div class="exportrow"><button id="exportMd" title="Export active chat as Markdown">Export .md</button><button id="exportJson" title="Export active chat as JSON">Export .json</button></div>
   <button id="restoreOpen">Restore a backup…</button>
   <small id="result" role="status">Backup folder</small>
+  </div>
+  <div id="restoreView" hidden>
+    <button id="restoreClose">‹ Back</button>
+    <h2>Restore a backup</h2>
+    <p>This replaces your chats and settings. The current workspace is saved first.</p>
+    <div id="restoreList"></div>
+  </div>
+    </div>
+  </div>
 </div>
 <div id="preview" role="complementary" aria-label="HTML Preview" hidden>
   <header>
@@ -386,40 +502,22 @@
   <p id="quitStatus" role="status" hidden></p>
   <button id="quitCancel" autofocus>Cancel</button>
 </dialog>
-<dialog id="restoreModal" aria-labelledby="restoreTitle">
-  <h3 id="restoreTitle">Restore a backup</h3>
-  <p>This replaces your chats and settings. The current workspace is saved first and appears in this list.</p>
-  <div id="restoreList"></div>
-  <button id="restoreClose">Close</button>
+<dialog id="removeModel" aria-labelledby="removeTitle" aria-describedby="removeWarning">
+  <h3 id="removeTitle">Delete local model?</h3>
+  <p id="removeWarning">This permanently deletes the files listed below. This cannot be undone.</p>
+  <strong id="removeName" dir="ltr"></strong>
+  <div id="removePath" dir="ltr"></div>
+  <div id="removeSize"></div>
+  <div id="removeParts"></div>
+  <footer>
+    <button id="removeCancel" autofocus>Cancel</button>
+    <button id="removeConfirm">Delete model</button>
+  </footer>
 </dialog>
 <dialog id="action"><form method="dialog"><h3></h3><input aria-label="Chat name" maxlength="120"><p></p><footer><button value="cancel" type="button">Cancel</button><button value="ok">Save</button></footer></form></dialog>
 <div id="toasts" aria-live="polite"></div>
 <div id="engineError" role="alert" hidden></div>
 <div id="error" role="alert" hidden></div>
 <script type="module" src="/src/main.ts"></script>
-<dialog id="connection" aria-labelledby="connectionTitle">
-  <form id="connectionForm">
-    <small>CONNECTION</small><h2 id="connectionTitle">Choose your engine</h2>
-    <p>Connect a server or launch locally. Models stay unloaded until you choose one.</p>
-    <div id="detected"></div>
-    <label>Backend<select name="kind">
-      <option value="managed">Local binaries · Basalt / Strata / llama.cpp</option>
-      <option value="basalt">Basalt server</option><option value="strata">Strata server</option>
-      <option value="llama">llama.cpp · llama-server</option><option value="studio">LM Studio</option>
-      <option value="ollama">Ollama</option><option value="compatible">OpenAI compatible</option>
-    </select></label>
-    <div id="localPaths"></div>
-    <div id="endpointFields">
-      <label>Server URL<input name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
-      <label>API key<input id="serverSecret" type="password" autocomplete="off" placeholder="Optional · Windows Credential Manager"></label>
-      <label>Remove saved key<input id="clearSecret" type="checkbox"></label>
-      <label>Fallback context<input name="context" type="number" min="256" max="16777216" placeholder="4096"></label>
-      <p>Remote servers receive chat content, attachments, memory and retrieved text. Only connect to a trusted server.</p>
-    </div>
-    <div id="backupPath"></div>
-    <p id="connectionFeedback" role="status">Changes apply next launch.</p>
-    <div class="connectionActions"><button type="button" id="connectionLater">Close</button><button type="submit">Save connection</button></div>
-  </form>
-</dialog>
 </body>
 </html>

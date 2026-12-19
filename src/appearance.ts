@@ -32,11 +32,20 @@ export function onAccent(hex:string){
   })
   return 0.2126*r+0.7152*g+0.0722*b>0.18?'#20170e':'#ffffff'
 }
+const bundledFonts:Record<string,string>={
+  'Inter':"'Inter Variable', 'Inter', 'Segoe UI', sans-serif",
+  'Space Grotesk':"'Space Grotesk Variable', 'Space Grotesk', 'Segoe UI', sans-serif",
+  'Outfit':"'Outfit Variable', 'Outfit', 'Segoe UI', sans-serif",
+  'Bricolage Grotesque':"'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Segoe UI', sans-serif",
+  'Newsreader':"'Newsreader Variable', 'Newsreader', Georgia, serif",
+  'JetBrains Mono':"'JetBrains Mono Variable', 'JetBrains Mono', Consolas, monospace"
+}
 export function applyAppearance(a:Appearance){
   const {page,rail,surface,hover}=themes[a.theme]
+  const font=bundledFonts[a.font]??`"${a.font.replace(/["\\]/g,'')}",'Segoe UI',sans-serif`
   const vars={
     page,rail,surface,hover,accent:a.accent,'on-accent':onAccent(a.accent),
-    font:`"${a.font.replace(/["\\]/g,'')}",'Segoe UI',sans-serif`,
+    font,
     'chat-size':a.size+'px',measure:a.width+'px'
   }
   for(const [name,value] of Object.entries(vars))document.documentElement.style.setProperty('--'+name,value)

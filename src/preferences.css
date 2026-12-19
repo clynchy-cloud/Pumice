@@ -1,0 +1,90 @@
+#preferences{
+  --pad:20px;
+  --tint:color-mix(in srgb,var(--accent) 10%,var(--rail));
+  --rim:color-mix(in srgb,var(--accent) 38%,var(--line));
+  display:flex;flex-direction:column;flex:0 0 clamp(294px,28vw,352px);
+  min-width:0;height:100%;background:var(--rail);border-left:1px solid var(--line);
+  font-size:13px;color:var(--soft)
+}
+#preferences header{flex:none;height:58px;padding:0 12px 0 var(--pad);font-size:17px;font-weight:600;color:var(--text);letter-spacing:-.3px}
+#preferences [role=tablist]{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 var(--pad) 4px;
+  border:1px solid var(--line);background:var(--page);border-radius:14px;padding:4px
+}
+#preferences button{font-size:12px;gap:6px;line-height:1.4;font-weight:500;padding:8px 10px}
+#preferences [role=tab]{padding:7px 2px;color:var(--muted);border:1px solid transparent}
+#preferences button:enabled:hover{background:var(--hover);color:var(--text)}
+#preferences :is([role=tablist],.choiceGrid,#theme) button:is([aria-selected=true],[aria-pressed=true]):not(.swatch){
+  color:var(--accent);background:var(--tint);border-color:var(--rim);font-weight:600
+}
+#settingsScroll{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:0 var(--pad) 24px}
+#preferences h2{margin:24px 0 12px;font-size:10.5px;letter-spacing:1.4px;color:var(--muted)}
+#preferences label{justify-content:space-between;gap:8px;margin:12px 0;line-height:1.5}
+#preferences :is(input,textarea){
+  padding:8px 10px;border:1px solid var(--edge);border-radius:9px;background:var(--surface);
+  color:var(--text);text-overflow:ellipsis;width:100%;line-height:1.45
+}
+#preferences :is(input,textarea):focus-visible{border-color:var(--rim);outline:1px solid var(--rim)}
+#preferences input[type=number]{width:95px;font-variant-numeric:tabular-nums}
+#preferences input[type=number]::-webkit-inner-spin-button{appearance:none}
+#preferences textarea{resize:vertical;min-height:100px;max-height:50vh}
+#preferences :is(small,p,#detected){display:block;margin:8px 0 12px;color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+#preferences small:empty{display:none}
+#preferences .toggle{cursor:pointer;min-height:32px;margin:10px 0}
+#preferences .toggle+small{margin-top:-5px}
+#preferences input[type=checkbox]{
+  appearance:none;flex:none;width:34px;height:20px;border-radius:20px;cursor:pointer;
+  background:var(--hover);display:flex;align-items:center;padding:0 3px
+}
+#preferences input[type=checkbox]::after{content:'';width:13px;height:13px;border-radius:50%;background:var(--soft)}
+#preferences input[type=checkbox]:checked{background:var(--accent);border-color:transparent}
+#preferences input[type=checkbox]:checked::after{transform:translateX(13px);background:var(--on-accent)}
+#preferences :is(.choiceGrid,#theme){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#preferences :is(.choiceGrid,#theme) button,#preferences :is(#saveFolder,#detectServers,#restoreOpen,#detected button,#localPaths button,#backupPath button){
+  background:var(--surface);border:1px solid var(--line)
+}
+#preferences :is(.choiceGrid,#theme) button:enabled:hover,#preferences :is(#saveFolder,#detectServers,#restoreOpen,#detected button,#localPaths button,#backupPath button):hover{border-color:var(--rim);background:var(--hover)}
+#preferences :is(#theme,#connectionForm .choiceGrid) button:first-child,#backupHours+.choiceGrid button:first-child{grid-column:span 2}
+#preferences #theme button{justify-content:flex-start;padding-left:14px}
+#theme button::before{content:'';border-radius:50%;width:10px;height:10px;background:var(--chip)}
+#preferences .primary{background:var(--accent);color:var(--on-accent);width:100%;font-weight:600;margin-top:6px}
+#preferences .primary:enabled:hover{background:color-mix(in srgb,var(--accent) 92%,white);color:var(--on-accent)}
+#preferences :is(#saveFolder,#detectServers,#restoreOpen,#detected button){width:100%;margin-top:8px;overflow-wrap:anywhere}
+#preferences :is(.stack,#localPaths label,#backupPath label,#endpointFields label:not(.toggle)){align-items:stretch;flex-direction:column;gap:6px}
+#preferences #endpointFields input{width:100%}
+#preferences #endpointFields input[type=checkbox]{width:34px}
+#preferences :is(#localPaths,#backupPath) span{display:flex;gap:6px}
+#preferences :is(#localPaths,#backupPath) button{flex:none}
+#backendMenu>summary{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 13px;background:var(--surface);color:var(--text);border:1px solid var(--edge);border-radius:10px
+}
+#backendMenu>summary::after{content:'';width:6px;height:6px;transform:rotate(45deg);border:solid var(--accent);border-width:0 1.5px 1.5px 0;margin-bottom:3px}
+#backendMenu[open]>summary::after{transform:rotate(225deg);margin:3px 0 0}
+#backendMenu>summary:hover,#backendMenu[open]>summary{border-color:var(--rim)}
+#backendMenu .choiceGrid,#localPaths{max-height:none;overflow:visible;white-space:normal;border:0;padding:0}
+#backendMenu .choiceGrid{margin-top:8px}
+#managedFields summary{width:100%;border:0;border-radius:0;cursor:pointer;padding:12px 0;color:var(--soft);border-top:1px solid var(--line)}
+#preferences summary::marker{color:var(--accent)}
+#preferences summary:hover,#preferences output,#preferences #restoreClose{color:var(--accent)}
+#preferences #restoreClose{margin:14px 0 0;padding:6px 8px}
+#preferences #restoreClose+h2{margin-top:14px}
+#preferences .restore-row small{margin:2px 0 0}
+#preferences :is(#result[title]:not([title=""]),#backupStatus span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#preferences #accents{justify-content:space-between;gap:4px;padding:4px}
+#preferences #accents .swatch{background:var(--swatch);padding:0}
+#preferences #accentHex{width:86px;font-family:Consolas,monospace}
+#preferences #accentPick{width:34px;height:34px;padding:3px;cursor:pointer}
+#preferences input:is(#fontFamily,#shortcut){width:54%}
+#preferences input[type=range]{accent-color:var(--accent);width:48%;padding:0;border:none;cursor:pointer}
+#preferences code{font:11px Consolas,monospace;color:var(--soft)}
+@media(max-width:980px){
+  #preferences{--pad:14px}
+  body:has(#preferences:not([hidden])) aside{display:none}
+}
+@media(max-width:600px){
+  body:has(#preferences:not([hidden])){flex-direction:column}
+  #preferences{width:100%;flex-basis:56%;border-top:1px solid var(--line)}
+  #preferences header{height:38px}
+  body:has(#preferences:not([hidden])) main{min-height:0;overflow:auto;width:100%}
+}

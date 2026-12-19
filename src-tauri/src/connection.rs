@@ -92,6 +92,27 @@ pub async fn probe() -> Result<Vec<Value>, String> {
     .await
     .map_err(|e| e.to_string())?
 }
+// Saving the backup destination must not rewrite engine fields or credentials.
+#[tauri::command]
+pub fn configure_backup(folder: String) -> Result<(), String> {
+    let path = data().join("connections.json");
+    let mut config = if path.try_exists().map_err(|e| e.to_string())? {
+        crate::read_json(&path).ok_or("Cannot read connection settings")?
+    } else {
+        json!({"kind":"managed"})
+    };
+    let object = config.as_object_mut().ok_or("Invalid connection settings")?;
+    let folder = folder.trim();
+    if folder.is_empty() {
+        object.remove("backup");
+    } else if std::path::Path::new(folder).is_absolute() {
+        object.insert("backup".into(), json!(folder));
+    } else {
+        return Err("Use an absolute backup path".into());
+    }
+    crate::tools::write_atomic(&path, &config)
+}
+
 #[tauri::command]
 pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(), String> {
     let kind = config["kind"].as_str().ok_or("Choose an engine")?;
@@ -131,7 +152,7 @@ pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(
     if let Some(url) = clean["url"].as_str() {
         let key = secret.as_deref().unwrap_or("").trim();
         crate::credentials::save(url, key, clear)?;
-        let old = adapters::settings();
+        let old = crate::read_json(&data().join("connections.json")).unwrap_or_default();
         clean["auth"] =
             json!(!clear && (!key.is_empty() || old["url"] == url && old["auth"] == true));
     }

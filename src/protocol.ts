@@ -58,7 +58,7 @@ export type Chat={
   skillIds?:string[],projectId?:string|null,memoryMode?:'all'|'custom'|'none',memoryIds?:string[],
   contextFiles?:string[]
 }
-export type Sampling={temperature:number,topP:number,topK:number}
+export type Sampling={temperature:number,topP:number,topK:number,presencePenalty?:number}
 export let limit=131072
 export function setContext(value?:number){
   limit=value&&Number.isSafeInteger(value)&&value>=256?value:131072
@@ -108,6 +108,7 @@ export function makeRequest(
   }
   return {model,messages,...(basalt?{session_id:chat.id}:{}),
     temperature:sampling.temperature,top_p:sampling.topP,top_k:sampling.topK,
+    ...(typeof sampling.presencePenalty==='number'&&Number.isFinite(sampling.presencePenalty)?{presence_penalty:sampling.presencePenalty}:{}),
     reasoning_effort:effort==='Off'?'none':effort.toLowerCase(),
     ...(effort==='Off'?{chat_template_kwargs:{enable_thinking:false}}:{}),
     stream:true,stream_options:{include_usage:true}}

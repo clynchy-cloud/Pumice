@@ -14,7 +14,7 @@ These results describe one Windows x64 beta validation environment. A passing fi
 
 ## Operating limits
 
-Managed launchers share 127.0.0.1:8080. Select one at a time. **Keep running** leaves the model resident across restart. **Unload** requests release and graceful shutdown of managed processes. For a verified externally launched server, unloading may leave the listener open. Stop it with its own controls before switching. If identity cannot be verified, the client refuses process control.
+Managed launchers share 127.0.0.1:8080. Select one at a time. **Keep running** leaves the model resident across restart. If Pumice crashes, the engine also keeps running, because Pumice does not close it on a crash. **Unload** requests release and graceful shutdown of managed processes. For a verified externally launched server, unloading may leave the listener open. Stop it with its own controls before switching. If identity cannot be verified, the client refuses process control.
 
 Endpoint mode accepts loopback HTTP or HTTPS (including remote HTTPS endpoints). Use a server root or OpenAI API base such as http://127.0.0.1:8080/v1. Supply credentials separately. Configure the actual loaded context when automatic detection is unavailable. A model's advertised maximum can exceed the active server limit.
 
