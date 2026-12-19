@@ -536,7 +536,7 @@ impl State {
         mem::replace(&mut self.running, next)
     }
     fn report(&self, pid: Option<u32>) -> Value {
-        json!({"busy":self.changing,"pid":pid,
+        json!({"busy":self.changing,"releasing":self.releasing.is_some(),"pid":pid,
             "attached":self.running.as_ref().is_some_and(|p|!matches!(p.owner,Owner::Spawned(..))),
             "file":self.running.as_ref().map(|p|&p.file),"id":self.running.as_ref().and_then(|p|p.id.as_ref())})
     }
@@ -786,41 +786,49 @@ pub fn retain_for_update() -> Result<(), String> {
     Ok(())
 }
 
-pub fn needs_prompt() -> bool {
+// Runs on the main thread when the window closes, so it makes no requests.
+pub fn holds_model() -> bool {
     if let Some(k) = crate::adapters::endpoint() {
         use crate::adapters::EngineAdapter;
-        return k.capabilities()["unload"] == true && crate::adapters::running().is_ok();
+        return k.capabilities()["unload"] == true
+            && crate::adapters::status().map_or(true, |s| s["busy"] == true || s["id"].is_string());
     }
-    MANAGER.state().map_or(true, |s| {
-        s.running.is_some() || s.releasing.is_some() || s.changing
+    MANAGER.state().map_or(true, |mut s| {
+        s.changing || s.releasing.is_some() || s.running.as_mut().is_some_and(|p| p.owner.alive())
     })
 }
 #[tauri::command]
 pub async fn quit(app: tauri::AppHandle, keep: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let _operation = MANAGER.operation()?;
-        if let Some(k) = crate::adapters::endpoint() {
-            return if keep {
-                Ok(())
-            } else {
-                crate::adapters::change(k, None)
-            };
+        if !keep {
+            return change(&app, None).map(|_| app.exit(0));
         }
-        if keep {
+        let _operation = MANAGER.operation()?;
+        if crate::adapters::endpoint().is_none() {
             let mut state = MANAGER.state()?;
             if let Some(engine) = &state.running {
                 engine.keep()?
             }
             state.set(None);
-            Ok(())
-        } else {
-            MANAGER.change(None)
         }
+        // Tauri removes the tray icon on the way out.
+        app.exit(0);
+        Ok(())
     })
     .await
-    .map_err(|e| e.to_string())??;
-    app.exit(0);
-    Ok(())
+    .map_err(|e| e.to_string())?
+}
+// Tray updates wait for the main thread, so they stay outside the engine locks.
+fn change(app: &tauri::AppHandle, file: Option<String>) -> Result<(), String> {
+    crate::desktop::tray_busy(app, file.is_none());
+    let result = MANAGER.operation().and_then(|_operation| match crate::adapters::endpoint() {
+        Some(k) => crate::adapters::change(k, file),
+        None => MANAGER.change(file),
+    });
+    if let Ok(status) = snapshot() {
+        crate::desktop::tray_status(app, &status);
+    }
+    result
 }
 
 // Serialize the final check and removal with managed launch, switch and reattachment.
@@ -874,39 +882,38 @@ pub fn require_running() -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-pub async fn control(file: Option<String>) -> Result<(), String> {
+pub async fn control(app: tauri::AppHandle, file: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || change(&app, file))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn inspect(app: tauri::AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let _operation = MANAGER.operation()?;
-        if let Some(k) = crate::adapters::endpoint() {
-            return crate::adapters::change(k, file);
-        }
-        MANAGER.change(file)
+        let status = snapshot()?;
+        crate::desktop::tray_status(&app, &status);
+        Ok(status)
     })
     .await
     .map_err(|e| e.to_string())?
 }
-#[tauri::command]
-pub async fn inspect() -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        if let Some(kind) = crate::adapters::endpoint() {
-            let mut s = crate::adapters::status()?;
-            if s["id"].is_string() && s["busy"] != true {
-                if let Some(reply) = crate::adapters::poll(kind) {
-                    engine_hardware(&mut s, &reply);
-                }
-                note_missing(&s);
+pub fn snapshot() -> Result<Value, String> {
+    if let Some(kind) = crate::adapters::endpoint() {
+        let mut s = crate::adapters::status()?;
+        if s["id"].is_string() && s["busy"] != true {
+            if let Some(reply) = crate::adapters::poll(kind) {
+                engine_hardware(&mut s, &reply);
             }
-            hardware(&mut s);
-            return Ok(s);
+            note_missing(&s);
         }
-        // A switch in progress already knows its engine. Do not wait for it.
-        if let Ok(_operation) = MANAGER.operation.try_lock() {
-            MANAGER.discover()?;
-        }
-        MANAGER.status()
-    })
-    .await
-    .map_err(|e| e.to_string())?
+        hardware(&mut s);
+        return Ok(s);
+    }
+    // A switch in progress already knows its engine. Do not wait for it.
+    if let Ok(_operation) = MANAGER.operation.try_lock() {
+        MANAGER.discover()?;
+    }
+    MANAGER.status()
 }
 
 #[cfg(test)]

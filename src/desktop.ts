@@ -4,7 +4,7 @@ import {invoke} from './ipc'
 import {type Turn, type Chat} from './protocol'
 import {selectNode, ensureTree} from './tree'
 import {button} from './view'
-import {running, report} from './engine'
+import {running, report, unloadModel, engineChanging} from './engine'
 import {openChat, submit} from './composer'
 import {toast} from './notify'
 import {formatBytes} from './knowledge'
@@ -25,6 +25,13 @@ export function showQuit(){
   if(promptModal.open)promptModal.close('cancel')
   quit.showModal()
 }
+// Ends the current reply, so its text is saved before the engine goes away.
+async function settle(){
+  if(busy())cancel()
+  for(let i=0;i<100&&(busy()||ui.attaching);i++)await new Promise(resolve=>setTimeout(resolve,50))
+  if(busy()||ui.attaching)throw Error('Finishing the current request. Try again shortly.')
+}
+const showWindow=()=>void invoke('show_window').catch(()=>{})
 export async function finishQuit(keep:boolean){
   if(closing)return
   closing=true
@@ -34,9 +41,7 @@ export async function finishQuit(keep:boolean){
   status.hidden=false
   status.textContent=keep?'Saving conversation…':'Unloading engine…'
   try{
-    if(busy())cancel()
-    for(let i=0;i<100&&(busy()||ui.attaching);i++)await new Promise(resolve=>setTimeout(resolve,50))
-    if(busy()||ui.attaching)throw Error('Finishing the current request. Try again shortly.')
+    await settle()
     if(ui.writeTimer)save()
     await ui.pending
     if(ui.failed)throw Error('Workspace save failed. Resolve the save error before quitting.')
@@ -45,9 +50,25 @@ export async function finishQuit(keep:boolean){
     status.textContent=String(reason)
     closing=false
     buttons.forEach(b=>b.disabled=false)
+    showWindow()
   }
 }
-window.addEventListener('pumice-close',showQuit)
+// Tray actions. The window may be hidden, so anything that goes wrong brings it back.
+function quitFromTray(keep:boolean){
+  if(get<HTMLDialogElement>('updateProgress').open){showWindow();return}
+  showQuit()
+  void finishQuit(keep)
+}
+window.addEventListener('pumice-quit-keep',()=>quitFromTray(true))
+window.addEventListener('pumice-quit-unload',()=>quitFromTray(false))
+window.addEventListener('pumice-unload',async()=>{
+  if(closing||engineChanging())return
+  try{
+    await settle()
+    if(!await unloadModel()||ui.failed)showWindow()
+    else if(document.hidden)window.dispatchEvent(new Event('pumice-flush'))
+  }catch(reason){report(reason);showWindow()}
+})
 window.addEventListener('pumice-flush',()=>{
   if(get<HTMLDialogElement>('updateProgress').open)return
   if(ui.failed){void invoke('quit',{keep:true}).catch(report);return}

@@ -267,6 +267,7 @@ const el=q=>w.document.querySelector(q)
 const click=q=>el(q).click()
 const input=(q,value)=>{el(q).value=value;el(q).dispatchEvent(new w.Event('input'))}
 let saved,channel,copied,answered,stopped,failures=0,promptTokens=97
+let shown=0
 const calls=[],quits=[],proxies=[],archives=[],exports=[],attentions=[]
 let installedExts=[],urlFetches=0
 const downloadedPlugin={name:'Review helper',version:'1.4',description:'<img src=x onerror=alert(1)>',instructions:'REVIEW_HELPER'}
@@ -290,6 +291,7 @@ w.__TAURI_INTERNALS__={
   if(cmd==='connection_info')return {kind:'managed'}
   if(cmd==='workspace')return {revision:1,selected:'previous.json',active:'old',chats:[{draft:'old draft',id:'old'}],effort:'High',system:'Original',direct:{temperature:.7,topP:.8,topK:20},thinking:{temperature:1,topP:.95,topK:20}}
   if(cmd==='models')return [{file:selected,engine:'Basalt-Ada',name:'test'}]
+  if(cmd==='show_window'){shown++;return}
   if(cmd==='quit'){quits.push(args.keep);throw Error('Test window remains open')}
   if(cmd==='inspect')return {attached:true,file:selected,id:'active',ram:1000,vram:500}
   if(cmd==='save'){saved=args.state;return}
@@ -404,21 +406,22 @@ try{
   assert.equal(el('#draft').value,'old draft')
   assert.equal(el('#phase').textContent,'Attached')
   assert.match(el('#selection').textContent,/Basalt-Ada/)
-  const closeWindow=()=>w.dispatchEvent(new w.Event('pumice-close'))
-  closeWindow()
-  assert.ok(el('#quit').open)
-  click('#quitCancel')
-  assert.equal(el('#quit').open,false)
-  assert.deepEqual(quits,[])
-  closeWindow()
-  click('#quitKeep')
+  const fromTray=action=>w.dispatchEvent(new w.Event('pumice-'+action))
+  fromTray('quit-keep')
   await wait(10)
   assert.deepEqual(quits,[true])
+  // A failed quit brings the window back with the reason and a way to retry.
+  assert.equal(shown,1)
+  assert.ok(el('#quit').open)
+  assert.match(el('#quitStatus').textContent,/Test window remains open/)
   click('#quitCancel')
-  closeWindow()
-  click('#quitUnload')
+  assert.equal(el('#quit').open,false)
+  fromTray('quit-unload')
   await wait(10)
   assert.deepEqual(quits,[true,false])
+  click('#quitKeep')
+  await wait(10)
+  assert.deepEqual(quits,[true,false,true])
   click('#quitCancel')
   click('#send')
   await wait(10)

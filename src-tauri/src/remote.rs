@@ -9,7 +9,7 @@ impl Job {
 pub fn spawn_contained(cmd: &mut Command) -> io::Result<(Job, Child)> {
     Ok((Job, cmd.spawn()?))
 }
-pub fn needs_prompt() -> bool {
+pub fn holds_model() -> bool {
     false
 }
 pub fn current_kind() -> Option<adapters::Kind> {
@@ -28,6 +28,9 @@ pub async fn control(file: Option<String>) -> Result<(), String> {
 }
 #[tauri::command]
 pub async fn inspect() -> Result<Value, String> {
+    snapshot()
+}
+pub fn snapshot() -> Result<Value, String> {
     let mut s = adapters::status()?;
     s["ram"] = json!(null);
     s["vram"] = json!(null);

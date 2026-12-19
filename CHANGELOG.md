@@ -6,6 +6,7 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 
 - Added Discover, which searches Hugging Face for GGUF files and downloads them with resume.
 - Added uninstall for local model files, with a confirmation that lists every file to be deleted.
+- Closing the window with a model loaded now keeps Pumice in the system tray. Its icon shows the model and GPU memory, and its menu can unload or quit.
 - Added plain-English help for every setting, shown on hover or keyboard focus.
 - Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
 - Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.

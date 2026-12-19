@@ -73,6 +73,7 @@
     "allow-speak",
     "allow-set-shortcut",
     "allow-set-mini",
+    "allow-show-window",
     "allow-control",
     "allow-inspect",
     "allow-quit",

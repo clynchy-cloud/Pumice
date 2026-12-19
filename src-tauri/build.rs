@@ -69,6 +69,7 @@ fn main() {
             "speak",
             "set_shortcut",
             "set_mini",
+            "show_window",
             "control",
             "inspect",
             "quit",

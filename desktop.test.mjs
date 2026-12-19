@@ -168,6 +168,35 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   app.w.close()
 }
 
+// Unload from the tray ends Pumice only if its window is still hidden and the engine let go.
+{
+  for(const [hidden,fails] of [[true,false],[false,false],[true,true]]){
+    const app=await boot(base,{quit:()=>{},show_window:()=>{},control:()=>{if(fails)throw Error('Server did not release the current model')}})
+    Object.defineProperty(app.w.document,'hidden',{value:hidden})
+    app.w.dispatchEvent(new app.w.Event('pumice-unload'))
+    await wait(30)
+    assert.deepEqual(app.sent('control'),[{file:null}])
+    assert.deepEqual(app.sent('quit'),hidden&&!fails?[{keep:true}]:[])
+    assert.equal(app.sent('show_window').length,fails?1:0)
+    assert.equal(/did not release/.test(app.el('#engineError').textContent),fails)
+    app.w.close()
+  }
+}
+{
+  // A running reply is stopped and saved before the engine is told to unload.
+  const app=await boot(base,{quit:()=>{},show_window:()=>{},control:()=>{}})
+  app.change('#draft','hello','input')
+  app.click('#send')
+  await wait(20)
+  app.delta({content:'partial'})
+  app.w.dispatchEvent(new app.w.Event('pumice-unload'))
+  await wait(120)
+  const order=app.log.map(([name])=>name)
+  assert.ok(order.indexOf('stop')>0&&order.indexOf('stop')<order.indexOf('control'))
+  assert.equal(app.saved.chats[0].turns.at(-1).text,'partial')
+  app.w.close()
+}
+
 // Loading metadata must not read an inactive conversation until it is opened.
 {
   const chats=[{id:'lazy',_lazy:true,title:'Archived draft',_preview:'snippet'}]

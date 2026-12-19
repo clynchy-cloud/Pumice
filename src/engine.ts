@@ -127,8 +127,10 @@ async function refresh(){
   display()
   if(!document.hidden)timer=window.setTimeout(refresh,active.file && !active.id?1500:5000)
 }
+// Resolves to whether the engine did as asked. Failures are already on screen.
 async function change(file:string|null){
-  if(changing||locked)return
+  if(changing||locked)return false
+  let done=true
   ++generation
   engineEpoch++
   clearTimeout(timer)
@@ -138,13 +140,15 @@ async function change(file:string|null){
   display()
   void refresh()
   try{await invoke('control',{file})}
-  catch(reason){pendingLoad=false;report(reason)}
+  catch(reason){done=false;pendingLoad=false;report(reason)}
   finally{
     changing=''
     display()
     await refresh()
   }
+  return done
 }
+export const unloadModel=()=>change(null)
 export function startMonitor(attached:(file:string,id:string|null)=>void){
   onAttach=attached
   alert.onclick=()=>alert.hidden=true

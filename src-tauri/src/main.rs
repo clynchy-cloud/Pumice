@@ -439,6 +439,7 @@ fn main() {
             speech::speak,
             desktop::set_shortcut,
             desktop::set_mini,
+            desktop::show_window,
             engine::control,
             engine::inspect,
             engine::quit,
@@ -469,11 +470,8 @@ fn main() {
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if let Some(view)=window.get_webview_window("main"){
-                    let event=if engine::needs_prompt(){"pumice-close"}else{"pumice-flush"};
-                    if view.eval(format!("window.dispatchEvent(new Event('{event}'))")).is_ok(){
-                        api.prevent_close();
-                    }
+                if desktop::close_requested(window.app_handle()) {
+                    api.prevent_close();
                 }
             }
         })
