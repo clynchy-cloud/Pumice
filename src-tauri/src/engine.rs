@@ -9,7 +9,7 @@ use std::{
     },
     path::Path,
     process::{Child, Command, Stdio},
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock},
     thread,
     time::{Duration, Instant},
 };
@@ -298,16 +298,21 @@ impl Process {
 }
 
 #[derive(Default)]
-struct Manager {
+struct State {
     running: Option<Process>,
     releasing: Option<Option<u64>>,
     checked: bool,
+    changing: bool,
+    // Changes whenever `running` does, so a slow reply can be matched to its engine.
+    epoch: u64,
 }
-static MANAGER: Mutex<Manager> = Mutex::new(Manager {
-    running: None,
-    releasing: None,
-    checked: false,
-});
+// `operation` serializes launch, switch, quit, discovery and model removal, and may be held for
+// minutes. `state` guards the fields alone. Never hold it across HTTP, a wait or a sleep.
+struct Manager {
+    operation: Mutex<()>,
+    state: Mutex<State>,
+}
+static MANAGER: Manager = Manager::new();
 fn gpu() -> Option<u64> {
     memory().map(|v| v.0)
 }
@@ -488,42 +493,83 @@ fn command(file: &str) -> Result<Command, String> {
     .arg(path);
     Ok(cmd)
 }
+impl State {
+    fn set(&mut self, next: Option<Process>) -> Option<Process> {
+        self.epoch += 1;
+        mem::replace(&mut self.running, next)
+    }
+    fn report(&self, pid: Option<u32>) -> Value {
+        json!({"busy":self.changing,"pid":pid,
+            "attached":self.running.as_ref().is_some_and(|p|!matches!(p.owner,Owner::Spawned(..))),
+            "file":self.running.as_ref().map(|p|&p.file),"id":self.running.as_ref().and_then(|p|p.id.as_ref())})
+    }
+}
 impl Manager {
-    fn discover(&mut self) {
-        if self.checked {
-            return;
-        }
-        self.checked = true;
-        if self.running.is_none() {
-            self.running = Process::retained().or_else(Process::external);
+    const fn new() -> Self {
+        Self {
+            operation: Mutex::new(()),
+            state: Mutex::new(State {
+                running: None,
+                releasing: None,
+                checked: false,
+                changing: false,
+                epoch: 0,
+            }),
         }
     }
-    fn stop(&mut self) -> Result<(), String> {
-        if let Some(p) = self.running.as_mut() {
-            p.shutdown()?;
-            self.releasing = Some(p.baseline);
-            self.running = None;
+    fn state(&self) -> Result<MutexGuard<'_, State>, String> {
+        self.state.lock().map_err(|_| "Manager unavailable".into())
+    }
+    fn operation(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.operation.lock().map_err(|_| "Manager unavailable".into())
+    }
+    // Callers hold `operation`.
+    fn discover(&self) -> Result<(), String> {
+        {
+            let state = self.state()?;
+            if state.checked || state.running.is_some() {
+                return Ok(());
+            }
+        }
+        let found = Process::retained().or_else(Process::external);
+        let mut state = self.state()?;
+        state.checked = true;
+        if found.is_some() {
+            state.set(found);
         }
         Ok(())
     }
-    fn change(&mut self, next: Option<String>) -> Result<(), String> {
+    // Callers hold `operation`.
+    fn change(&self, next: Option<String>) -> Result<(), String> {
         fs::create_dir_all(data()).map_err(|e| e.to_string())?;
         let prepared = next.as_deref().map(command).transpose()?;
-        let external = self
-            .running
-            .as_ref()
-            .is_some_and(|p| matches!(p.owner, Owner::External(_)));
-        self.stop()?;
-        if external && !free() {
-            if next.is_none() {
-                self.releasing = None;
-                return Ok(());
+        self.state()?.changing = true;
+        let result = self.replace(next.zip(prepared));
+        self.state()?.changing = false;
+        result
+    }
+    fn replace(&self, next: Option<(String, Command)>) -> Result<(), String> {
+        let taken = self.state()?.set(None);
+        if let Some(mut process) = taken {
+            let external = matches!(process.owner, Owner::External(_));
+            if let Err(reason) = process.shutdown() {
+                self.state()?.set(Some(process));
+                return Err(reason);
             }
-            return Err(
-                "Model unloaded. Close the external server on port 8080 before switching.".into(),
-            );
+            self.state()?.releasing = Some(process.baseline);
+            if external && !free() {
+                if next.is_none() {
+                    self.state()?.releasing = None;
+                    return Ok(());
+                }
+                return Err(
+                    "Model unloaded. Close the external server on port 8080 before switching."
+                        .into(),
+                );
+            }
         }
-        if let Some(before) = self.releasing {
+        let releasing = self.state()?.releasing;
+        if let Some(before) = releasing {
             let until = Instant::now() + Duration::from_secs(45);
             let mut last = None;
             let mut stable = 0;
@@ -543,7 +589,7 @@ impl Manager {
                     None => used.is_none() || stable >= 2,
                 };
                 if free() && released {
-                    self.releasing = None;
+                    self.state()?.releasing = None;
                     break;
                 }
                 if Instant::now() >= until {
@@ -555,7 +601,7 @@ impl Manager {
                 thread::sleep(Duration::from_millis(600));
             }
         }
-        if let (Some(file), Some(mut cmd)) = (next, prepared) {
+        if let Some((file, mut cmd)) = next {
             if !free() {
                 return Err("Port 8080 is occupied. Close the external server first.".into());
             }
@@ -564,77 +610,99 @@ impl Manager {
             cmd.stdout(log.try_clone().map_err(|e| e.to_string())?)
                 .stderr(log);
             let (job, child) = spawn(&mut cmd).map_err(|e| e.to_string())?;
-            self.running = Some(Process {
+            self.state()?.set(Some(Process {
                 owner: Owner::Spawned(job, child),
                 file,
                 baseline,
                 started: Instant::now(),
                 id: None,
-            });
+            }));
         }
         Ok(())
     }
-    fn status(&mut self) -> Result<Value, String> {
-        let mut pid = None;
-        if let Some(p) = &mut self.running {
-            if !p.owner.alive() {
-                self.running = None;
+    fn status(&self) -> Result<Value, String> {
+        let (mut status, epoch) = {
+            let mut state = self.state()?;
+            let mut pid = None;
+            let mut gone = false;
+            if let Some(p) = &mut state.running {
+                if p.owner.alive() {
+                    pid = p.owner.listener_pid();
+                    if pid.is_none() && p.id.take().is_some() {
+                        return Err("Engine listener disconnected.".into());
+                    }
+                } else {
+                    gone = true
+                }
+            }
+            if gone {
+                state.set(None);
                 return Err(r"Engine exited or disconnected. See data\engine.log.".into());
             }
-            pid = p.owner.listener_pid();
-            let owns = pid.is_some();
-            if !owns && p.id.take().is_some() {
-                return Err("Engine listener disconnected.".into());
-            }
-            if p.id.is_none() && owns {
-                match transport::ready(p.file.to_lowercase().ends_with(".basalt")) {
-                    Ok(Some(id)) => p.id = Some(id),
-                    Err(e) => return Err(e),
-                    _ => (),
+            (state.report(pid), state.epoch)
+        };
+        if let Some(file) = status["file"].as_str().map(str::to_owned) {
+            if status["id"].is_null() {
+                let found = if status["pid"].is_null() {
+                    Ok(None)
+                } else {
+                    transport::ready(file.to_lowercase().ends_with(".basalt"))
+                };
+                let mut state = self.state()?;
+                if state.epoch == epoch {
+                    let id = found?;
+                    if let Some(p) = &mut state.running {
+                        if id.is_none()
+                            && p.started.elapsed() > Duration::from_secs(360)
+                            && matches!(p.owner, Owner::Spawned(..))
+                        {
+                            return Err(r"Startup timed out. See data\engine.log.".into());
+                        }
+                        status["id"] = json!(id);
+                        p.id = id;
+                    }
                 }
             }
-            if p.id.is_none()
-                && p.started.elapsed() > Duration::from_secs(360)
-                && matches!(p.owner, Owner::Spawned(..))
-            {
-                return Err(r"Startup timed out. See data\engine.log.".into());
+            if !status["id"].is_null() {
+                details(&file, &mut status);
+            }
+            // A switch during those requests makes this reply stale.
+            let state = self.state()?;
+            if state.epoch != epoch {
+                status = state.report(None);
             }
         }
-        let mut status = json!({"pid":pid,"attached":self.running.as_ref().is_some_and(|p|!matches!(p.owner,Owner::Spawned(..))),
-            "file":self.running.as_ref().map(|p|&p.file),"id":self.running.as_ref().and_then(|p|p.id.as_ref()),"vramTotal":total(),"vram":gpu(),"ram":ram()});
-        if let Some(p) = self.running.as_ref().filter(|p| p.id.is_some()) {
-            use crate::adapters::{self, Kind};
-            let kind = adapters::native(&p.file);
-            if kind == Kind::Llama {
-                use adapters::EngineAdapter;
-                status["caps"] = kind.capabilities();
-                status["caps"]["unload"] = json!(true);
-                if let Ok(props) = adapters::props() {
-                    status["context"] = props["default_generation_settings"]["n_ctx"].clone();
-                    status["caps"]["vision"] = props["modalities"]["vision"].clone();
-                }
-                if status["context"].is_null() {
-                    status["context"] = json!(4096)
-                }
-            } else {
-                adapters::status_fields(
-                    kind,
-                    &mut status,
-                    &transport::status().unwrap_or_default(),
-                );
-            }
-        }
+        status["vramTotal"] = json!(total());
+        status["vram"] = json!(gpu());
+        status["ram"] = json!(ram());
         Ok(status)
+    }
+}
+fn details(file: &str, status: &mut Value) {
+    use crate::adapters::{self, EngineAdapter, Kind};
+    let kind = adapters::native(file);
+    if kind == Kind::Llama {
+        status["caps"] = kind.capabilities();
+        status["caps"]["unload"] = json!(true);
+        if let Ok(props) = adapters::props() {
+            status["context"] = props["default_generation_settings"]["n_ctx"].clone();
+            status["caps"]["vision"] = props["modalities"]["vision"].clone();
+        }
+        if status["context"].is_null() {
+            status["context"] = json!(4096)
+        }
+    } else {
+        adapters::status_fields(kind, status, &transport::status().unwrap_or_default());
     }
 }
 
 // NSIS exits the app directly, bypassing the normal quit command.
 pub fn retain_for_update() -> Result<(), String> {
-    let manager = MANAGER.lock().map_err(|_| "Engine manager unavailable.")?;
-    if manager.releasing.is_some() {
+    let state = MANAGER.state()?;
+    if state.changing || state.releasing.is_some() {
         return Err("Wait for the engine switch to finish.".into());
     }
-    if let Some(process) = &manager.running {
+    if let Some(process) = &state.running {
         process.keep()?;
     }
     Ok(())
@@ -645,13 +713,14 @@ pub fn needs_prompt() -> bool {
         use crate::adapters::EngineAdapter;
         return k.capabilities()["unload"] == true && crate::adapters::running().is_ok();
     }
-    MANAGER
-        .try_lock()
-        .map_or(true, |m| m.running.is_some() || m.releasing.is_some())
+    MANAGER.state().map_or(true, |s| {
+        s.running.is_some() || s.releasing.is_some() || s.changing
+    })
 }
 #[tauri::command]
 pub async fn quit(app: tauri::AppHandle, keep: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _operation = MANAGER.operation()?;
         if let Some(k) = crate::adapters::endpoint() {
             return if keep {
                 Ok(())
@@ -659,15 +728,15 @@ pub async fn quit(app: tauri::AppHandle, keep: bool) -> Result<(), String> {
                 crate::adapters::change(k, None)
             };
         }
-        let mut manager = MANAGER.lock().map_err(|_| "Manager unavailable")?;
         if keep {
-            if let Some(engine) = &manager.running {
+            let mut state = MANAGER.state()?;
+            if let Some(engine) = &state.running {
                 engine.keep()?
             }
-            manager.running = None;
+            state.set(None);
             Ok(())
         } else {
-            manager.change(None)
+            MANAGER.change(None)
         }
     })
     .await
@@ -681,7 +750,9 @@ pub(crate) fn with_idle_model<T>(
     file: &str,
     action: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    let mut manager = MANAGER.try_lock()
+    let _operation = MANAGER
+        .operation
+        .try_lock()
         .map_err(|_| "Engine busy. Retry after the current operation.")?;
     if crate::adapters::endpoint().is_some() {
         // An API model ID alone cannot establish which local file is in use.
@@ -689,10 +760,11 @@ pub(crate) fn with_idle_model<T>(
             return Err(crate::uninstall::IN_USE.into());
         }
     } else {
-        manager.discover();
+        MANAGER.discover()?;
     }
-    if let Some(p) = manager.running.as_ref() {
-        crate::uninstall::check_active(file, Some(&p.file))?;
+    let active = MANAGER.state()?.running.as_ref().map(|p| p.file.clone());
+    if let Some(active) = active {
+        crate::uninstall::check_active(file, Some(&active))?;
     } else if listener::listener().is_some() {
         // The listener may have started after initial discovery.
         if !matches!(transport::identify(), Some((_, _, false))) {
@@ -706,14 +778,17 @@ pub fn current_kind() -> Option<crate::adapters::Kind> {
     if let Some(k) = crate::adapters::endpoint() {
         return Some(k);
     }
-    let m = MANAGER.lock().ok()?;
+    let m = MANAGER.state().ok()?;
     Some(crate::adapters::native(&m.running.as_ref()?.file))
 }
 pub fn require_running() -> Result<(), String> {
     if crate::adapters::endpoint().is_some() {
         return crate::adapters::running();
     }
-    let mut m = MANAGER.lock().map_err(|_| "Engine busy")?;
+    let mut m = MANAGER.state()?;
+    if m.changing {
+        return Err("Engine is switching. Retry when it finishes.".into());
+    }
     let p = m.running.as_mut().ok_or("Engine offline")?;
     if p.id.is_none() || !p.owner.alive() || !p.owner.owns_listener() {
         return Err("Engine unavailable".into());
@@ -723,14 +798,11 @@ pub fn require_running() -> Result<(), String> {
 #[tauri::command]
 pub async fn control(file: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _operation = MANAGER.operation()?;
         if let Some(k) = crate::adapters::endpoint() {
-            let _guard = MANAGER.lock().map_err(|_| "Manager unavailable")?;
             return crate::adapters::change(k, file);
         }
-        MANAGER
-            .lock()
-            .map_err(|_| "Manager unavailable")?
-            .change(file)
+        MANAGER.change(file)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -738,7 +810,6 @@ pub async fn control(file: Option<String>) -> Result<(), String> {
 #[tauri::command]
 pub async fn inspect() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let mut manager = MANAGER.lock().map_err(|_| "Manager unavailable")?;
         if crate::adapters::endpoint().is_some() {
             let mut s = crate::adapters::status()?;
             s["vramTotal"] = json!(total());
@@ -746,8 +817,11 @@ pub async fn inspect() -> Result<Value, String> {
             s["ram"] = json!(ram());
             return Ok(s);
         }
-        manager.discover();
-        manager.status()
+        // A switch in progress already knows its engine. Do not wait for it.
+        if let Ok(_operation) = MANAGER.operation.try_lock() {
+            MANAGER.discover()?;
+        }
+        MANAGER.status()
     })
     .await
     .map_err(|e| e.to_string())?
@@ -767,9 +841,10 @@ mod tests {
     }
     #[test]
     fn fixture_server() {
-        if std::env::var_os("PUMICE_TEST_CHILD").is_none() {
+        let Ok(delay) = std::env::var("PUMICE_TEST_CHILD") else {
             return;
-        }
+        };
+        let delay = Duration::from_millis(delay.parse().unwrap());
         use std::io::{Read, Write};
         let server = TcpListener::bind(("127.0.0.1", crate::connection::port())).unwrap();
         for socket in server.incoming() {
@@ -779,6 +854,7 @@ mod tests {
             if count == 0 {
                 continue;
             }
+            thread::sleep(delay);
             let body = r#"{"data":[{"id":"fixture-128k","status":{"value":"loaded"}}]}"#;
             write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         }
@@ -786,39 +862,69 @@ mod tests {
     #[test]
     fn loopback_lifecycle() {
         assert!(free(), "Test port is taken");
-        let mut controller = Manager::default();
-        for file in ["launch/fixture.json", "fixture.basalt"] {
+        let controller = Manager::new();
+        let launch = |file: &str, delay: u64| {
             let mut cmd = Command::new(crate::connection::windows_tool("cmd.exe"));
             cmd.args(["/d", "/c"])
                 .arg(std::env::current_exe().unwrap())
                 .args(["--exact", "engine::tests::fixture_server"])
-                .env("PUMICE_TEST_CHILD", "1")
+                .env("PUMICE_TEST_CHILD", delay.to_string())
                 .env("PUMICE_TEST_PORT", crate::connection::port().to_string())
                 .stdout(Stdio::null());
             let (job, child) = spawn(&mut cmd).unwrap();
-            controller.running = Some(Process {
+            controller.state().unwrap().set(Some(Process {
                 owner: Owner::Spawned(job, child),
                 baseline: gpu(),
                 file: file.to_owned(),
                 started: Instant::now(),
                 id: None,
-            });
-            for _ in 0..20 {
-                if controller.status().unwrap()["id"] == "fixture-128k" {
-                    break;
+            }));
+            for _ in 0..50 {
+                if !free() {
+                    return;
                 }
                 thread::sleep(Duration::from_millis(100))
             }
+            panic!("Fixture never listened")
+        };
+        for file in ["launch/fixture.json", "fixture.basalt"] {
+            launch(file, 0);
             assert_eq!(controller.status().unwrap()["id"], "fixture-128k");
-            assert!(!free());
-            controller.running.as_ref().unwrap().keep().unwrap();
-            controller.running = None;
-            controller.running = Process::retained();
-            assert!(controller.running.is_some(), "Retained job not recoverable");
+            controller.state().unwrap().running.as_ref().unwrap().keep().unwrap();
+            let mut state = controller.state().unwrap();
+            state.set(None);
+            state.set(Process::retained());
+            assert!(state.running.is_some(), "Retained job not recoverable");
+            drop(state);
             assert_eq!(controller.status().unwrap()["id"], "fixture-128k");
             controller.change(None).unwrap();
             assert!(free());
         }
+
+        // Every reply takes 700 ms here. Neither a poll nor a switch may hold the state meanwhile.
+        let worst_wait = |work: &(dyn Fn() + Sync)| {
+            thread::scope(|scope| {
+                let task = scope.spawn(work);
+                let (mut worst, mut switching) = (Duration::ZERO, false);
+                while !task.is_finished() {
+                    let asked = Instant::now();
+                    switching |= controller.state().unwrap().changing;
+                    worst = worst.max(asked.elapsed());
+                    thread::sleep(Duration::from_millis(5));
+                }
+                task.join().unwrap();
+                (worst, switching)
+            })
+        };
+        launch("fixture.basalt", 700);
+        let started = Instant::now();
+        let (worst, _) = worst_wait(&|| assert_eq!(controller.status().unwrap()["id"], "fixture-128k"));
+        assert!(started.elapsed() > Duration::from_millis(700));
+        assert!(worst < Duration::from_millis(300), "Poll held the state for {worst:?}");
+        let (worst, switching) = worst_wait(&|| controller.change(None).unwrap());
+        assert!(switching);
+        assert!(worst < Duration::from_millis(300), "Switch held the state for {worst:?}");
+        assert!(free() && controller.status().unwrap()["busy"] == false);
     }
     #[test]
     fn retained_lifecycle() {

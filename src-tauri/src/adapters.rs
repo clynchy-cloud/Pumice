@@ -1,8 +1,13 @@
 use reqwest::Url;
 use serde_json::{json, Value};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex, MutexGuard, OnceLock,
+};
 
+// Holds the selected server model. Never hold it across a request.
 static ACTIVE: Mutex<Option<Value>> = Mutex::new(None);
+static CHANGING: AtomicBool = AtomicBool::new(false);
 pub fn settings() -> &'static Value {
     static CONFIG: OnceLock<Value> = OnceLock::new();
     CONFIG.get_or_init(|| {
@@ -233,8 +238,18 @@ fn same_instance(kind: Kind, active: &Value, next: &Value) -> bool {
     kind == Studio && next["instance"]["id"].is_string()
         && active["id"] == next["instance"]["id"] && active["file"] == next["file"]
 }
+fn active() -> Result<MutexGuard<'static, Option<Value>>, String> {
+    ACTIVE.lock().map_err(|_| "Connection unavailable".into())
+}
 pub fn change(kind: Kind, file: Option<String>) -> Result<(), String> {
-    let mut active = ACTIVE.lock().map_err(|_| "Connection unavailable")?;
+    if CHANGING.swap(true, Ordering::SeqCst) {
+        return Err("Server busy".into());
+    }
+    let result = replace(kind, file);
+    CHANGING.store(false, Ordering::SeqCst);
+    result
+}
+fn replace(kind: Kind, file: Option<String>) -> Result<(), String> {
     let next = if let Some(f) = file {
         Some(
             discover(kind)?
@@ -245,7 +260,8 @@ pub fn change(kind: Kind, file: Option<String>) -> Result<(), String> {
     } else {
         None
     };
-    if let Some(row) = active.as_ref() {
+    let current = active()?.clone();
+    if let Some(row) = &current {
         // Re-selecting the active instance must not unload it and reuse a stale ID.
         if next.as_ref().is_some_and(|n| same_instance(kind, row, n)) {
             return Ok(());
@@ -258,7 +274,7 @@ pub fn change(kind: Kind, file: Option<String>) -> Result<(), String> {
                 return Err("Server did not release the current model".into());
             }
         }
-        *active = None;
+        *active()? = None;
     }
     let Some(row) = next else { return Ok(()) };
     let name = row["name"].as_str().ok_or("Missing model")?;
@@ -299,13 +315,14 @@ pub fn change(kind: Kind, file: Option<String>) -> Result<(), String> {
             }
         }
     }
-    *active = Some(json!({"file":row["file"],"id":id,"caps":caps,
-        "context":context.or(settings()["context"].as_u64()).unwrap_or(4096)}));
+    let mut selected = json!({"file":row["file"],"id":id,"caps":caps,
+        "context":context.or(settings()["context"].as_u64()).unwrap_or(4096)});
     if matches!(kind, Basalt | Strata) {
         if let Ok(v) = api("/v1/status", None) {
-            status_fields(kind, active.as_mut().unwrap(), &v)
+            status_fields(kind, &mut selected, &v)
         }
     }
+    *active()? = Some(selected);
     Ok(())
 }
 pub fn status_fields(kind: Kind, s: &mut Value, v: &Value) {
@@ -332,14 +349,18 @@ pub fn status_fields(kind: Kind, s: &mut Value, v: &Value) {
     s["mtp"] = v["ling32"]["mtp"]["acceptance"].clone();
 }
 pub fn status() -> Result<Value, String> {
-    Ok(ACTIVE
-        .try_lock()
-        .map_err(|_| "Server busy")?
+    let mut row = active()?
         .clone()
-        .unwrap_or_else(|| json!({"file":null,"id":null})))
+        .unwrap_or_else(|| json!({"file":null,"id":null}));
+    row["busy"] = json!(CHANGING.load(Ordering::SeqCst));
+    Ok(row)
 }
 pub fn running() -> Result<(), String> {
-    status()?["id"]
+    let row = status()?;
+    if row["busy"] == true {
+        return Err("Server is switching models. Retry when it finishes.".into());
+    }
+    row["id"]
         .as_str()
         .map(|_| ())
         .ok_or("Select a server model first".into())

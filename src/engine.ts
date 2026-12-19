@@ -2,7 +2,7 @@ import {invoke} from './ipc'
 import {notify} from './notify'
 
 import {setContext} from './protocol'
-type Status = { pid?:number|null,mtp?:number,context?:number,vramTotal?:number,caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
+type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
 const launch=document.querySelector<HTMLButtonElement>('#launch')!
 const unload=document.querySelector<HTMLButtonElement>('#unload')!
 const phase=document.querySelector<HTMLElement>('#phase')!
@@ -25,7 +25,7 @@ export function gauge(el:HTMLElement,ratio:number){
   el.classList.toggle('crit',pct>=90)
 }
 export function running(){
-  if(changing||!active.file||!active.id||active.file!==selection)return null
+  if(changing||active.busy||!active.file||!active.id||active.file!==selection)return null
   return {model:active.id,cacheKey:JSON.stringify([active.file,active.id,active.pid,engineEpoch]),vision:active.caps?.vision,count:active.caps?.count,basalt:active.caps?.basalt??active.file.toLowerCase().endsWith('.basalt')}
 }
 export function lockEngine(value:boolean){
@@ -37,13 +37,13 @@ export function lockEngine(value:boolean){
 function display(){
   launch.textContent=active.file?'Switch':'Launch'
   launch.hidden=!!active.file && active.file===selection
-  launch.disabled=locked || !!changing || !selection || active.file===selection
+  launch.disabled=locked || !!changing || !!active.busy || !selection || active.file===selection
   unload.hidden=!active.file||active.caps?.unload===false
   document.getElementById('topK')!.parentElement!.hidden=active.caps?.topK===false
   document.getElementById('effort')!.parentElement!.hidden=active.caps?.reasoning===false
-  unload.disabled=locked || !!changing
+  unload.disabled=locked || !!changing || !!active.busy
   document.dispatchEvent(new Event('enginechange'))
-  phase.textContent=changing || (active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')
+  phase.textContent=changing || (active.busy?'Switching…':active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')
   phase.title=active.id || phase.textContent
   const mtp=document.getElementById('mtp')!
   mtp.hidden=typeof active.mtp!=='number'
@@ -70,10 +70,17 @@ export function report(reason:unknown){
 async function refresh(){
   const cycle=++generation
   clearTimeout(timer)
-  if(document.hidden || changing) return
+  if(document.hidden) return
   try{
     const status=await invoke<Status>('inspect')
     if(cycle!==generation)return
+    // Mid-switch, only the gauges are meaningful. Keep the last known engine on screen.
+    if(changing||status.busy){
+      active={...active,busy:status.busy,vram:status.vram,ram:status.ram,vramTotal:status.vramTotal}
+      display()
+      timer=window.setTimeout(refresh,1500)
+      return
+    }
     const wasLoading=pendingLoad || (!!active.file && !active.id)
     const connected=status.attached && status.file && active.file!==status.file
     if(active.id!==status.id||active.file!==status.file||active.pid!==status.pid)engineEpoch++
@@ -93,9 +100,11 @@ async function refresh(){
     }
   }catch(reason){
     if(cycle!==generation)return
-    pendingLoad=false
-    active={...active,file:null,id:null}
-    report(reason)
+    if(!changing){
+      pendingLoad=false
+      active={...active,file:null,id:null}
+      report(reason)
+    }
   }
   display()
   if(!document.hidden)timer=window.setTimeout(refresh,active.file && !active.id?1500:5000)
@@ -109,6 +118,7 @@ async function change(file:string|null){
   pendingLoad=!!file
   changing=file?(active.file?'Switching…':'Starting…'):'Freeing GPU…'
   display()
+  void refresh()
   try{await invoke('control',{file})}
   catch(reason){pendingLoad=false;report(reason)}
   finally{
