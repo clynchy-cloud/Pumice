@@ -168,16 +168,16 @@
     </details>
     <div id="managedFields">
       <small class="hint">Launch Basalt-Ada, Strata or llama.cpp from the model picker.</small>
-      <details><summary>Advanced paths</summary><div id="localPaths"></div></details>
+      <details><summary id="advancedPaths">Advanced paths</summary><div id="localPaths"></div></details>
     </div>
     <div id="endpointFields">
-      <label>Server URL<input name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
+      <label>Server URL<input id="serverUrl" name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
       <label>API key<input id="serverSecret" type="password" autocomplete="off" placeholder="Optional · Windows Credential Manager"></label>
       <label class="toggle">Remove saved key<input id="clearSecret" type="checkbox"></label>
-      <label>Fallback context<input name="context" type="number" min="256" max="16777216" placeholder="4096"></label>
+      <label>Fallback context<input id="fallbackContext" name="context" type="number" min="256" max="16777216" placeholder="4096"></label>
       <p>Remote servers receive chat content, attachments, memory and retrieved text. Only connect to a trusted server.</p>
     </div>
-    <button class="primary" type="submit">Save connection</button>
+    <button id="saveConnection" class="primary" type="submit">Save connection</button>
     <small id="connectionFeedback" role="status">Changes apply next launch.</small>
     <h2>Local discovery</h2>
     <button type="button" id="detectServers">Detect local servers</button>
@@ -186,7 +186,7 @@
     </div>
     <div class="settingsPage" id="pageGeneration" role="tabpanel" aria-labelledby="tabGeneration" hidden>
   <h2>Sampling</h2>
-  <label>Max output<input id="maxOutput" type="number" min="1" max="32768" step="1" title="1–32,768 tokens, including thinking"></label>
+  <label>Max output<input id="maxOutput" type="number" min="1" max="32768" step="1"></label>
   <label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.01"></label>
   <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
   <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>
@@ -219,7 +219,7 @@
     </div>
     <div class="settingsPage" id="pageSystem" role="tabpanel" aria-labelledby="tabSystem" hidden>
   <h2>Desktop</h2>
-  <label>Quick chat shortcut<input id="shortcut" readonly placeholder="Off" title="Press a key combination. Backspace turns it off."></label>
+  <label>Quick chat shortcut<input id="shortcut" readonly placeholder="Off"></label>
   <small id="shortcutStatus" class="hint" role="status"></small>
   <h2>Updates</h2>
   <label class="toggle"><span>Check for updates</span><input id="checkUpdates" type="checkbox" autocomplete="off"></label>
@@ -243,7 +243,7 @@
   <small id="backupStatus" class="hint" role="status"></small>
   <h2>Workspace</h2>
   <button class="primary" id="backup"><span data-icon="download"></span>Back up workspace</button>
-  <div class="exportrow"><button id="exportMd" title="Export active chat as Markdown">Export .md</button><button id="exportJson" title="Export active chat as JSON">Export .json</button></div>
+  <div class="exportrow"><button id="exportMd">Export .md</button><button id="exportJson">Export .json</button></div>
   <button id="restoreOpen">Restore a backup…</button>
   <small id="result" role="status">Backup folder</small>
   </div>

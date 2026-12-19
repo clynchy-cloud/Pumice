@@ -8,6 +8,7 @@ import {defaults, state, ui, draft, findBtn, finder, branchBtn, branchesDrawer, 
 import {defaultPrompts} from './prompts'
 import {cleanAppearance} from './appearance'
 import {wirePreferences} from './preferences'
+import {wireHelp} from './help'
 import {wireDesktop, quit, findInterrupted, openRestore} from './desktop'
 import {configureNotifications} from './notify'
 import {button} from './view'
@@ -27,6 +28,7 @@ import {startMonitor, report} from './engine'
 
 async function start(){
   wirePreferences()
+  wireHelp()
   get('settingsClose').onclick=()=>openDrawer(null)
   const stored=await invoke<typeof defaults|null>('workspace')
   if(stored!==null){

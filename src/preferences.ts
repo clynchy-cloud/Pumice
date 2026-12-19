@@ -1,4 +1,5 @@
 import {get,preferences} from './state'
+import {explain} from './help'
 
 const key='pumice.settingsTab'
 const tabs=Array.from(preferences.querySelectorAll<HTMLButtonElement>('[role=tab]'))
@@ -53,6 +54,7 @@ export function wirePreferences(){
       const button=document.createElement('button')
       button.type='button'
       button.textContent=option.label
+      explain(button,select.id+':'+option.value)
       button.onclick=()=>{
         if(menu){
           menu.open=false
@@ -66,6 +68,8 @@ export function wirePreferences(){
     }
     select.hidden=true
     select.after(group)
+    explain(group,select.id)
+    if(menu)explain(menu.querySelector('summary')!,select.id)
     const sync=()=>{
       if(menu)menu.querySelector('summary')!.textContent=select.selectedOptions[0]?.label??'Choose backend'
       Array.from(group.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===select.selectedIndex)))

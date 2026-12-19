@@ -452,6 +452,67 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   w.close()
 }
 
+// Every setting explains itself, and one shared tooltip shows and hides.
+{
+  const app=await boot(base,{connection_info:()=>({kind:'ollama',url:'http://127.0.0.1:11434'}),probe:()=>[{kind:'ollama',url:'http://127.0.0.1:11434'}]})
+  const {w,el,click}=app
+  click('#options')
+  click('#detectServers')
+  click('#restoreOpen')
+  await wait(10)
+  const controls=[...w.document.querySelectorAll('#settingsScroll :is(input,select,textarea,button,summary)')]
+  assert.ok(controls.length>60)
+  const silent=controls.filter(c=>!c.closest('[data-tooltip]')?.dataset.tooltip.trim())
+  assert.deepEqual(silent.map(c=>c.outerHTML),[])
+  click('#restoreClose')
+  click('#tabGeneration')
+  const tip=el('#settingTip'),row=q=>el(q).closest('label')
+  const fire=(target,type,init={})=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,...init}))
+  const key=(name,init={})=>w.document.body.dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,...init}))
+  assert.equal(tip.parentElement,w.document.body)
+  await wait(250)
+  assert.equal(tip.hidden,true)
+  // A quick pass never shows it.
+  fire(row('#temperature'),'mouseover')
+  await wait(60)
+  fire(el('#preferences'),'mouseleave',{bubbles:false})
+  await wait(250)
+  assert.equal(tip.hidden,true)
+  // It appears after the delay, stays while the pointer is on it, then goes.
+  fire(row('#temperature'),'mouseover')
+  assert.equal(tip.hidden,true)
+  await wait(250)
+  assert.equal(tip.hidden,false)
+  assert.match(tip.textContent,/creativity vs\. focus/)
+  fire(el('#preferences'),'mouseleave',{bubbles:false})
+  fire(tip,'mouseenter',{bubbles:false})
+  await wait(250)
+  assert.equal(tip.hidden,false)
+  fire(tip,'mouseleave',{bubbles:false})
+  await wait(250)
+  assert.equal(tip.hidden,true)
+  // Keyboard focus, then Escape closes the tooltip before it closes the drawer.
+  el('#topP').focus()
+  await wait(250)
+  assert.equal(tip.textContent,el('#topP').getAttribute('aria-description'))
+  key('Escape')
+  assert.deepEqual([tip.hidden,el('#preferences').hidden],[true,false])
+  key('Escape')
+  assert.equal(el('#preferences').hidden,true)
+  // Scrolling hides it, but only delays one that focus has just requested.
+  click('#options')
+  fire(row('#topK'),'mouseover')
+  await wait(250)
+  assert.equal(tip.hidden,false)
+  el('#settingsScroll').dispatchEvent(new w.Event('scroll'))
+  assert.equal(tip.hidden,true)
+  el('#maxOutput').focus()
+  el('#settingsScroll').dispatchEvent(new w.Event('scroll'))
+  await wait(250)
+  assert.match(tip.textContent,/length of a single reply/)
+  w.close()
+}
+
 // Appearance, shortcut, mini window and backups
 {
   const app=await boot(base)

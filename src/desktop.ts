@@ -11,6 +11,7 @@ import {formatBytes} from './knowledge'
 import {ask, openDrawer} from './dialogs'
 import {dictate, silence, speak} from './speech'
 import {insertIntoDraft} from './library'
+import {explain} from './help'
 import {applyAppearance, type Appearance, cleanAppearance, themes, accents, isHex} from './appearance'
 import {showTab, savedFile} from './preferences'
 import {shortcutFromEvent} from './shortcut'
@@ -176,7 +177,9 @@ export async function openRestore(){
       const kind=name.startsWith('pumice-auto-')?'Automatic':name.startsWith('pumice-portable-')?'Portable copy':name.startsWith('pumice-before-restore-')?'Before a restore':'Manual'
       detail.textContent=`${kind} · ${formatBytes(item.size)}`
       info.append(detail)
-      row.append(info,button('Restore',()=>void restoreBackup(item.name)))
+      const restore=button('Restore',()=>void restoreBackup(item.name))
+      explain(restore,'restoreBackup')
+      row.append(info,restore)
       host.append(row)
     }
   }catch(e){host.textContent=String(e)}
@@ -255,7 +258,7 @@ export function wireAppearance(){
     font.value=a.font
     size.value=String(a.size);get('chatSizeOut').textContent=a.size+'px'
     width.value=String(a.width);get('chatWidthOut').textContent=a.width+'px'
-    for(const s of get('accents').querySelectorAll<HTMLElement>('button'))s.setAttribute('aria-pressed',String(s.title===a.accent))
+    for(const s of get('accents').querySelectorAll<HTMLElement>('button'))s.setAttribute('aria-pressed',String(s.dataset.color===a.accent))
   }
   // Dragging previews at once. The change event stores the final value.
   function set(change:Partial<Appearance>,store=true){
@@ -272,7 +275,7 @@ export function wireAppearance(){
   for(const color of accents){
     const swatch=button('',()=>set({accent:color}))
     swatch.className='swatch'
-    swatch.title=color
+    swatch.dataset.color=color
     swatch.setAttribute('aria-label','Accent '+color)
     swatch.style.setProperty('--swatch',color)
     get('accents').append(swatch)

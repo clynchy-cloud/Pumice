@@ -4,6 +4,7 @@
 
 - Added Discover, which searches Hugging Face for GGUF files and downloads them with resume.
 - Added uninstall for local model files, with a confirmation that lists every file to be deleted.
+- Added plain-English help for every setting, shown on hover or keyboard focus.
 - Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
 - Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.
 - GPU memory now comes from Basalt or Strata when they report it, with the NVIDIA driver as fallback.

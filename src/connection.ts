@@ -2,6 +2,7 @@ import {invoke} from './ipc'
 import {openDrawer} from './dialogs'
 import {showTab} from './preferences'
 import {get} from './state'
+import {explain} from './help'
 
 type Connection={kind:string,url:string,first?:boolean,backup?:string,context?:number|null}
 const defaults:Record<string,string>={studio:'http://127.0.0.1:1234',ollama:'http://127.0.0.1:11434'}
@@ -36,6 +37,7 @@ export async function wireConnection(){
     const row=document.createElement('span')
     row.append(input,pick)
     label.append(title,row)
+    explain(input,'path:'+name)
     get(name==='backup'?'backupPath':'localPaths').append(label)
   }
   const backup=get('backupPath').querySelector('input')!
@@ -75,6 +77,7 @@ export async function wireConnection(){
         const pick=document.createElement('button')
         pick.type='button'
         pick.textContent=server.kind+' · '+server.url
+        explain(pick,'detectedServer')
         pick.onclick=()=>{resetKey();field('kind').value=server.kind;field('url').value=server.url;show()}
         box.append(pick)
       }
