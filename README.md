@@ -1,98 +1,120 @@
-<p align="center"><img src="pumice.png" width="128" height="128" alt=""></p>
+<p align="center">
+  <img src="pumice.png" width="96" height="96" alt="">
+</p>
 
-# Pumice
+<h1 align="center">Pumice</h1>
 
-**Lightweight local LLM desktop.**
+<p align="center"><strong>Lightweight local LLM desktop.</strong><br>
+Windows x64 · v0.1.0 · MIT</p>
 
-Version 0.1.0 is the first public release. It starts with a fresh profile. See [moving an earlier workspace](docs/installation.md#moving-an-earlier-workspace) before first launch.
+<p align="center">
+  <a href="https://github.com/clynchy-cloud/pumice/releases"><strong>Windows downloads</strong></a> ·
+  <a href="docs/installation.md">Install</a> ·
+  <a href="docs/engines.md">Engine compatibility</a> ·
+  <a href="docs/installation.md#troubleshooting">Troubleshooting</a>
+</p>
 
-A Windows x64 desktop client for local language models. On first launch, Pumice checks your graphics card and can install a suitable engine in one click. You can also use an engine you already have, or connect to an HTTP server. Engines and models are separate downloads.
+Run a language model on your PC, search your documents and edit project files with approval. Bring a running server or install an inference engine and download a model from Pumice.
 
-[Download the latest release](https://github.com/clynchy-cloud/pumice/releases/latest)
+![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, tuning settings, changing themes and freeing VRAM.](https://github.com/clynchy-cloud/pumice/raw/media/tour.webp)
 
-| Download or file | Size |
-| --- | --- |
-| Portable ZIP | ~3.3 MB |
-| Per-user installer | ~3.7 MB |
-| `pumice.exe`, native Windows x64 | ~6.5 MB |
-
-Sizes exclude WebView2, engines and models.
-
-[Installation](docs/installation.md) · [Engine compatibility](docs/engines.md) · [Release notes](docs/releases/v0.1.0.md) · [Security](SECURITY.md)
-
-## Engines
-
-| Engine | Status in 0.1.0 |
-| --- | --- |
-| Basalt, Basalt-Ada and Basalt-Ampere | Live-tested with Basalt-Ada |
-| llama.cpp | Live-tested with a CUDA build of `llama-server` |
-| Strata | Experimental. Cache trimming, Answer Now and exact token counts are unavailable. |
-| LM Studio, Ollama | Experimental |
-| Other OpenAI-compatible servers | Experimental |
-
-Experimental engines pass tests against simulated servers but have not been checked against the real ones. Please [report what works](.github/ISSUE_TEMPLATE/compatibility.md). See [engine compatibility](docs/engines.md) for the evidence behind each row.
-
-### One-click install
-
-**Settings → Engine → Install, update or switch engines** can download five open-source engines. All are under the MIT License, and the credit for them belongs to their authors:
-
-| Engine | Made by | Best for |
-| --- | --- | --- |
-| llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Beginners. Works with the models in Discover, on almost any PC. |
-| Basalt | [jesdga95/basalt](https://github.com/jesdga95/basalt) | RTX 50-series cards |
-| Basalt-Ada | [KurrynDev13/Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | RTX 40-series cards |
-| Basalt-Ampere | [dunkman/Basalt-Ampere](https://github.com/dunkman/Basalt-Ampere) | RTX 30-series and RTX A-series cards. Use packs without FP8. |
-| Strata | [Niko1221/Strata](https://github.com/Niko1221/Strata) | Models far bigger than your graphics memory |
-
-Pumice downloads from each project's own GitHub Releases and never hosts copies. It checks the published SHA-256 before unpacking or running anything, and refuses a file without one. Engines go to `engines` in the Pumice data folder, with any license files they ship. The CUDA build of llama.cpp includes NVIDIA runtime files published by that project. All three Basalt versions also need the CUDA 13 math library and Python. After installing one, Pumice lists what is missing and links to the official downloads. Strata has its own installer, which Pumice downloads, checks and opens.
-
-A path you set yourself stays in use until you press **Use** on another engine. Without one, GGUF models load with the llama.cpp that Pumice installed, or one on your PATH. If neither exists, Pumice offers to install it. Pumice contacts GitHub only when you open the engine list or the welcome window.
-
-## Windows support and download checks
-
-Windows x64 is the first supported platform. The portable ZIP contains `pumice.exe`, notices, installation instructions and a portable marker. Neither download includes the separately installed WebView2 runtime, inference engines or model weights. Other targets remain unverified.
-
-Pumice is an unsigned indie build. On first launch, Windows SmartScreen shows "Windows protected your PC". Check the hash as described below, then click **More info** and **Run anyway**.
-
-Download SHA256SUMS.txt alongside your package. Run `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, replacing the filename with your download. Compare all 64 digits with its entry. Stop on a mismatch. A matching hash checks file integrity only. Verify the download source before running it.
-
-RustSec lists [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html), [0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) and [0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html) as informational maintenance notices for standalone zbus-related crates. Linux and FreeBSD pull them in through D-Bus dependencies. All three are absent from the locked Windows x64 MSVC dependency tree and do not affect this build.
+**Recorded from the running app.** Every answer, speed and VRAM reading comes from Qwen4 35B on Basalt-Ada with a 12 GB RTX 4070 Ti. The aurora ran at 188 tok/s. Sections played at 1.2x or faster show their speed in the corner. Parts of the code generation are cut, and some frames are held so you can read them. The cursor, zooms and captions were added in editing. The documents and website are samples.
 
 ## First conversation
 
-1. Install WebView2 and extract the portable release or use the per-user installer.
-2. If Pumice finds no engine, a welcome window opens. Click **Install** for the recommended engine, then **Browse Models (Discover)** to download a model. To use an engine or server you already have, click **I already have an engine / Configure manually**.
-3. Open the model menu at the top left and click a model to load it. Check the reported context before sending a large prompt.
-4. Type a message or attach text and images. Vision depends on both the server and the selected model.
+1. **Choose a package** from [Releases](https://github.com/clynchy-cloud/pumice/releases). Verify the download against `SHA256SUMS.txt` before opening it. Windows builds are unsigned. [Installation and SmartScreen guidance](docs/installation.md#verify-your-download).
+2. **Choose an engine.** For your first GGUF model, install the recommended llama.cpp build in the welcome window. Already running a server? Open **Settings › Engine** and select **Detect local servers**.
+3. **Load a model.** Open **Select model › Discover models** to download a GGUF, or **Rescan** to find files already on disk. Select the model, wait for it to load and send a message.
 
-The Ember Pro interface keeps settings and project panels collapsible. Use Ctrl+N for a new chat, Ctrl+K for search and Esc to dismiss the current panel or stop generation where applicable.
+Moving from an earlier build? [Copy your workspace before first launch](docs/installation.md#moving-an-earlier-workspace).
+
+## Inside Pumice
+
+| [HTML preview](docs/media/preview.png) | [Generation settings](docs/media/generation.png) |
+| --- | --- |
+| [![Qwen 4 code and the rendered Mars poster side by side](docs/media/preview.png)](docs/media/preview.png) | [![Sampling controls docked beside the active chat](docs/media/generation.png)](docs/media/generation.png) |
+
+Captured on Windows with Qwen 4 (`qwen4-abliterated`), sample data and task-specific system prompts. Speed varies by model and hardware. The footer shows system-wide RAM and VRAM usage.
+
+## Work with your files
+
+Choose a project folder and turn **Agent on**. For a first task, enable the read-only lock in **Tools & MCP › Perms**. Ask about a file and expand **Output** on the tool card to see what the model read.
+
+![Qwen 4 reads colors.css under the read-only lock and returns four color names and suggested uses](docs/media/agent.png)
+
+| Task | Where to start |
+| --- | --- |
+| Try two answers to the same question | Select **Branch** under a message. Search chats with **Ctrl+K** or start a new one with **Ctrl+N**. |
+| Keep a long conversation useful | Pin turns that must survive compaction. Review and edit the summary after compacting. |
+| Ask questions about a project | In **Memory & KB**, index documents or code, attach the project to a chat and open citations to inspect sources. |
+| Change a file | With the read-only lock off, review each proposed write. Check the tool card and the verified file paths. |
+| Tune inference | Open **Settings › Generation** for sampling. For managed GGUF models, **Settings › Engine › Advanced llama.cpp tuning** saves overrides per model. |
+| Release GPU memory | Select **Free GPU**. Keeping the app in the tray leaves the model loaded. |
+
+## Downloads and memory
+
+| Windows x64 · v0.1.0 | Size | What you get |
+| --- | ---: | --- |
+| Portable ZIP | 3.40 MB | Extract to a writable folder. Keep `portable.txt` beside the app. |
+| Per-user installer | 3.78 MB | Install for your Windows account. |
+| Extracted portable folder | 7.27 MB | Executable, portable marker, licenses and installation guide. |
+| `pumice.exe` alone | 6.61 MB | Included in both packages. |
+
+Measured locally in decimal MB. The packages exclude the WebView2 runtime, engines and model weights. Chats, indexes and browser cache grow separately.
+
+**Idle memory measured 125 MB** in one Windows 10 x64 test with the window visible and six sample chats. This is the median private working set of Pumice and six WebView2 processes combined. Five samples, one second apart, started ten seconds after launch. The server was simulated. Active chats, previews and inference can use substantially more memory.
+
+## Engine compatibility
+
+| Engine | How to connect | Test coverage |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Local GGUF or HTTP | Live CUDA chat and process lifecycle |
+| [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | Local pack or HTTP | Live text, images, Answer Now, compaction and tools |
+| [Basalt](https://github.com/jesdga95/basalt) · [Basalt-Ampere](https://github.com/dunkman/Basalt-Ampere) | Local pack or HTTP | Installer checks only. Inference unverified. |
+| [Strata](https://github.com/Niko1221/Strata) | Launch profile or HTTP | Simulated chat and lifecycle |
+| LM Studio · Ollama | Local HTTP server | Simulated discovery, chat and unload |
+| OpenAI-compatible servers | Custom API base URL | Simulated streaming. Individual servers unverified. |
+
+**Settings › Engine** offers downloads from the five linked upstream projects. Pumice checks the published SHA-256 before unpacking or launching installers. [Hardware guide and test matrix](docs/engines.md) · [Report compatibility](.github/ISSUE_TEMPLATE/compatibility.md)
+
+## Privacy and tool access
+
+Chats and project indexes live in your [local data folder](docs/installation.md#data-and-upgrades). Pumice probes local servers during setup. Engine discovery, model downloads and enabled web tools contact external services. Remote endpoints receive the context you send, which can include attachments, retrieved documents and tool results.
+
+**Agent starts off.** Use **Tools & MCP › Perms** to restrict tools or turn on the read-only lock. Commands, Python and MCP servers run with your Windows permissions and can access files outside the workspace. Review the arguments before approving. [Security and privacy](SECURITY.md)
+
+<details>
+<summary>Windows dependency notices</summary>
+
+[RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html), [0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) and [0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html) concern maintenance of zbus-related dependencies on D-Bus platforms. These crates are absent from the locked Windows x64 MSVC dependency tree.
+
+</details>
 
 ## How it works
 
-- Vite and TypeScript render conversation branches, Markdown, code previews, reasoning streams and optional tools in the system WebView2 runtime.
-- Tauri commands route requests through Rust. Adapters translate discovery, sampling and lifecycle calls. Windows jobs track managed processes. External servers retain ownership of their processes.
-- Closing the window while a model is loaded asks whether to unload it and quit, or keep Pumice in the system tray. **Settings → System** can make either choice automatic. The tray icon has an orange dot. Hover for the model and GPU memory, click to reopen, or right-click to unload or quit. With no model loaded, closing the window quits. **Quit (Keep Model Warm)** leaves the engine loaded, and Pumice reattaches on the next launch. The engine also keeps running if Pumice crashes. Nothing stops it automatically, so reopen Pumice and click **Free GPU** to release the memory.
-- Discover searches Hugging Face for GGUF models. Files go to `models\gguf` in the data folder unless you choose another folder. A model split into several files is one entry, with its full size checked against your GPU memory and RAM. The estimate adds 15% (at least 1.5 GiB) for the engine and conversation, and leaves a quarter of your RAM for Windows. Downloads resume, and each file is checked against the SHA-256 that the repository lists.
-- The local store separates chat metadata, conversation files and content-addressed attachments. Project search defaults to 256-dimensional CPU feature hashing and lexical matches. It uses no VRAM. An external `/embeddings` endpoint is optional, and its results are merged by reciprocal rank fusion. Retrieved text consumes prompt space.
-- GPU memory comes from the engine's `/v1/status` when reported, otherwise from NVML on NVIDIA GPUs. KV capacity appears when the engine reports it. It is a maximum, not current use. With llama.cpp on an AMD GPU, VRAM shows "—".
-- MCP support is early. Pumice runs local stdio servers and starts a new process for every call, so servers cannot keep state between calls. Refresh each server's tool list manually in every session.
-- The client preserves Basalt session IDs and stable prompt prefixes where possible. Edits, changing instructions, retrieval and compaction can invalidate cache reuse. The server controls cache hits.
+The TypeScript interface runs in WebView2. Tauri routes requests through Rust adapters for model discovery, streaming and process control. Pumice stores chat metadata, conversations and attachments separately. Project retrieval runs on the CPU by default. For local GGUF models, loading uses the configured llama.cpp binary, a managed installation or a copy on PATH. If none is available, Pumice offers to install it.
 
-Chats, indexes and backups contain readable personal data. Remote endpoints receive submitted context. Review [security guidance](SECURITY.md) before connecting tools or private folders.
+<details>
+<summary>Skills, plugins and optional embeddings</summary>
 
-## Install a skill or plugin from GitHub
+### Install a skill or plugin from GitHub
 
 In **Skills & plugins**, paste a public HTTPS link to a named .md skill or .json plugin and select **Install**. GitHub blob links are converted to raw file links. Direct raw GitHub and raw Gist file links also work. Use the full filename, including the extension. The downloader ignores query strings and fragments, refuses redirects and limits files to 256 KiB.
 
 Check the raw source URL, metadata and complete text before confirming. Confirmation enables the reviewed copy immediately. A matching extension ID replaces the existing item. Enabled instructions can influence subsequent chat and tool requests. Cancel to discard the download. Local file installation remains available.
 
-## Optional hybrid search
+### Optional hybrid search
 
 Open **Memory & KB → Projects & KB → Dense embeddings**. Enter an OpenAI-compatible base URL such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`, plus the exact embedding model served there. Use **Test embedding endpoint** to send a fixed test string without saving. Enable hybrid search and save. Select **Re-index project** for existing documents.
 
 This setting applies to all projects. When enabled, the endpoint receives indexed text and search queries, including prompts used for project retrieval. API keys are stored separately from chat credentials in Windows Credential Manager. No embedding weights or GPU runtime are included. Use a CPU-only endpoint to avoid extra VRAM usage on the server.
 
 Rust requests up to 16 chunks at a time with a 10-second timeout per request. Search combines the top 60 lexical/hash and dense cosine matches using reciprocal rank fusion (k = 60). Citation percentages reflect the stronger matching similarity, not a probability. If a request fails or vectors are incomplete or incompatible, search uses CPU results. Re-index after changing the endpoint, model or dimension, or after an offline import. Re-indexing uses stored text and leaves the previous index intact if an embedding batch fails. Disabling the feature stops new embedding requests and keeps stored vectors.
+
+</details>
+
+<details>
+<summary>Windows updates and release signing</summary>
 
 ## Optional Windows updates
 
@@ -127,6 +149,8 @@ Install the first configured build manually. Review the draft and publish a stab
 
 See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
+</details>
+
 ## Build from source
 
 Use Windows x64, Node.js 24, stable Rust MSVC, Visual Studio C++ x64 build tools, a Windows SDK and WebView2. Run in PowerShell.
@@ -144,3 +168,5 @@ npm.cmd test
 Use `.\build.cmd dev` for development or `.\build.cmd` for the executable alone. Installer builds may download Tauri's NSIS tooling. Packages appear under `artifacts/v<version>/`. See [contributing](CONTRIBUTING.md).
 
 Original work is available under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[Release notes](docs/releases/v0.1.0.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/clynchy-cloud/pumice/issues)
