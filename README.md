@@ -18,7 +18,7 @@ Run a language model on your PC, search your documents and edit project files wi
 
 ![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, tuning settings, changing themes and freeing VRAM.](https://github.com/clynchy-cloud/pumice/raw/media/tour.webp)
 
-**Recorded from the running app.** Every answer, speed and VRAM reading comes from Qwen4 35B on Basalt-Ada with a 12 GB RTX 4070 Ti. The aurora ran at 188 tok/s. Sections played at 1.2x or faster show their speed in the corner. Parts of the code generation are cut, and some frames are held so you can read them. The cursor, zooms and captions were added in editing. The documents and website are samples.
+**Recorded from the running app.** Every answer, speed and VRAM reading comes from Qwen4 35B on Basalt-Ada with a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. The first aurora ran at 192 tok/s with thinking off. Ten recorded runs of that prompt averaged between 164 and 195 tok/s. The second aurora used XHigh thinking and ran at 129 tok/s. Sections played at 1.2x or faster show their speed in the corner. Parts of the code generation are cut, and some frames are held so you can read them. The cursor, zooms and captions were added in editing. The documents and website are samples.
 
 ## First conversation
 
