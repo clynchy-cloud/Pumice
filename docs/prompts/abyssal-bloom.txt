@@ -1,7 +1,7 @@
 Build "Abyssal Bloom", a cinematic deep-sea scene of bioluminescent jellyfish, as one self-contained HTML file with three.js. It runs in a sandboxed panel about 525 px wide and 740 px high, and must adapt to any other size. This is a showpiece: it must look like a frame from a nature documentary shot with a low-light cinema camera, and it must feel alive.
 
 1. THE WATER
-- Deep blue-black fog (FogExp2, about 0.06) with a background gradient from faint teal high up to near black below, drawn as a large inside-out sphere with a ShaderMaterial so it matches the fog.
+- Deep blue-black fog (FogExp2, about 0.06) with a background gradient from a dim teal high up (never brighter than about 0.06 in linear terms) to pure black below, drawn as a large inside-out sphere with a ShaderMaterial so it matches the fog.
 - Soft volumetric light shafts from the far surface above: 5 to 7 tall cones or planes with an additive ShaderMaterial, faded at the ends and by view angle, slowly swaying and flickering like light through waves.
 - Marine snow: 4000 Points with a soft round sprite generated in a canvas, drifting slowly down and sideways with gentle turbulence, sized by depth, wrapping inside a box around the camera so there are always particles near the lens. A few near-lens particles are large and out of focus.
 - A dim rocky seabed far below with a few glowing anemones, barely visible through the fog, to give scale.
@@ -15,7 +15,8 @@ Build "Abyssal Bloom", a cinematic deep-sea scene of bioluminescent jellyfish, a
 - Motion: each swims upward on the pulse and drifts down slowly between pulses, with a slow wandering heading. They avoid each other with soft separation, and stay inside the framed volume.
 
 3. POST-PROCESSING
-- EffectComposer: RenderPass, UnrealBloomPass (strength about 1.1, radius 0.6, threshold 0.15 so only the glow blooms), a custom ShaderPass for subtle chromatic aberration toward the edges, a gentle vignette and fine animated grain, then OutputPass. ACES filmic tone mapping.
+- EffectComposer: RenderPass, UnrealBloomPass (strength about 0.45, radius 0.4, threshold 0.6 so only the brightest pulses bloom), a custom ShaderPass for subtle chromatic aberration toward the edges and a gentle vignette, then OutputPass. ACES filmic tone mapping with toneMappingExposure about 0.8. No film grain or noise overlay: the water must stay clean and dark.
+- Restraint is the whole look. At least 70% of the frame is near black. The bells are mostly transparent and dim, with light only on their rims, canals and tentacles, like real deep-sea footage. Nothing may wash the frame out: no large additive surfaces, no haze brighter than the background, and light shafts so faint they are barely noticed. Keep the brightest pixels to small moving pulses. If a frame looks milky, foggy, overexposed or blown out, lower the emission, not just the bloom.
 - Depth of field feel without a heavy pass: the hero is crisp, distant jellyfish are softened by fog and lower contrast.
 
 4. CAMERA

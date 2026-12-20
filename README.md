@@ -31,7 +31,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 **If you already run local models**
 
 - Connect to llama.cpp, LM Studio, Ollama or any OpenAI-compatible server.
-- Set context size, KV cache precision (Q8 or Q4), GPU layers and MoE offload for each llama.cpp model. Pumice remembers them.
+- Set context size, KV cache precision (Q8, Q5 or Q4), GPU layers and MoE offload for each llama.cpp model. Pumice remembers them.
 - Give the model files, commands and MCP tools, with approval before anything changes.
 - Preview HTML pages in a sandbox with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
 - Read tok/s, time to first token, context use, VRAM and RAM as you chat.
@@ -40,7 +40,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 - Chats stay on your PC. There is no account and no telemetry.
 - **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
-- Pumice itself uses about 119 MB of memory. The rest is left for your model.
+- Pumice uses about 119 MB of RAM with no model loaded, most of it for the WebView2 window. Models take gigabytes, so almost all your memory goes to the model.
 
 ## Quick start
 
@@ -77,13 +77,13 @@ If you try it, please [tell us how it went](https://github.com/clynchy-cloud/Pum
 
 ## What a local model can build
 
-Qwen4 35B wrote these three pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Each came from one long prompt, and each page uses the copy of Three.js that comes with Pumice, so it runs in the preview with no internet.
+Qwen4 35B wrote these three pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Each came from one long prompt, with a few skills turned on in Pumice, and each page uses the copy of Three.js that comes with Pumice, so it runs in the preview with no internet.
 
 **Event Horizon**: a black hole that bends light around itself, with real readouts for its size, time dilation and orbit. About 6 minutes at 143 tok/s with XHigh thinking.
 
 ![Scrolling from the long prompt to the code, then opening the black hole and orbiting it](docs/media/blackhole.webp)
 
-**Abyssal Bloom**: bioluminescent jellyfish with pulsing bells and trailing tentacles in deep water. About 5 minutes at 146 tok/s with XHigh thinking.
+**Abyssal Bloom**: bioluminescent jellyfish with pulsing bells and trailing tentacles in deep water. About 7 minutes at 125 tok/s with XHigh thinking.
 
 ![Scrolling from the prompt to the code, then opening the jellyfish scene and orbiting it](docs/media/abyss.webp)
 
@@ -144,7 +144,7 @@ It contacts GitHub to list and install engines and add-ons, and Hugging Face whe
 | Portable ZIP | 3.71 MB |
 | `pumice.exe` alone | 7.74 MB |
 
-With the window open and no model loaded, Pumice used about 119 MB of memory. Engines, models and Microsoft's WebView2 runtime are separate. [How these were measured](docs/benchmarks.md)
+With the window open and no model loaded, Pumice used about 119 MB of RAM. That includes the WebView2 processes that draw the window. Engines and models use their own memory, and the WebView2 runtime is not part of the download. [How these were measured](docs/benchmarks.md)
 
 </details>
 

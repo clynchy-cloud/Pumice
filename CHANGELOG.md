@@ -33,7 +33,9 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Fixed status polls and new messages stalling while an engine loads, unloads or switches.
 - Fixed relative paths in the Basalt configuration that Pumice generates.
 - Deleted chats now remove their files from the data folder. Before, only the chat list forgot them.
-- With Agent off, enabled skills that mention tools no longer leave the model looking for tools it does not have.
+- With Agent off, skills that need tools are left out of the prompt, so the model no longer looks for tools it does not have.
+- Added a RAM usage bar next to the VRAM bar.
+- Added Q5_1, Q5 and Q4_1 KV cache precision for llama.cpp models.
 - Reduced `pumice.exe` from 14.1 MB to 7.74 MB, including the bundled three.js.
 - Set the default Quick Chat shortcut to Ctrl+Alt+C.
 

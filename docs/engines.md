@@ -38,7 +38,7 @@ In **Settings › Engine › Advanced llama.cpp tuning**, choose a model, change
 | --- | --- |
 | MTP draft tokens | Leave blank unless the model includes multi-token prediction weights. Start with 3 on supported builds. Separate draft files are unsupported here. |
 | MoE expert placement | Move experts from the first few layers to RAM, or move all experts to the CPU. This trades speed for VRAM on mixture-of-experts models. |
-| KV cache precision | Try Q8 before Q4. Both enable Flash Attention. Reset to engine defaults if the backend rejects the combination. |
+| KV cache precision | Q8, Q5_1, Q5, Q4_1 and Q4, from largest to smallest. Try Q8 first. All enable Flash Attention. Reset to engine defaults if the backend rejects the combination. |
 | GPU layers and CPU threads | Leave blank for automatic selection. Set GPU layers to 0 for CPU inference. |
 
 The installed server accepted the tuning flags in a command-line check. Model-specific speedups and compatibility remain unverified. For other launch flags, start your own server and connect over HTTP.

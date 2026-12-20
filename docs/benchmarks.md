@@ -15,12 +15,15 @@ The model was warmed up first. The tour shows hand-picked runs. The XHigh aurora
 
 ## Long prompts
 
-The [three pages](../README.md#what-a-local-model-can-build) in the README used the same model, engine and PC, with Agent off and Max output set to 120,000 tokens. Thinking counts toward that limit. The prompts ask for an ES module that imports `three`, which Pumice serves to the preview from its own copy. Each prompt is in [docs/prompts](prompts/).
+The [three pages](../README.md#what-a-local-model-can-build) in the README used the same model, engine and PC, with Agent off, Max output set to 120,000 tokens, and skills turned on in Pumice, such as ponytail and caveman. Thinking counts toward that limit. The prompts ask for an ES module that imports `three`, which Pumice serves to the preview from its own copy. Each prompt is in [docs/prompts](prompts/).
 
 | Prompt | Thinking | Attempt | Time | Speed | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | Event Horizon (black hole) | XHigh | 1 | 365 s | 143 tok/s | Works, **shown**. Sits right of center, disk partly cropped |
-| Abyssal Bloom (jellyfish) | XHigh | 1 | 302 s | 146 tok/s | Works, **shown**. Slightly overexposed |
+| Abyssal Bloom (jellyfish) | XHigh | 1 | 302 s | 146 tok/s | Works, but washed out and grainy. Earlier prompt with brighter lighting |
+| Abyssal Bloom (jellyfish) | XHigh | 2 | 368 s | 132 tok/s | Crashed on start: a variable used before it was declared |
+| Abyssal Bloom (jellyfish) | XHigh | 3 | 94 s | 137 tok/s | Empty reply: the model stopped while still thinking |
+| Abyssal Bloom (jellyfish) | XHigh | 4 | 424 s | 125 tok/s | Works, **shown** |
 | Rainfall (city) | High | 1 | 488 s | 135 tok/s | Works, **shown**. Pale gold rather than neon, takes about 10 s to start |
 | Lantern Night (lake) | High | 1 | 116 s | 134 tok/s | Empty reply: the model stopped while still thinking |
 | Lantern Night (lake) | High | 2 | 581 s | 134 tok/s | Runs, but blown out to almost pure white |
