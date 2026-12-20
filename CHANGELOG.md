@@ -7,9 +7,14 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Added a welcome window for PCs without an engine. It shows your graphics card, installs a recommended engine and leads to your first model.
 - Added one-click install, update and uninstall for llama.cpp, Basalt, Basalt-Ada and Basalt-Ampere in **Settings → Engine**. Strata is installed through its own installer. Files come from each project's GitHub Releases and are checked against the published SHA-256.
 - Engine paths set by the installer take effect without a restart.
-- Loading a GGUF model finds llama.cpp by itself: your own path first, then the copy Pumice installed, then one on PATH. If there is none, a window installs it and then loads the model.
+- Loading a GGUF model checks your configured llama.cpp path, then the managed install, then PATH. If none works, Pumice offers to install llama.cpp and load the model.
+- Model labels hide local paths and the GGUF extension. Managed llama.cpp starts with one slot and defaults to 16,384 context tokens unless configured otherwise. Reasoning **Off** disables thinking per request on supported models.
+- Unload and quit finish after engine shutdown even when other apps use GPU memory. Model switches still wait for the port and VRAM.
 - Engine messages name settings as they appear on screen.
 - Added Discover, which searches Hugging Face for GGUF models and downloads them with resume. Split models are one entry and download together. Each entry shows its total size, an estimate of whether it fits your GPU, and a recommended file. Projectors, draft models and other helper files are listed separately.
+- Added Discover filters for suggested models, mixture-of-experts (MoE) models and models with n-gram memory. **Suggested** lists chat models that should run well on your graphics card and RAM.
+- Replies show formatting, code boxes and syntax colors while they are being written.
+- Each Discover result shows how well the model should run on this PC, its size at about 4 bits per weight and whether it is an MoE or n-gram memory model.
 - Discover saves to `models\gguf` in the data folder by default. You can change the folder there without a restart. Downloads continue after its window closes.
 - The model menu now filters by name, works from the keyboard and loads a model in one click. If a switch fails before the old model is unloaded, that model stays selected.
 - Added uninstall for local model files, with a confirmation that lists every file to be deleted.
@@ -23,8 +28,8 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Compacting a chat with branches now asks first, and the archive keeps every branch.
 - Fixed status polls and new messages stalling while an engine loads, unloads or switches.
 - Fixed relative paths in the Basalt configuration that Pumice generates.
-- Reduced `pumice.exe` from 14.1 MB to 6.5 MB.
-- Changed the default shortcut for new workspaces to Ctrl+Alt+P.
+- Reduced `pumice.exe` from 14.1 MB to 6.61 MB.
+- Set the default Quick Chat shortcut to Ctrl+Alt+C.
 
 ## 0.1.0-beta.1
 

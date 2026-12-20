@@ -1,9 +1,9 @@
 import {invoke} from './ipc'
-import {type ToolPermissions, DEFAULT_PERMISSIONS, type McpConfig, isDestructiveTool, evaluatePermission, isLikelyMutatingMcpTool, TOOL_CATALOG, type PermissionMode, type McpToolInfo} from './tools'
+import {type ApprovalMode, type ToolPermissions, DEFAULT_PERMISSIONS, type McpConfig, type McpServerConfig, mcpBlocked, isDestructiveTool, evaluatePermission, isLikelyMutatingMcpTool, TOOL_CATALOG, type PermissionMode, type McpToolInfo} from './tools'
 import {ui, get, toolApprovalModal, state, mcpDiscovered, draft, toolsDrawer, save} from './state'
 import {type AgentWorkflow} from './protocol'
 import {type ToolCallSpec, parseMcpToolName, buildOpenAiTools} from './agent'
-import {openWorkspaceDir} from './editor'
+import {refreshAfterTool} from './editor'
 import {type AgentOptions, busy} from './inference'
 import {button} from './view'
 import {running, report} from './engine'
@@ -69,9 +69,13 @@ export async function executeBuiltInTool(toolKey:string,args:Record<string,unkno
   if(decision==='blocked'){
     throw Error(`Tool '${toolKey}' is disabled. Enable it in Tools & MCP → Permissions.`)
   }
+  const workspaceRoot=state.workspaceDir
+  if((toolKey==='edit_file'||toolKey==='run_command')&&!workspaceRoot)throw Error('Select a workspace directory first.')
   let approved=false
   if(decision==='approve'){
-    const scope=toolKey.startsWith('fs_')
+    const scope=toolKey==='run_command'
+      ?`Starts in ${workspaceRoot}. This command can access files outside the workspace and the internet with your permissions.`
+      :toolKey.startsWith('fs_')||toolKey==='edit_file'
       ?`Workspace: ${state.workspaceDir||'(none selected)'}`
       :toolKey==='python_exec'
         ?'Python runs with your user permissions. It can access your files and network.'
@@ -79,20 +83,24 @@ export async function executeBuiltInTool(toolKey:string,args:Record<string,unkno
     approved=await confirmToolApproval({title:`Run ${toolKey}`,scope,args,destructive})
     if(!approved)throw Error('Tool execution denied by user.')
   }
-  return invoke<unknown>('tool_execute',{
-    tool:toolKey,
-    args,
-    workspaceRoot:state.workspaceDir||null,
-    approved,
-    runId:runId??null
-  })
+  const result=toolKey==='edit_file'
+    ?await invoke<unknown>('edit_file',{workspaceRoot,args,approved})
+    :toolKey==='run_command'
+      ?await invoke<unknown>('run_command',{workspaceRoot,args,approved,runId:runId??null})
+      :await invoke<unknown>('tool_execute',{tool:toolKey,args,workspaceRoot:workspaceRoot||null,approved,runId:runId??null})
+  if(['fs_write','edit_file','run_command','fs_delete'].includes(toolKey)){
+    await refreshAfterTool(workspaceRoot,toolKey,result)
+  }
+  return result
 }
 
 export async function executeMcpTool(serverId:string,toolName:string,args:Record<string,unknown>,runId?:string){
-  const destructive=isLikelyMutatingMcpTool(toolName)
+  const server=ui.mcpConfig.servers.find(s=>s.id===serverId)
+  const tool=mcpDiscovered.get(serverId)?.find(t=>t.name===toolName)??{name:toolName}
+  const destructive=isLikelyMutatingMcpTool(toolName,tool.annotations)
   const permKey=destructive?'mcp_write':'mcp_read'
-  const decision=evaluatePermission(ui.toolPermissions,permKey,true)
-  if(decision==='blocked'){
+  const decision=evaluatePermission(ui.toolPermissions,permKey,true,server)
+  if(!server||mcpBlocked(ui.toolPermissions,tool,server)){
     throw Error(`MCP tool calls (${permKey}) are disabled in permissions.`)
   }
   let approved=false
@@ -114,9 +122,6 @@ export async function runAgentToolCall(call:ToolCallSpec,runId:string){
     const res=mcp
       ?await executeMcpTool(mcp.serverId,mcp.toolName,call.args,runId)
       :await executeBuiltInTool(call.name,call.args,runId)
-    if(!mcp && (call.name==='fs_write'||call.name==='fs_delete') && state.workspaceDir){
-      void openWorkspaceDir(state.workspaceDir)
-    }
     return {status:'ok' as const,output:JSON.stringify(res,null,2),server:mcp?.serverId}
   }catch(e){
     const msg=String(e)
@@ -128,9 +133,10 @@ export async function runAgentToolCall(call:ToolCallSpec,runId:string){
 export function buildAgentOptions():AgentOptions|undefined{
   const wf=ui.activeWorkflowOverride
   if(!state.agentEnabled && !wf)return undefined
-  const mcpList:Array<{serverId:string,name:string,description?:string,inputSchema?:Record<string,unknown>}>=[]
+  const mcpList:Array<McpToolInfo & {serverId:string,server:McpServerConfig}>=[]
   for(const [serverId,tools] of mcpDiscovered){
-    for(const t of tools)mcpList.push({serverId,name:t.name,description:t.description,inputSchema:t.inputSchema})
+    const server=ui.mcpConfig.servers.find(s=>s.id===serverId&&s.enabled)
+    if(server)for(const t of tools)mcpList.push({...t,serverId,server})
   }
   const tools=buildOpenAiTools(ui.toolPermissions,mcpList,wf?.tools)
   if(!tools.length)return undefined
@@ -219,7 +225,82 @@ export function renderWorkflowsList(){
   }
 }
 
+const approvalLabels={ask:'Ask',auto:'Auto',full:'Full access'}
+function renderApproval(){
+  const mode=ui.toolPermissions.approvalMode??'auto'
+  const locked=ui.toolPermissions.readOnly===true
+  const trigger=get('approvalsBtn')
+  const label=locked?'Read-only':approvalLabels[mode]
+  trigger.dataset.mode=mode
+  trigger.dataset.locked=String(locked)
+  get('approvalLabel').textContent=label
+  trigger.setAttribute('aria-label','Tool approvals: '+label)
+  get('approvals').querySelectorAll<HTMLButtonElement>('[data-policy-mode]').forEach(option=>{
+    option.setAttribute('aria-pressed',String(option.dataset.policyMode===mode))
+  })
+  get('approvalTitle').textContent=locked?'Read-only lock is on':'How should Pumice approve tools?'
+}
+
+async function persist(savePolicy:()=>Promise<void>){
+  const trigger=get<HTMLButtonElement>('approvalsBtn')
+  if(trigger.disabled)return
+  trigger.disabled=true
+  get('toolsPermsPane').querySelectorAll<HTMLInputElement|HTMLSelectElement>('#readOnlyLock,select').forEach(c=>c.disabled=true)
+  try{await savePolicy()}catch(e){report(e)}
+  finally{
+    trigger.disabled=false
+    renderApproval()
+    renderPermissionsList()
+    updateToolRunScope()
+  }
+}
+
+function wireApprovals(){
+  const menu=get('approvals')
+  const trigger=get('approvalsBtn')
+  const position=()=>{
+    const rect=trigger.getBoundingClientRect()
+    const left=Math.min(rect.left,innerWidth-menu.offsetWidth-12)
+    const top=rect.top-menu.offsetHeight-8
+    menu.style.left=Math.max(12,left)+'px'
+    menu.style.top=Math.max(12,top>=12?top:Math.min(rect.bottom+8,innerHeight-menu.offsetHeight-12))+'px'
+  }
+  menu.ontoggle=event=>{
+    if((event as ToggleEvent).newState==='open'){
+      position()
+      window.addEventListener('resize',position)
+    }else window.removeEventListener('resize',position)
+  }
+  get('approvalSettings').onclick=()=>{
+    menu.hidePopover?.()
+    openDrawer('tools')
+    setToolsTab('perms')
+    get('readOnlyLock').focus()
+  }
+  menu.querySelectorAll<HTMLButtonElement>('[data-policy-mode]').forEach(option=>{
+    option.onclick=async()=>{
+      menu.hidePopover?.()
+      const approvalMode=option.dataset.policyMode as ApprovalMode
+      if(approvalMode!==ui.toolPermissions.approvalMode){
+        await persist(async()=>{
+          ui.toolPermissions=await invoke<ToolPermissions>('tool_permissions_save',{
+            permissions:{...ui.toolPermissions,approvalMode}
+          })
+        })
+      }
+      trigger.focus()
+    }
+  })
+  renderApproval()
+}
+
 export function renderPermissionsList(){
+  const lock=get<HTMLInputElement>('readOnlyLock')
+  lock.checked=ui.toolPermissions.readOnly===true
+  lock.disabled=false
+  lock.onchange=()=>persist(async()=>{
+    ui.toolPermissions=await invoke<ToolPermissions>('tool_permissions_save',{permissions:{...ui.toolPermissions,readOnly:lock.checked}})
+  })
   const host=get('permsList')
   host.replaceChildren()
   for(const spec of TOOL_CATALOG){
@@ -235,7 +316,8 @@ export function renderPermissionsList(){
     if(spec.destructive){
       const d=document.createElement('span')
       d.className='tag-danger'
-      d.textContent='Destructive'
+      d.textContent=lock.checked?'Locked':'Destructive'
+      row.classList.toggle('locked',lock.checked)
       explain(d,'destructive')
       top.append(d)
     }
@@ -248,20 +330,52 @@ export function renderPermissionsList(){
       o.value=val;o.textContent=text
       sel.append(o)
     }
-    sel.value=ui.toolPermissions[spec.key]??'ask'
-    sel.onchange=async()=>{
-      const next:ToolPermissions={...ui.toolPermissions,[spec.key]:sel.value as PermissionMode}
-      try{
-        ui.toolPermissions=await invoke<ToolPermissions>('tool_permissions_save',{permissions:next})
-        toast('Permission updated',`${spec.label}: ${sel.value}`,'ok')
-      }catch(e){report(e);sel.value=ui.toolPermissions[spec.key]??'ask'}
-    }
+    sel.disabled=lock.checked&&spec.destructive
+    sel.value=String(ui.toolPermissions[spec.key]??'ask')
+    sel.onchange=()=>persist(async()=>{
+      const permissions={...ui.toolPermissions,[spec.key]:sel.value as PermissionMode}
+      ui.toolPermissions=await invoke<ToolPermissions>('tool_permissions_save',{permissions})
+      toast('Permission updated',spec.label+': '+sel.value,'ok')
+    })
     top.append(sel)
     const desc=document.createElement('div')
     desc.className='perm-desc'
     desc.textContent=`${spec.category} · ${spec.desc}`
     row.append(top,desc)
     host.append(row)
+  }
+  const policies=get('serverPolicies')
+  policies.replaceChildren()
+  for(const server of ui.mcpConfig.servers){
+    const card=document.createElement('div')
+    card.className='mcp-card'
+    const title=document.createElement('strong')
+    title.textContent=server.name
+    card.append(title)
+    for(const key of ['mcp_read','mcp_write'] as const){
+      const label=document.createElement('label')
+      label.className='perm-top'
+      label.textContent=key==='mcp_read'?'Read tools':lock.checked?'Mutating tools (locked)':'Mutating tools'
+      const select=document.createElement('select')
+      select.dataset.serverId=server.id
+      select.dataset.policy=key
+      for(const [value,text] of [['','Use default'],['allow','Always allow'],['ask','Ask first'],['disabled','Disabled']]){
+        select.append(new Option(text,value))
+      }
+      select.disabled=lock.checked&&key==='mcp_write'
+      select.value=server.permissions?.[key]??''
+      select.onchange=()=>persist(async()=>{
+        const permissions={...server.permissions}
+        if(select.value)permissions[key]=select.value as PermissionMode
+        else delete permissions[key]
+        const servers=ui.mcpConfig.servers.map(s=>s.id===server.id?{...s,permissions}:s)
+        ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:{servers}})
+      })
+      label.append(select)
+      explain(select,'serverPolicy')
+      card.append(label)
+    }
+    policies.append(card)
   }
 }
 
@@ -281,9 +395,10 @@ export function renderMcpList(){
     en.type='checkbox';en.checked=srv.enabled;en.setAttribute('aria-label','Enable '+srv.name)
     explain(en,'mcp:enable')
     en.onchange=async()=>{
-      srv.enabled=en.checked
-      try{ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:ui.mcpConfig})}
+      const servers=ui.mcpConfig.servers.map(s=>s===srv?{...s,enabled:en.checked}:s)
+      try{ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:{servers}})}
       catch(e){report(e)}
+      renderMcpList()
     }
     top.append(name,en)
     const cmd=document.createElement('div');cmd.className='mcp-cmd'
@@ -307,7 +422,9 @@ export function renderMcpList(){
         catch(e){report(e)}
       })
     )
-    explain(acts.children[0] as HTMLElement,'mcp:discover')
+    const discover=acts.children[0] as HTMLButtonElement
+    discover.disabled=!srv.enabled||evaluatePermission(ui.toolPermissions,'mcp_read',true,srv)==='blocked'
+    explain(discover,'mcp:discover')
     explain(acts.children[1] as HTMLElement,'mcp:remove')
     card.append(top,cmd,acts)
     const tools=mcpDiscovered.get(srv.id)
@@ -329,6 +446,7 @@ export function renderMcpList(){
             toast('MCP tool finished',t.name,'ok')
           }catch(e){report(e)}
         })
+        btn.disabled=mcpBlocked(ui.toolPermissions,t,srv)
         explainText(btn,settingHelp['mcp:call']+(t.description?'\n'+t.description.slice(0,400):''))
         tbox.append(btn)
       }
@@ -342,7 +460,8 @@ export function updateToolRunScope(){
   const sel=get<HTMLSelectElement>('toolRunSelect')
   const key=sel.value
   const spec=TOOL_CATALOG.find(t=>t.key===key)
-  const mode=ui.toolPermissions[key]??'ask'
+  const decision=evaluatePermission(ui.toolPermissions,key)
+  const mode=ui.toolPermissions.readOnly&&spec?.destructive?'locked':{blocked:'disabled',approve:'ask',run:'allow'}[decision]
   get('toolRunScope').textContent=`Permission: ${mode}${spec?.destructive?' · destructive (confirms args)':''}`
 }
 
@@ -357,9 +476,6 @@ export async function runSelectedTool(){
     ui.lastToolOutput=JSON.stringify(result,null,2)
     outEl.textContent=ui.lastToolOutput
     get('toolInsertDraft').hidden=false
-    if((key==='fs_write'||key==='fs_delete') && state.workspaceDir){
-      void openWorkspaceDir(state.workspaceDir)
-    }
   }catch(e){
     outEl.textContent=`[blocked/error] ${String(e)}`
     report(e)
@@ -384,6 +500,7 @@ export function renderToolsView(){
 }
 
 export function wireTools(){
+  wireApprovals()
   get('toolsBtn').onclick=()=>openDrawer(toolsDrawer.hidden?'tools':null)
   get('toolsClose').onclick=()=>openDrawer(null)
   get('toolsTabPerms').onclick=()=>setToolsTab('perms')

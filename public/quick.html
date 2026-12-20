@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pumice Quick Chat</title>
+<style>
+:root{color-scheme:dark;font:14px/1.5 "Segoe UI",sans-serif;color:#f1eeeb;background:#101012;--accent:#ffa472}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column}
+header,footer{padding:14px 18px;display:flex;align-items:center;gap:12px}
+header{border-bottom:1px solid #2b292b}
+strong{font-size:16px;white-space:nowrap}
+#model{font-size:12px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:auto}
+button,textarea{font:inherit;color:inherit;border:0}
+button{cursor:pointer;padding:7px 13px;border-radius:9px;background:#2b2a2e;font-weight:600;font-size:13px}
+button:hover{filter:brightness(1.18)}
+button:disabled{opacity:.55;cursor:default}
+main{flex:1;min-height:0;padding:12px 18px;overflow:auto;scrollbar-width:thin}
+main:empty:before{display:block;content:"Ask anything. This conversation stays separate until you quit Pumice.";max-width:250px;margin:12vh auto;text-align:center;color:#a8a4ae}
+article{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 0;margin-bottom:10px}
+.user{background:#292527;border-radius:15px 15px 3px 15px;padding:10px 13px;margin-left:auto;width:fit-content;max-width:88%}
+#notice{color:var(--accent);font-size:13px;padding:0 18px;overflow:auto;max-height:20vh;overflow-wrap:anywhere}
+footer{margin:10px 14px 14px;padding:10px;border:1px solid #3a3639;border-radius:16px;background:#1b1a1e;align-items:flex-end}
+footer:focus-within{border-color:#995d40}
+textarea{flex:1;resize:none;background:transparent;outline:none;min-width:0;max-height:25vh;field-sizing:content;padding:5px}
+#send{background:var(--accent);color:#26170f}
+</style>
+<script defer src="./quick.js"></script>
+</head>
+<body>
+<header><strong>Quick Chat</strong><span id="model"></span><button id="clear" title="Clear this temporary conversation">New</button></header>
+<main aria-label="Quick Chat messages"></main>
+<div id="notice" role="status"></div>
+<footer>
+<textarea rows="1" aria-label="Message" placeholder="Ask anything..." title="Enter to send, Shift+Enter for a new line" autofocus></textarea>
+<button id="send" disabled>Send</button>
+</footer>
+</body>
+</html>

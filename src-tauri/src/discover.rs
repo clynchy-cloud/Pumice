@@ -196,7 +196,56 @@ fn billions(id: &str) -> Option<f64> {
         Some(count.parse::<f64>().ok()? * size.parse::<f64>().ok()?)
     })
 }
-async fn search(hub: &str, query: &str, sort: &str, category: &str) -> Result<Value> {
+// Mixture-of-experts models read a few experts per word, so they stay usable when some sit in RAM.
+fn experts(id: &str, architecture: &str, tags: &[&str]) -> bool {
+    let number = |s: &str| s.parse::<f64>().is_ok();
+    // "35B-A3B" and "8x7B"
+    let named = id.split(['/', '-', '_']).any(|part| {
+        part.strip_suffix(['B', 'b']).is_some_and(|p| {
+            p.strip_prefix(['A', 'a']).is_some_and(number)
+                || p.split_once(['x', 'X']).is_some_and(|(n, size)| number(n) && number(size))
+        })
+    });
+    named
+        || architecture.contains("moe")
+        || ["deepseek", "glm-dsa", "glm5-next", "gpt-oss", "qwen3next", "qwen4exp", "strata-ple"]
+            .iter()
+            .any(|a| architecture.starts_with(a))
+        || tags.iter().any(|t| matches!(*t, "moe" | "mixture-of-experts"))
+}
+// Models with a large lookup table of word sequences, which engines can keep outside VRAM.
+fn ngram_memory(architecture: &str, tags: &[&str]) -> bool {
+    ["qwen4exp", "deepseek41", "strata-ple"].iter().any(|a| architecture.starts_with(a))
+        || tags
+            .iter()
+            .any(|t| matches!(*t, "engram" | "ngram" | "n-gram" | "n-gram-memory" | "conditional-memory"))
+}
+// Sized at 4 bits per weight. Sharing RAM is fine for experts and small models, but slow for large dense ones.
+fn speed(weights: u64, experts: bool, (gpu, ram): (u64, u64)) -> &'static str {
+    let size = weights / 2;
+    let need = size.saturating_add(overhead(size));
+    if weights == 0 {
+        "unknown"
+    } else if need <= gpu {
+        "fast"
+    } else if need <= gpu.saturating_add(usable(ram)) && (experts || need <= 6 * GIB) {
+        "good"
+    } else if gpu == 0 {
+        // The card may have memory that Pumice cannot read.
+        "unknown"
+    } else if need <= gpu.saturating_add(usable(ram)) {
+        "slow"
+    } else {
+        "large"
+    }
+}
+fn capacity() -> (u64, u64) {
+    #[cfg(windows)]
+    return crate::engine::capacity();
+    #[cfg(not(windows))]
+    (0, 0)
+}
+async fn search(hub: &str, query: &str, sort: &str, category: &str, pc: (u64, u64)) -> Result<Value> {
     if query.len() > 200 {
         return Err("Enter a shorter model name (up to 200 bytes).".into());
     }
@@ -204,12 +253,18 @@ async fn search(hub: &str, query: &str, sort: &str, category: &str) -> Result<Va
         return Err("Unknown sort.".into());
     }
     let mut words = query.trim().to_owned();
+    // The Hub has no filter for these, so ask for more rows and keep the ones that match.
+    let checked = matches!(category, "suggested" | "moe" | "memory");
     let mut url = Url::parse(&format!("{hub}/api/models")).map_err(err)?;
     {
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("filter", "gguf");
         match category {
-            "all" => (),
+            "all" | "moe" | "memory" => (),
+            // One publisher, so each model appears once. It covers the common model families.
+            "suggested" => {
+                pairs.append_pair("author", "unsloth");
+            }
             "small" => {
                 pairs.append_pair("num_parameters", "max:8B");
             }
@@ -226,13 +281,26 @@ async fn search(hub: &str, query: &str, sort: &str, category: &str) -> Result<Va
         if !words.is_empty() {
             pairs.append_pair("search", &words);
         }
-        pairs.append_pair("sort", sort).append_pair("limit", "40");
+        pairs.append_pair("sort", sort).append_pair("limit", if checked { "100" } else { "40" });
         // Without these, the Hub reports the update date only when sorting by it.
-        for field in ["author", "downloads", "likes", "lastModified", "private"] {
+        for field in ["author", "downloads", "likes", "lastModified", "private", "gguf", "tags", "pipeline_tag"] {
             pairs.append_pair("expand[]", field);
         }
     }
-    let data = metadata(url).await?;
+    // Many models lack the tag, and a page of new uploads can hold few matches. Ask both ways.
+    let tag = match category {
+        "moe" => Some("moe"),
+        "memory" => Some("engram"),
+        _ => None,
+    };
+    let data = if let Some(tag) = tag {
+        let mut tagged = url.clone();
+        tagged.query_pairs_mut().append_pair("filter", tag);
+        let (data, more) = tokio::try_join!(metadata(url), metadata(tagged))?;
+        merge(data, more, sort)?
+    } else {
+        metadata(url).await?
+    };
     let rows = data.as_array().ok_or("Unexpected Hub search response.")?;
     let results = rows
         .iter()
@@ -245,20 +313,60 @@ async fn search(hub: &str, query: &str, sort: &str, category: &str) -> Result<Va
             if category == "small" && billions(id).is_some_and(|n| n > 8.0) {
                 return None;
             }
+            let architecture = r["gguf"]["architecture"].as_str().unwrap_or_default();
+            let tags: Vec<_> = r["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let moe = experts(id, architecture, &tags);
+            let memory = ngram_memory(architecture, &tags);
+            // Image, video and speech models run in other apps. Some chat models state no task.
+            let chat = matches!(
+                r["pipeline_tag"].as_str(),
+                None | Some("text-generation" | "image-text-to-text" | "any-to-any")
+            ) && !tags.contains(&"text-to-image");
+            // The Hub can count a small helper file instead, so the name sets a minimum.
+            let named = billions(id).map_or(0, |n| (n * 1e9) as u64);
+            let counted = r["gguf"]["total"].as_u64().unwrap_or(0);
+            let weights = counted.max(named);
+            let run = speed(weights, moe, pc);
+            let keep = match category {
+                "moe" => moe,
+                "memory" => memory,
+                "suggested" => chat && matches!(run, "fast" | "good"),
+                _ => true,
+            };
+            if !keep {
+                return None;
+            }
             Some(json!({
                 "id":id,
                 "downloads":r["downloads"].as_u64().unwrap_or(0),
                 "likes":r["likes"].as_u64().unwrap_or(0),
                 "updated":r["lastModified"].as_str(),
+                "moe":moe,"memory":memory,
+                "run":(chat && weights > 0).then_some(run),"size":(counted > named / 2).then_some(counted / 2),
                 "author":r["author"].as_str().unwrap_or_else(||id.split('/').next().unwrap())
             }))
         })
+        .take(40)
         .collect();
     Ok(Value::Array(results))
 }
+// Two result pages as one, without repeats, in the order the Hub would use.
+fn merge(a: Value, b: Value, sort: &str) -> Result<Value> {
+    let (Value::Array(mut rows), Value::Array(more)) = (a, b) else {
+        return Err("Unexpected Hub search response.".into());
+    };
+    rows.extend(more);
+    let mut seen = std::collections::HashSet::new();
+    rows.retain(|r| seen.insert(r["id"].as_str().unwrap_or_default().to_owned()));
+    // Dates are ISO 8601 in UTC, so they sort as text.
+    rows.sort_by_cached_key(|r| {
+        std::cmp::Reverse((r[sort].as_u64(), r[sort].as_str().map(str::to_owned)))
+    });
+    Ok(Value::Array(rows))
+}
 #[tauri::command]
 pub async fn discover_search(id: String, query: String, sort: String, category: String) -> Result<Value> {
-    run(id, search(HUB, &query, &sort, &category)).await
+    run(id, search(HUB, &query, &sort, &category, capacity())).await
 }
 
 #[tauri::command]
@@ -616,10 +724,7 @@ fn describe(list: &[Variant], capacity: (u64, u64)) -> Vec<Value> {
 pub async fn discover_files(id: String, repo: String) -> Result<Value> {
     run(id, async {
         let available = group(files(HUB, &repo).await?);
-        #[cfg(windows)]
-        let capacity = crate::engine::capacity();
-        #[cfg(not(windows))]
-        let capacity = (0, 0);
+        let capacity = capacity();
         let rows = describe(&available, capacity);
         *LISTING.lock().unwrap() = available;
         Ok(json!({"files":rows,"gpu":capacity.0,"ram":capacity.1}))
@@ -938,7 +1043,7 @@ mod tests {
             )
             .unwrap();
         });
-        let list = search(&host, "test & name", "likes", "all").await.unwrap();
+        let list = search(&host, "test & name", "likes", "all", (0, 0)).await.unwrap();
         assert_eq!(list.as_array().unwrap().len(), 1);
         assert_eq!(list[0]["author"], "a");
         assert_eq!(list[0]["downloads"], 543);
@@ -967,16 +1072,20 @@ mod tests {
     #[ignore = "Explicit metadata-only smoke test against the public Hub"]
     async fn live_hub_metadata() {
         for sort in ["downloads", "likes", "lastModified"] {
-            let list = search(HUB, "Qwen2.5-0.5B-Instruct-GGUF", sort, "all")
+            let list = search(HUB, "Qwen2.5-0.5B-Instruct-GGUF", sort, "all", (0, 0))
                 .await
                 .unwrap();
             assert!(!list.as_array().unwrap().is_empty());
         }
         let rows = files(HUB, "Qwen/Qwen2.5-0.5B-Instruct-GGUF").await.unwrap();
         assert!(rows.iter().any(|f| f.size > 0 && f.sha.is_some()));
-        for category in ["small", "coding", "reasoning", "vision"] {
-            let list = search(HUB, "", "downloads", category).await.unwrap();
-            assert!(!list.as_array().unwrap().is_empty(), "{category}");
+        for category in ["suggested", "small", "moe", "memory", "coding", "reasoning", "vision"] {
+            for sort in ["downloads", "likes", "lastModified"] {
+                let list = search(HUB, "", sort, category, (12 * GIB, 32 * GIB)).await.unwrap();
+                let names: Vec<_> = list.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
+                println!("{category} by {sort}: {} {names:?}", names.len());
+                assert!(!names.is_empty(), "{category} by {sort}");
+            }
         }
     }
     #[tokio::test]
@@ -1002,6 +1111,59 @@ mod tests {
         assert_eq!(result["verified"], true);
         assert_eq!((shards[0], *shards.last().unwrap()), (2, 3));
         assert_eq!(model.progress(&d.0), (model.size(), true));
+    }
+
+    // Names, architectures and weight counts from the public Hub.
+    #[test]
+    fn model_kinds_and_suggestions() {
+        assert!(experts("unsloth/gemma-4-26B-A4B-it-GGUF", "gemma4", &[]));
+        assert!(experts("a/Mixtral-8x7B-GGUF", "llama", &[]));
+        assert!(experts("unsloth/gpt-oss-20b-GGUF", "gpt-oss", &[]));
+        assert!(experts("a/b", "", &["mixture-of-experts"]));
+        assert!(!experts("unsloth/Qwen3.8-27B-GGUF", "qwen35", &["gguf"]));
+        assert!(!experts("unsloth/gemma-4-E4B-it-GGUF", "gemma4", &[]));
+        assert!(ngram_memory("qwen4exp", &[]) && ngram_memory("", &["engram"]));
+        assert!(!ngram_memory("qwen35moe", &["moe"]));
+        let pc = (12 * GIB, 32 * GIB);
+        assert_eq!(speed(8_953_803_264, false, pc), "fast");
+        assert_eq!(speed(56_376_690_560, true, pc), "good");
+        // Dense models crawl when they share RAM.
+        assert_eq!(speed(27_320_697_856, false, pc), "slow");
+        assert_eq!(speed(176_943_899_520, true, pc), "large");
+        assert_eq!(speed(0, true, pc), "unknown");
+        // Without a readable card, only what RAM can hold is certain.
+        assert_eq!(speed(4_205_751_296, false, (0, 16 * GIB)), "good");
+        assert_eq!(speed(27_320_697_856, false, (0, 16 * GIB)), "unknown");
+    }
+    #[tokio::test]
+    async fn suggested_search_keeps_chat_models_that_fit() {
+        let host = mock(|request, mut socket| {
+            assert!(request.contains("&author=unsloth&") && request.contains("&limit=100&"));
+            let row = |id: &str, task: &str, total: u64| {
+                json!({"id":id,"pipeline_tag":task,"gguf":{"architecture":"x","total":total}})
+            };
+            let rows = json!([
+                row("u/fits", "text-generation", 8_000_000_000),
+                row("u/picture", "text-to-image", 8_000_000_000),
+                row("u/huge", "text-generation", 700_000_000_000),
+                // Rewrites prompts for an image model.
+                {"id":"u/helper","pipeline_tag":"image-text-to-text","tags":["text-to-image"],
+                    "gguf":{"architecture":"x","total":8_000_000_000u64}}
+            ]);
+            write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{rows}").unwrap();
+        });
+        let list = search(&host, "", "downloads", "suggested", (12 * GIB, 32 * GIB)).await.unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 1);
+        assert_eq!(list[0]["id"], "u/fits");
+        assert_eq!((&list[0]["run"], &list[0]["size"]), (&json!("fast"), &json!(4_000_000_000u64)));
+    }
+    #[test]
+    fn merged_pages_keep_order_without_repeats() {
+        let ids = |v: Value| v.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        let a = json!([{"id":"a","downloads":9,"lastModified":"2026-01-01"},{"id":"c","downloads":1,"lastModified":"2026-03-01"}]);
+        let b = json!([{"id":"b","downloads":5,"lastModified":"2026-02-01"},{"id":"a","downloads":9,"lastModified":"2026-01-01"}]);
+        assert_eq!(ids(merge(a.clone(), b.clone(), "downloads").unwrap()), ["a", "b", "c"]);
+        assert_eq!(ids(merge(a, b, "lastModified").unwrap()), ["c", "b", "a"]);
     }
 
     #[test]

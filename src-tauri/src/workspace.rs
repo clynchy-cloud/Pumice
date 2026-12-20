@@ -142,6 +142,20 @@ fn snapshots_dir(data_dir: &Path, root: &Path) -> PathBuf {
     data_dir.join("snapshots").join(key)
 }
 
+fn replace_verified(root: &Path, full: &Path, content: &str) -> Result<(), String> {
+    use std::io::Read;
+    crate::boundary::replace(root, full, content.as_bytes())?;
+    let rel = full.strip_prefix(root).map_err(|_| "Outside workspace")?;
+    let checked = crate::boundary::inside(root, rel)?;
+    let mut saved = Vec::new();
+    fs::File::open(checked).and_then(|file| file.take(content.len() as u64 + 1).read_to_end(&mut saved))
+        .map_err(|e| format!("File written but could not verify the saved content: {e}"))?;
+    if saved != content.as_bytes() {
+        return Err("File changed during verification. Read it again before editing.".into());
+    }
+    Ok(())
+}
+
 pub fn write_in(
     data_dir: &Path,
     raw_root: &str,
@@ -163,8 +177,32 @@ pub fn write_in(
     };
 
     let (snap_id,iso)=snapshot(data_dir,&root,&rel_str,reason,previous)?;
-    crate::boundary::replace(&root,&full,content.as_bytes())?;
-    Ok(json!({"path":rel_str,"snapshotId":snap_id,"at":iso}))
+    replace_verified(&root, &full, content)?;
+    Ok(json!({"path":rel_str,"snapshotId":snap_id,"at":iso,"verified":true}))
+}
+
+pub fn edit_in(data_dir: &Path, raw_root: &str, rel: &str, old: &str, new: &str, all: bool) -> Result<Value, String> {
+    let _guard = WS_LOCK.lock().map_err(|e| e.to_string())?;
+    if old.is_empty() { return Err("old_text cannot be empty".into()); }
+    let root = canonical_root(raw_root)?;
+    let (full, path) = resolve_inside(&root, rel)?;
+    let mut previous = String::new();
+    use std::io::Read;
+    fs::File::open(&full).map_err(|e| e.to_string())?
+        .take(MAX_READ_BYTES as u64 + 1).read_to_string(&mut previous).map_err(|e| e.to_string())?;
+    if previous.len() > MAX_READ_BYTES { return Err("File exceeds 512 KiB editor limit.".into()); }
+    let count = previous.matches(old).count();
+    if count == 0 { return Err("Text to replace was not found in the file".into()); }
+    if !all && previous.find(old) != previous.rfind(old) {
+        return Err("Multiple occurrences of old_text found; be more specific or set all_occurrences to true".into());
+    }
+    if new.len().saturating_sub(old.len()).saturating_mul(count) > MAX_READ_BYTES - previous.len() {
+        return Err("File content exceeds 512 KiB.".into());
+    }
+    let updated = previous.replace(old, new);
+    let (id, at) = snapshot(data_dir, &root, &path, "tool-edit", Some(previous))?;
+    replace_verified(&root, &full, &updated)?;
+    Ok(json!({"path":path,"snapshotId":id,"at":at,"replacements":count,"verified":true}))
 }
 
 pub fn snapshot_before_delete(data_dir:&Path,raw_root:&str,rel:&str,prev:&str)->Result<(),String>{

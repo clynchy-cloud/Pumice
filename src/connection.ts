@@ -2,10 +2,13 @@ import {invoke} from './ipc'
 import {openDrawer} from './dialogs'
 import {showTab} from './preferences'
 import {get} from './state'
-import {explain} from './help'
+import {explain,explainText} from './help'
+import {tunableModels} from './modelPicker'
+import {modelLabel} from './protocol'
 import {welcomeIfNew} from './engines'
 
-type Connection={kind:string,url:string,first?:boolean,backup?:string,gguf?:string,context?:number|null}
+type Profile=Record<string,number|string|boolean>
+type Connection={llamaTuning?:Record<string,Profile>,kind:string,url:string,first?:boolean,backup?:string,gguf?:string,context?:number|null}
 const defaults:Record<string,string>={studio:'http://127.0.0.1:1234',ollama:'http://127.0.0.1:11434'}
 export async function wireConnection(){
   const folderStatus=get('folderStatus')
@@ -16,6 +19,7 @@ export async function wireConnection(){
   const info=await invoke<Connection>('connection_info')
   if(!info)return
   let saved:Connection={...info}
+  const tuning=wireTuning(info.llamaTuning)
   for(const [name,title,folder] of [
     ['basalt','Basalt binary',false],['models','Basalt models',true],
     ['strata','Strata launcher',false],['strataData','Strata data',true],
@@ -104,7 +108,7 @@ export async function wireConnection(){
     const status=folderOnly?folderStatus:feedback
     folderButton.disabled=submit.disabled=true
     const config=folderOnly?{...saved,backup:backup.value.trim()}:{
-      ...saved,...Object.fromEntries(new FormData(form)),context:Number(field('context').value)||null
+      ...saved,...Object.fromEntries(new FormData(form)),llamaTuning:tuning(),context:Number(field('context').value)||null
     }
     const credentials=!folderOnly&&config.kind!=='managed'
     try{
@@ -112,7 +116,9 @@ export async function wireConnection(){
       else await invoke('configure',{secret:credentials?secret.value:'',clear:credentials&&clear.checked,config})
       saved=config
       if(!folderOnly)resetKey()
-      status.textContent='Saved. Reopen Pumice to apply changes.'
+      status.textContent=!folderOnly&&config.kind==='managed'
+        ?'Saved. Reload the model for tuning changes. Restart Pumice for other connection changes.'
+        :'Saved. Reopen Pumice to apply changes.'
     }catch(err){status.textContent=String(err)}
     finally{folderButton.disabled=submit.disabled=false}
   }
@@ -124,4 +130,123 @@ export async function wireConnection(){
     openDrawer('preferences')
     detect.click()
   }
+}
+
+function wireTuning(saved:Record<string,Profile>={}){
+  const profiles=new Map(Object.entries(saved))
+  const panel=get<HTMLDetailsElement>('llamaTuning')
+  const host=get('tuningModels')
+  explainText(get('tuningHelp'),'Tune individual GGUF models launched by Pumice. Defaults are recommended unless you know the model and hardware limits.')
+  function render(){
+    if(!panel.open){host.replaceChildren();return}
+    host.replaceChildren()
+    for(const model of tunableModels()){
+      const row=document.createElement('details')
+      const label=document.createElement('summary')
+      const profile={...profiles.get(model.file)}
+      const update=()=>{
+        const tuned=Object.keys(profile).length>0
+        if(tuned)profiles.set(model.file,profile)
+        else profiles.delete(model.file)
+        label.textContent=modelLabel(model.name)+(tuned?' \u00b7 Custom':'')
+      }
+      update()
+      row.append(label)
+      host.append(row)
+      row.ontoggle=()=>{
+        if(!row.open||row.children.length>1)return
+        const section=(text:string)=>{
+          const title=document.createElement('h2')
+          title.textContent=text
+          row.append(title)
+        }
+        const control=(key:string,title:string,help:string,range?:[number,number],placeholder='Auto')=>{
+          const line=document.createElement('label')
+          const input=document.createElement('input')
+          input.dataset.tune=key
+          input.oninvalid=()=>{panel.open=true;row.open=true}
+          input.type=range?'number':'checkbox'
+          if(range){
+            input.min=String(range[0])
+            input.max=String(range[1])
+            input.placeholder=placeholder
+            input.value=String(profile[key]??'')
+          }else{
+            line.className='toggle'
+            input.checked=profile[key]===true
+          }
+          explainText(input,help)
+          input.oninput=()=>{
+            if(range&&input.value)profile[key]=Number(input.value)
+            else if(!range&&input.checked)profile[key]=true
+            else delete profile[key]
+            update()
+          }
+          line.append(title,input)
+          row.append(line)
+          return input
+        }
+        section('Multi-token prediction')
+        control('draft','MTP draft tokens','Only for models with built-in MTP heads. Try 3 tokens. Leave blank to disable.',[1,16],'Off')
+        const note=document.createElement('small')
+        note.textContent='Requires built-in MTP weights. Start with 3. Unsupported models may fail to load.'
+        row.append(note)
+        section('Mixture of experts')
+        const all=control('allExperts','All experts on CPU','Moves all expert weights to system RAM. Saves VRAM but may slow decoding.')
+        const experts=control('experts','First layers on CPU','Move expert weights for the first N layers to RAM. Only affects MoE models.',[1,1024])
+        experts.disabled=all.checked
+        all.onchange=()=>{
+          experts.disabled=all.checked
+          if(all.checked){experts.value='';delete profile.experts;update()}
+        }
+        section('Memory and compute')
+        control('context','Context tokens','Longer contexts use more memory. Start with 16384.',[256,16777216],'Default')
+        control('layers','GPU layers','Limit how many layers use VRAM. Use 0 for CPU only or leave blank for automatic placement.',[0,1024])
+        control('threads','CPU threads','Threads for decoding. Leave blank for automatic selection.',[1,512])
+        const flash=control('flash','Force Flash Attention','Use supported hardware to reduce attention memory. Leave off for automatic selection.')
+        const cache=document.createElement('div')
+        cache.className='choiceGrid'
+        cache.setAttribute('role','group')
+        cache.setAttribute('aria-label','KV cache precision')
+        section('KV cache precision')
+        row.append(cache)
+        const sync=()=>{
+          for(const btn of cache.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===(profile.cache??'')))
+        }
+        for(const [value,title,help] of [['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']]){
+          const btn=document.createElement('button')
+          btn.type='button'
+          btn.value=value
+          btn.textContent=title
+          explainText(btn,help)
+          btn.onclick=()=>{
+            if(value){profile.cache=value;profile.flash=true;flash.checked=true}
+            else delete profile.cache
+            update()
+            sync()
+          }
+          cache.append(btn)
+        }
+        flash.onchange=()=>{if(!flash.checked){delete profile.cache;update();sync()}}
+        sync()
+        const reset=document.createElement('button')
+        reset.type='button'
+        reset.textContent='Reset model tuning'
+        explainText(reset,'Clear overrides for this model. Save connection to apply the reset.')
+        reset.onclick=()=>{
+          profiles.delete(model.file)
+          const index=Array.from(host.children).indexOf(row)
+          render()
+          const fresh=host.children[index] as HTMLDetailsElement
+          fresh.open=true
+          fresh.querySelector('summary')!.focus()
+        }
+        row.append(reset)
+      }
+    }
+    if(!host.childElementCount)host.textContent='No local GGUF models. Download one in Discover or rescan your model folders.'
+  }
+  panel.ontoggle=render
+  document.addEventListener('catalogupdated',render)
+  return ()=>Object.fromEntries(profiles)
 }

@@ -66,6 +66,14 @@ assert.equal(modelLabel('/models/example.GGUF'),'example')
 assert.equal(modelLabel('org/alias'),'org/alias')
 const direct=makeRequest(example,localId,false,'Off',{temperature:.7,topP:.8,topK:20})
 assert.equal(direct.model,localId)
+{
+  const requestWith=options=>makeRequest(example,localId,false,'Off',{temperature:.7,topP:.8,topK:20,...options})
+  for(const key of ['min_p','repeat_penalty','seed','stop'])assert.ok(!(key in direct))
+  assert.deepEqual(requestWith({minP:0,repeatPenalty:0,seed:0.5,stop:[]}),direct)
+  assert.deepEqual(requestWith({minP:1.01,repeatPenalty:2.1,seed:null,stop:[' ']}),direct)
+  assert.deepEqual(requestWith({minP:.05,repeatPenalty:1.1,seed:0,stop:['a,b',' c\nd','extra']}),
+    {...direct,min_p:.05,repeat_penalty:1.1,seed:0,stop:['a','b','c','d']})
+}
 assert.deepEqual(direct.chat_template_kwargs,{enable_thinking:false})
 const request=makeRequest(example,'strata-runtime',false,'Off',{temperature:.7,topP:.8,topK:20})
 assert.equal(request.reasoning_effort,'none')
@@ -243,7 +251,40 @@ const fbCalls=extractFallbackToolCalls('Checking...\n```tool\n{"tool":"fs_list",
 assert.equal(fbCalls.length,1)
 assert.equal(fbCalls[0].name,'fs_list')
 assert.deepEqual(parseMcpToolName('mcp__srv1__echo'),{serverId:'srv1',toolName:'echo'})
+assert.equal(evaluatePermission(DEFAULT_PERMISSIONS,'web_fetch'),'blocked')
+{
+  const locked={...DEFAULT_PERMISSIONS,readOnly:true}
+  const server={id:'s',enabled:true,permissions:{mcp_read:'allow',mcp_write:'disabled'}}
+  for(const key of ['fs_delete','fs_write','edit_file','run_command','python_exec','mcp_write']){
+    assert.equal(evaluatePermission({...locked,[key]:'allow'},key,false),'blocked')
+  }
+  assert.equal(evaluatePermission({...locked,mcp_read:'disabled'},'mcp_read',false,server),'approve')
+  assert.equal(evaluatePermission(DEFAULT_PERMISSIONS,'mcp_write',true,server),'blocked')
+  const advertised=buildOpenAiTools({...locked,mcp_read:'disabled'},[
+    {serverId:'s',server,name:'list',annotations:{readOnlyHint:true}},
+    {serverId:'s',server,name:'get_unknown'},
+    {serverId:'s',server,name:'delete',annotations:{readOnlyHint:true}},
+    {serverId:'other',name:'read',annotations:{readOnlyHint:true}}
+  ])
+  assert.deepEqual(advertised.map(t=>t.function.name),['fs_list','fs_read','fs_search','mcp__s__list'])
+}
+for(const approvalMode of ['ask','auto','full']){
+  const perms={...DEFAULT_PERMISSIONS,approvalMode,web_search:'allow',fs_list:'ask'}
+  assert.equal(evaluatePermission(perms,'fs_read'),approvalMode==='ask'?'approve':'run')
+  assert.equal(evaluatePermission(perms,'web_search'),approvalMode==='full'?'run':'approve')
+  assert.equal(evaluatePermission(perms,'web_fetch'),'blocked')
+  for(const key of ['fs_list','fs_write','fs_delete','python_exec','mcp_read','mcp_write']){
+    assert.equal(evaluatePermission(perms,key),'approve')
+  }
+  assert.equal(evaluatePermission({...perms,readOnly:true},'fs_write'),'blocked')
+}
 const oaiTools=buildOpenAiTools(DEFAULT_PERMISSIONS,[{serverId:'s1',name:'ping'}])
+for(const name of ['edit_file','run_command']){
+  assert.equal(DEFAULT_PERMISSIONS[name],'ask')
+  assert.equal(evaluatePermission({...DEFAULT_PERMISSIONS,approvalMode:'full',[name]:'allow'},name),'approve')
+  assert.ok(oaiTools.some(t=>t.function.name===name))
+  assert.ok(!buildOpenAiTools({...DEFAULT_PERMISSIONS,[name]:'disabled'},[]).some(t=>t.function.name===name))
+}
 assert.ok(oaiTools.some(t=>t.function.name==='fs_read'))
 assert.ok(!oaiTools.some(t=>t.function.name==='web_search'))
 assert.ok(oaiTools.some(t=>t.function.name==='mcp__s1__ping'))
@@ -284,6 +325,7 @@ const wsFiles={'src/app.ts':'export const v = 1\n','index.html':'<div id="x">Hi<
 const wsSnaps=[],wsCmdRuns=[]
 let toolPerms={...DEFAULT_PERMISSIONS},mcpStore={servers:[]},wfStore={workflows:[]}
 const toolExecLog=[],toolCancels=[]
+const nativeCalls=[]
 let backupOnline=true,failCompaction=false
 // Emulate the modal API when the DOM test environment lacks it.
 w.HTMLDialogElement.prototype.showModal??=function(){this.open=true}
@@ -393,8 +435,21 @@ w.__TAURI_INTERNALS__={
     toolExecLog.push({kind:'mcp',serverId:args.serverId,toolName:args.toolName,arguments:args.arguments})
     return {content:[{type:'text',text:'MCP_OK'}]}
   }
+  if(cmd==='edit_file'||cmd==='run_command'){
+    nativeCalls.push({cmd,...args})
+    if(cmd==='edit_file'&&args.args.path in wsFiles){
+      const {path,old_text,new_text}=args.args
+      wsFiles[path]=wsFiles[path].replace(old_text,new_text)
+      return {path,replacements:1,verified:true}
+    }
+    return {ok:true}
+  }
   if(cmd==='tool_execute'){
     if(args.tool==='fs_write'&&!args.approved)throw Error('Approval required')
+    if(args.tool==='fs_write'&&args.args.path==='fixture/second.txt'){
+      wsFiles[args.args.path]=args.args.content
+      return {path:args.args.path,verified:true}
+    }
     toolExecLog.push({kind:'builtin',tool:args.tool,args:args.args,approved:args.approved,runId:args.runId})
     return {ok:true,tool:args.tool}
   }
@@ -442,7 +497,22 @@ try{
   assert.equal(answered.body.session_id,'old')
   assert.equal(answered.path,'/v1/answer_now')
   const reply='**Hello** <img src=x>\n\n~~~js\nconst x=7\n~~~'
-  delta({content:reply})
+  // Code has its box, colors and Copy button while it is still being written.
+  delta({content:reply.slice(0,-8)})
+  await wait(150)
+  const [intro,box]=el('.assistant .body').children
+  assert.equal(intro.querySelector('strong').textContent,'Hello')
+  assert.equal(box.querySelector('.codebar').firstChild.textContent,'js')
+  assert.equal(box.querySelector('code').textContent,'const')
+  assert.ok(box.querySelector('.hljs-keyword'))
+  const copyLive=box.querySelector('.codebar button')
+  delta({content:reply.slice(-8)})
+  await wait(150)
+  // Finished blocks and the growing box are updated in place.
+  assert.deepEqual([...el('.assistant .body').children],[intro,box])
+  assert.equal(box.querySelector('.codebar button'),copyLive)
+  assert.equal(box.querySelector('code').textContent,'const x=7\n')
+  assert.equal(el('.assistant img'),null)
   channel.onmessage(JSON.stringify({usage:{total_tokens:109,completion_tokens:10,completion_tokens_details:{reasoning_tokens:4}}}))
   channel.onmessage('[DONE]')
   channel.onmessage('')
@@ -903,6 +973,15 @@ try{
   input('#wsDirInput','fixture-repo')
   click('#wsOpenDir')
   await wait(20)
+  assert.equal(el('#chooseWorkspace').hidden,true)
+  click('#wsTree button')
+  click('#wsSelectAll')
+  assert.equal(el('#wsCtxBadge').textContent,'2 in context')
+  click('#wsTree button')
+  assert.equal(w.document.querySelectorAll('#wsTree input:checked').length,2)
+  click('#wsClearSelection')
+  assert.equal(w.document.querySelectorAll('#wsTree input:checked').length,0)
+  assert.equal(el('#wsCtxBadge').hidden,true)
   // Select src/app.ts in tree & check into multi-file context
   const treeChecks=w.document.querySelectorAll('#wsTree input[type=checkbox]')
   treeChecks[0].checked=true
@@ -913,6 +992,9 @@ try{
   click('#send')
   await wait(25)
   assert.ok(calls.at(-1).messages[0].content.includes('File: src/app.ts'))
+  assert.equal(el('#agentToggle').textContent,'Agent off')
+  assert.equal(calls.at(-1).tools,undefined)
+  assert.match(calls.at(-1).messages[0].content,/No tools are available/)
   delta({content:'Updated:\n```ts:src/app.ts\nexport const v = 2\n```'})
   channel.onmessage('[DONE]')
   channel.onmessage('')
@@ -984,6 +1066,23 @@ try{
   assert.equal(toolExecLog.length,1)
   assert.equal(toolExecLog[0].tool,'fs_write')
   assert.equal(toolExecLog[0].approved,true)
+  const keys=Array.from(w.document.querySelectorAll('select[data-perm-key]'),s=>s.dataset.permKey)
+  for(const [key,prev] of [['edit_file','fs_write'],['run_command','python_exec']]){
+    assert.equal(keys[keys.indexOf(prev)+1],key)
+    el('#toolRunSelect').value=key
+    el('#toolRunSelect').dispatchEvent(new w.Event('change'))
+    const args=JSON.parse(el('#toolRunArgs').value)
+    click('#toolRunExec')
+    await wait(10)
+    assert.ok(el('#toolApprovalModal').open)
+    assert.equal(el('#taBadge').textContent,'DESTRUCTIVE')
+    assert.deepEqual(JSON.parse(el('#taArgs').textContent),args)
+    click('#taApprove')
+    await wait(15)
+    assert.equal(nativeCalls.at(-1).cmd,key)
+    assert.equal(nativeCalls.at(-1).approved,true)
+    assert.ok(nativeCalls.at(-1).workspaceRoot)
+  }
   // Add MCP server, discover tools, call mutating MCP tool via approval modal
   click('#toolsTabMcp')
   click('#mcpAdd')
@@ -1071,6 +1170,81 @@ try{
   assert.ok(el('.assistant:last-of-type .timeline').textContent.includes('fs_read'))
   assert.ok(el('.assistant:last-of-type .timeline').textContent.includes('fs_write'))
   assert.ok(saved.chats.find(c=>c.id===saved.active).turns.at(-1).text.includes('Updated src/app.ts'))
+
+  click('#wsTree button[title="src/app.ts"]')
+  await wait(15)
+  const original=el('#wsEditor').value
+  assert.ok(original)
+  click('#agentToggle')
+  assert.equal(el('#agentToggle').getAttribute('aria-pressed'),'true')
+  el('#agentMaxSteps').value='1'
+  el('#agentMaxSteps').dispatchEvent(new w.Event('change'))
+  input('#draft','Update the open file')
+  click('#send')
+  await wait(30)
+  const editArgs={path:'src/app.ts',old_text:original,new_text:'ipswich'}
+  delta({tool_calls:[{index:0,id:'test-edit',function:{name:'edit_file',arguments:JSON.stringify(editArgs)}}]})
+  channel.onmessage('[DONE]')
+  channel.onmessage('')
+  await wait(20)
+  assert.ok(el('#toolApprovalModal').open)
+  click('#taApprove')
+  await wait(35)
+  assert.equal(wsFiles['src/app.ts'],'ipswich')
+  assert.equal(el('#wsEditor').value,'ipswich')
+  assert.equal(calls.at(-1).tool_choice,'none')
+  delta({content:'Edited.'})
+  channel.onmessage('[DONE]')
+  channel.onmessage('')
+  await wait(25)
+  input('#draft','Check the file')
+  click('#send')
+  await wait(30)
+  delta({content:'Done.'})
+  channel.onmessage('[DONE]')
+  channel.onmessage('')
+  await wait(25)
+  assert.match(el('.assistant:last-of-type').textContent,/No tools ran/)
+
+  input('#draft','Change the text file and make a new file in the folder')
+  click('#send')
+  await wait(30)
+  const initialCount=calls.length
+  const finishStep=async()=>{
+    channel.onmessage('[DONE]')
+    channel.onmessage('')
+    await wait(35)
+  }
+  delta({content:'Done! Both files saved.'})
+  await finishStep()
+  assert.equal(calls.length,initialCount+1)
+  assert.ok(!calls.at(-1).tools.some(t=>t.function.name==='run_command'))
+  assert.ok(!el('.assistant:last-of-type').textContent.includes('Both files saved.'))
+  delta({tool_calls:[
+    {index:0,id:'change',function:{name:'edit_file',arguments:JSON.stringify({...editArgs,old_text:'ipswich',new_text:'changed'})}},
+    {index:1,id:'create',function:{name:'fs_write',arguments:JSON.stringify({path:'fixture/second.txt',content:'new'})}}
+  ]})
+  await finishStep()
+  assert.equal(el('#taTitle').textContent,'Run edit_file')
+  click('#taApprove')
+  await wait(25)
+  assert.equal(el('#taTitle').textContent,'Run fs_write')
+  click('#taApprove')
+  await wait(35)
+  delta({content:'Completed.'})
+  await finishStep()
+  assert.equal(wsFiles['src/app.ts'],'changed')
+  assert.equal(wsFiles['fixture/second.txt'],'new')
+  assert.match(el('.assistant:last-of-type').textContent,/Verified on disk: src\/app.ts, fixture\/second.txt/)
+  input('#draft','Edit the text file again')
+  click('#send')
+  await wait(30)
+  for(let i=0;i<2;i++){
+    delta({content:'Done! Both files saved.'})
+    await finishStep()
+  }
+  assert.match(el('.assistant:last-of-type').textContent,/No file changes verified/)
+  assert.ok(!el('.assistant:last-of-type').textContent.includes('Both files saved.'))
 
   console.log('Passed: Milestones 1-5, 7, 8, 9a, 9b (all prior features + multi-step agent loop, live tool timeline, pause/resume/cancel, persistent workflows, destructive approvals in loop)')
 }finally{w.close()}

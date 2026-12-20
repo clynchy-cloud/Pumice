@@ -44,12 +44,7 @@ fn write_atomic(path: &Path, val: &Value) -> Result<(), String> {
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
-    let tmp = path.with_extension("tmp");
-    let file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    serde_json::to_writer(&file, val).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::storage::atomic_with(path, |file| serde_json::to_writer(file, val).map_err(|e| e.to_string()))
 }
 
 // --- 100% CPU 256-dim semantic embeddings (0 VRAM) with concept clusters ---
@@ -470,48 +465,45 @@ fn rewrite_index_filtered(
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
-    let tmp = path.with_extension("jsonl.tmp");
-    let out_file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    let mut writer = BufWriter::new(out_file);
-    let mut total = 0usize;
-    let mut common: Option<Value> = None;
-    let mut observe = |row: &Value| {
-        let tag = &row["dense"]["tag"];
-        if common.as_ref().is_some_and(|previous| previous != tag) {
-            common = Some(Value::Null);
-        } else if common.is_none() {
-            common = Some(tag.clone());
+    let (total, common) = crate::storage::atomic_with(&path, |out_file| {
+        let mut writer = BufWriter::new(out_file);
+        let mut total = 0usize;
+        let mut common: Option<Value> = None;
+        let mut observe = |row: &Value| {
+            let tag = &row["dense"]["tag"];
+            if common.as_ref().is_some_and(|previous| previous != tag) {
+                common = Some(Value::Null);
+            } else if common.is_none() {
+                common = Some(tag.clone());
+            }
+        };
+        if path.try_exists().map_err(|e| e.to_string())? {
+            let existing = fs::File::open(&path).map_err(|e| e.to_string())?;
+            for line in BufReader::new(existing).lines() {
+                let line = line.map_err(|e| e.to_string())?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let row: Value = serde_json::from_str(&line)
+                    .map_err(|_| "Invalid chunk in knowledge index.")?;
+                if drop_doc_ids.contains(row["docId"].as_str().unwrap_or("")) {
+                    continue;
+                }
+                observe(&row);
+                writer.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                writer.write_all(b"\n").map_err(|e| e.to_string())?;
+                total += 1;
+            }
         }
-    };
-    if path.try_exists().map_err(|e| e.to_string())? {
-        let existing = fs::File::open(&path).map_err(|e| e.to_string())?;
-        for line in BufReader::new(existing).lines() {
-            let line = line.map_err(|e| e.to_string())?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let row: Value = serde_json::from_str(&line)
-                .map_err(|_| "Invalid chunk in knowledge index.")?;
-            if drop_doc_ids.contains(row["docId"].as_str().unwrap_or("")) {
-                continue;
-            }
-            observe(&row);
-            writer.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        for chunk in append_chunks {
+            observe(chunk);
+            serde_json::to_writer(&mut writer, chunk).map_err(|e| e.to_string())?;
             writer.write_all(b"\n").map_err(|e| e.to_string())?;
             total += 1;
         }
-    }
-    for chunk in append_chunks {
-        observe(chunk);
-        serde_json::to_writer(&mut writer, chunk).map_err(|e| e.to_string())?;
-        writer.write_all(b"\n").map_err(|e| e.to_string())?;
-        total += 1;
-    }
-    writer.flush().map_err(|e| e.to_string())?;
-    let inner = writer.into_inner().map_err(|e| e.to_string())?;
-    inner.sync_all().map_err(|e| e.to_string())?;
-    drop(inner);
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        writer.flush().map_err(|e| e.to_string())?;
+        Ok((total, common))
+    })?;
     let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     Ok((total, bytes, common.unwrap_or_default()))
 }

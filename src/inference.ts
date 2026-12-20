@@ -6,7 +6,7 @@ import {
   contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
-import {AgentController,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
+import {AgentController,claimsFileChange,verifiedPaths,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
 import {branchStats,resetTreeToTurns} from './tree'
 import {toast} from './notify'
 
@@ -16,11 +16,12 @@ const answer=get('answer') as HTMLButtonElement
 const stop=get('stop') as HTMLButtonElement
 const pauseBtn=get('agentPause') as HTMLButtonElement
 type Run={
-  id:string,session:string,stopped:boolean,steered:boolean,streaming:boolean,
+  quick?:boolean,id:string,session:string,stopped:boolean,steered:boolean,streaming:boolean,
   done:Promise<void>,resolve:()=>void,agent?:AgentController
 }
 let current:Run|null=null
 export const busy=()=>!!current
+export const quickBusy=()=>!!current?.quick
 function showUsage(total?:number,prefix=''){
   usage.textContent=prefix+(total?.toLocaleString('en-US')??'—')+' / '+(limit%1024===0?limit/1024+'K':limit.toLocaleString('en-US'))
   gauge(usage,(total??0)/limit)
@@ -78,6 +79,7 @@ export type AgentOptions={
 }
 export type FinishResult={prefillAt?:number,prefillRate?:number,completed:boolean,errored:boolean,steered:boolean,turn:Turn}
 type Hooks={
+  quick?:boolean,
   begin:(turn:Turn)=>void,paint:()=>void,progress:()=>void,finish:(result:FinishResult)=>void
 }
 export async function generate(
@@ -91,7 +93,7 @@ export async function generate(
     pauseBtn.textContent=controller!.paused?'Resume':'Pause'
     agent.onStepStatus?.(controller!.paused?'Paused (click Resume)':'')
   }):undefined
-  const run:Run={id:crypto.randomUUID(),session:chat.id,stopped:false,steered:false,streaming:false,done:donePromise,resolve:resolveDone,agent:controller}
+  const run:Run={quick:hooks.quick,id:crypto.randomUUID(),session:chat.id,stopped:false,steered:false,streaming:false,done:donePromise,resolve:resolveDone,agent:controller}
   current=run
   const turn:Turn={role:'assistant',text:'',model:modelLabel(engine.model)}
   const trace=new Trace(turn)
@@ -105,14 +107,16 @@ export async function generate(
   const loopMessages=[...(baseBody.messages as Record<string,unknown>[])]
   const maxSteps=agent&&agent.tools.length?Math.max(1,Math.min(16,agent.maxSteps)):1
   lockEngine(true)
-  get('send').hidden=true
-  stop.hidden=false
-  stop.disabled=false
-  pauseBtn.hidden=!(agent&&agent.tools.length)
-  pauseBtn.textContent='Pause'
-  answer.disabled=false
-  metrics()
-  usage.textContent='Counting…'
+  if(!hooks.quick){
+    get('send').hidden=true
+    stop.hidden=false
+    stop.disabled=false
+    pauseBtn.hidden=!(agent&&agent.tools.length)
+    pauseBtn.textContent='Pause'
+    answer.disabled=false
+    metrics()
+    usage.textContent='Counting…'
+  }
   try{
     const images=imageReserve(chat)
     let count=estimate(chat)+Math.ceil((extraSystem?.length??0)/3.5)
@@ -128,7 +132,7 @@ export async function generate(
       }
     }
     if(run.stopped)return
-    showUsage(count,exact?'':'~')
+    if(!hooks.quick)showUsage(count,exact?'':'~')
     const maxTokens=replyBudget(count,cap)
     hooks.begin(turn)
     begun=true
@@ -145,12 +149,20 @@ export async function generate(
       answer.hidden=!(engine.basalt&&turn.thought&&!turn.text&&!run.stopped)
       if(!document.hidden)hooks.paint()
     }
-    timer=window.setInterval(paint,100)
+    if(!hooks.quick)timer=window.setInterval(paint,100)
 
-    for(let stepIdx=1;stepIdx<=maxSteps;stepIdx++){
+    // Reserve one final response after the last permitted tool round.
+    const request=chat.turns.at(-1)?.text??''
+    const fileTools=agent?.tools.filter(t=>['fs_list','fs_read','fs_search','fs_write','edit_file'].includes((t.function as {name:string}).name))??[]
+    const canWrite=fileTools.some(t=>['fs_write','edit_file'].includes((t.function as {name:string}).name))
+    let recovering=false
+    let rounds=agent?maxSteps+1:1
+    for(let stepIdx=1;stepIdx<=rounds;stepIdx++){
       if(controller && !(await controller.waitIfPaused()))break
       if(run.stopped)break
-      if(agent && maxSteps>1)agent.onStepStatus?.(`Step ${stepIdx}/${maxSteps}`)
+      if(agent)agent.onStepStatus?.(stepIdx===rounds?'Finishing':`Step ${stepIdx-(recovering?1:0)}/${maxSteps}`)
+      const before=turn.text
+      const offeredTools=recovering?fileTools:agent?.tools??[]
       const callAcc=new ToolCallAccumulator()
       const stepTurn:Turn={role:'assistant',text:''}
       const stepTrace=stepIdx===1?trace:new Trace(stepTurn)
@@ -158,7 +170,7 @@ export async function generate(
       const reqBody={
         ...baseBody,
         messages:loopMessages,
-        ...(agent&&agent.tools.length?{tools:agent.tools,tool_choice:'auto'}:{})
+        ...(offeredTools.length?{tools:offeredTools,tool_choice:stepIdx===rounds?'none':'auto'}:{})
       }
       let stepBudget=maxTokens
       if(stepIdx>1){
@@ -191,7 +203,7 @@ export async function generate(
             const text=delta?.content||''
             const now=performance.now()
             if(text||reasoning){
-              if(!first){prefillAt=Date.now();first=now;turn.ttft=now-started;latency.textContent='TTFT '+(turn.ttft/1000).toFixed(2)+'s'}
+              if(!first){prefillAt=Date.now();first=now;turn.ttft=now-started;if(!hooks.quick)latency.textContent='TTFT '+(turn.ttft/1000).toFixed(2)+'s'}
               chunks++
               const hadText=!!turn.text
               if(stepIdx===1){
@@ -233,7 +245,7 @@ export async function generate(
         }).catch(reject)
       })
       run.streaming=false
-      if(stepIdx>1)stepTrace.finish()
+      stepTrace.finish()
       if(run.stopped)break
       if(!done && !finished)throw Error('Stream disconnected before completion.')
 
@@ -242,8 +254,24 @@ export async function generate(
       if(!calls.length && agent && agent.tools.length){
         calls=extractFallbackToolCalls(stepText)
       }
-      if(!calls.length || !agent)break
-      if(stepIdx>=maxSteps){
+      if(!agent)break
+      if(!calls.length){
+        const steps=turn.steps??[]
+        const readOnly=steps.every(s=>s.status==='ok'&&['fs_read','fs_list','fs_search'].includes(s.name))
+        if(readOnly&&claimsFileChange(request,stepText)){
+          turn.text=before
+          if(!recovering&&canWrite&&stepIdx<rounds){
+            recovering=true
+            rounds++
+            loopMessages.push({role:'user',content:'No file was written. Carry out the original request with real workspace tool calls now. Use edit_file for existing text and fs_write for new files. If details are missing, ask for clarification. Do not claim success without tool results.'})
+            hooks.paint()
+            continue
+          }
+          turn.notice='No file changes verified. The model returned text without calling a write tool.'
+        }
+        break
+      }
+      if(stepIdx===rounds){
         turn.notice=`Max agent steps (${maxSteps}) reached.`
         break
       }
@@ -262,7 +290,9 @@ export async function generate(
         turn.steps.push(stepRecord)
         hooks.paint()
         const t0=performance.now()
-        const outcome=await agent.runTool(call,run.id)
+        const offered=offeredTools.some(t=>(t.function as {name:string}).name===call.name)
+        const outcome:ToolExecOutcome=offered?await agent.runTool(call,run.id)
+          :{status:'denied',error:'This tool is unavailable for this request.'}
         stepRecord.durationMs=performance.now()-t0
         stepRecord.status=outcome.status
         stepRecord.output=outcome.output
@@ -279,14 +309,18 @@ export async function generate(
       if(turn.text && !turn.text.endsWith('\n'))turn.text+='\n\n'
     }
 
-    if(!run.stopped&&!turn.text&&!turn.thought&&!(turn.steps?.length))turn.notice='No text returned.'
+    const paths=verifiedPaths(turn.steps??[])
+    if(paths.length)turn.notice=[turn.notice,'Verified on disk: '+paths.join(', ')].filter(Boolean).join(' ')
+    else if(!turn.notice&&turn.steps?.some(s=>s.name==='edit_file'||s.name==='fs_write'))turn.notice='No file write verified. Check the tool results above.'
+    if(!run.stopped&&!turn.notice&&!turn.text&&!turn.thought&&!(turn.steps?.length))turn.notice='No text returned.'
+    if(agent&&!run.stopped&&!turn.notice&&!turn.steps?.length)turn.notice='No tools ran. This reply made no changes.'
   }catch(e){
     errored=true
     const allowed=contextLimit(e)
     const message=allowed===null?String(e):allowed>0
       ?'Context limit reached. Set Max output to '+allowed.toLocaleString('en-US')+' tokens or less, or shorten the prompt.'
       :'Context full. Remove attachments, shorten the prompt, or start a new chat.'
-    if(begun)turn.notice=message
+    if(begun||hooks.quick)turn.notice=message
     else report(message)
   }finally{
     clearInterval(timer)
@@ -294,7 +328,7 @@ export async function generate(
     agent?.onStepStatus?.('')
     if(run.steered){turn.steered=true;turn.notice='Steered'}
     else if(run.stopped)turn.notice='Stopped'
-    if(begun){
+    if(begun&&!hooks.quick){
       if(!receivedUsage){
         turn.total=estimate(chat)
         if(first)turn.speed=Math.max(0,chunks-1)*1000/Math.max(1,performance.now()-first)
@@ -302,8 +336,10 @@ export async function generate(
       metrics(turn)
       if(!receivedUsage){usage.prepend('~');speed.prepend('~')}
     }
-    answer.hidden=stop.hidden=pauseBtn.hidden=true
-    get('send').hidden=false
+    if(!hooks.quick){
+      answer.hidden=stop.hidden=pauseBtn.hidden=true
+      get('send').hidden=false
+    }
     current=null
     lockEngine(false)
     hooks.finish({prefillAt,prefillRate:rate,completed:begun&&!run.stopped&&!errored,errored,steered:run.steered,turn})

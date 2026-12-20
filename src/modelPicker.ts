@@ -8,6 +8,9 @@ import {badge,quantHelp,size} from './quant'
 
 type Row={model:Model,item:HTMLElement,option:HTMLButtonElement,status:HTMLElement}
 let rows:Row[]=[]
+export function tunableModels(){
+  return rows.map(r=>r.model).filter(m=>m.engine==='llama.cpp'&&!problem(m)&&!/^(attached|endpoint)\//.test(m.file))
+}
 let visible:Row[]=[]
 let cursor=-1
 const picker=get('picker'),filter=get<HTMLInputElement>('modelFilter'),note=get('modelNote')
@@ -85,8 +88,8 @@ function search(){
   point(words.length?0:Math.max(0,visible.findIndex(r=>r.item.classList.contains('active'))))
 }
 
-export async function catalog(){
-  const models=await invoke<Model[]>('models')
+export async function catalog(rescan=false){
+  const models=await invoke<Model[]>('models',{rescan})
   if(ui.attachedModel&&!models.some(m=>m.file===ui.attachedModel?.file))models.unshift(ui.attachedModel)
   selectionChanged(models.some(m=>!problem(m)&&m.file===state.selected)?state.selected:'')
   rows=models.map((model,i)=>{
@@ -100,7 +103,7 @@ export async function catalog(){
     const text=document.createElement('span'),name=document.createElement('strong')
     const facts=document.createElement('span'),status=document.createElement('span')
     name.textContent=modelLabel(model.name).replace(/\.basalt$/i,'')
-    name.title=modelLabel(model.file.replace(/^(attached|endpoint)\//,''))
+    name.title=model.file.startsWith('scan/')?name.textContent:modelLabel(model.file.replace(/^(attached|endpoint)\//,''))
     facts.className='pills'
     facts.append(badge(model.engine,'engine','The program that runs this model.'))
     if(model.quant)facts.append(badge(model.quant,'quant',quantHelp(model.quant)))
@@ -116,7 +119,7 @@ export async function catalog(){
     if(model.local){
       const remove=document.createElement('button')
       remove.className='uninstall'
-      remove.title='Uninstall '+modelLabel(model.file)
+      remove.title='Delete '+modelLabel(model.name)
       remove.setAttribute('aria-label',remove.title)
       remove.innerHTML=icon('trash')
       remove.onclick=()=>{
@@ -128,6 +131,7 @@ export async function catalog(){
     return {model,item,option,status}
   })
   get('catalog').replaceChildren(...rows.map(r=>r.item))
+  document.dispatchEvent(new Event('catalogupdated'))
   label()
   paint()
   search()
@@ -156,7 +160,14 @@ export function wireModelPicker(){
   rescan.onclick=async()=>{
     rescan.disabled=true
     note.textContent='Looking for models…'
-    try{await catalog()}catch(e){note.textContent=String(e)}
+    try{
+      await catalog(true)
+      if(visible.length){
+        const count=rows.length
+        const extra=rows.filter(r=>r.model.file.startsWith('scan/')).length
+        note.textContent='Scan complete. '+count+' model'+(count===1?'':'s')+(extra?' including '+extra+' outside your model folders':'')+'.'
+      }
+    }catch(e){note.textContent=String(e)}
     finally{rescan.disabled=false;filter.focus()}
   }
   document.addEventListener('enginechange',paint)
@@ -173,6 +184,10 @@ export async function uninstall(file:string){
     const info=await invoke<Removal>('model_delete_info',{file})
     const modal=get<HTMLDialogElement>('removeModel')
     const split=info.files.length>1
+    const strata=/^(launch|install)\//.test(file)
+    get('removeWarning').textContent='This permanently deletes the files listed below. This cannot be undone.'+
+      (strata?' Strata profiles, settings and shared weights stay. This model will need to be installed again to run.':
+       file.startsWith('scan/')?' This deletes the original files outside Pumice. Other apps using them will lose access.':'')
     get('removeName').textContent=info.file
     get('removePath').textContent=split?info.files.map(f=>f.path).join('\n'):info.path
     get('removeSize').textContent=size(info.size)+(split?` in ${info.files.length} files`:'')

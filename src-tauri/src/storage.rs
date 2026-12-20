@@ -33,14 +33,26 @@ fn read(path: &Path) -> Result<Value> {
     serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)
 }
 fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    atomic_with(path, |file| file.write_all(bytes).map_err(err))
+}
+pub(crate) fn atomic_with<T>(path: &Path, write: impl FnOnce(&mut fs::File) -> Result<T>) -> Result<T> {
     let mut nonce=[0u8;16];
     getrandom::fill(&mut nonce).map_err(err)?;
     let temp=path.with_extension(format!("writing-{}",u128::from_le_bytes(nonce)));
     let mut file=fs::File::create_new(&temp).map_err(err)?;
-    file.write_all(bytes).map_err(err)?;
-    file.sync_all().map_err(err)?;
+    let result = write(&mut file).and_then(|value| {
+        file.sync_all().map_err(err)?;
+        Ok(value)
+    });
     drop(file);
-    fs::rename(&temp, path).map_err(err)
+    let result = result.and_then(|value| {
+        fs::rename(&temp, path).map_err(err)?;
+        Ok(value)
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 fn walk(v: &mut Value, f: &mut impl FnMut(&mut Value) -> Result<()>) -> Result<()> {
     match v {
@@ -371,6 +383,21 @@ pub async fn search_chats(query: String) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_atomic_writes_leave_no_temporary_files() {
+        let dir = data().join("atomic-failure");
+        fs::create_dir_all(dir.join("occupied")).unwrap();
+        let path = dir.join("settings.json");
+        atomic(&path, b"original").unwrap();
+        let failed: Result<()> = atomic_with(&path, |file| {
+            file.write_all(b"partial").map_err(err)?;
+            Err("write failed".into())
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert!(atomic(&dir.join("occupied"), b"cannot replace directory").is_err());
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+    }
     #[test]
     fn tool_arguments_are_not_attachments(){
         let mut chat=json!({"turns":[{"steps":[{"args":{"image":"reference","name":"test"}}]}]});

@@ -65,7 +65,13 @@
 #backendMenu>summary:hover,#backendMenu[open]>summary{border-color:var(--rim)}
 #backendMenu .choiceGrid,#localPaths{max-height:none;overflow:visible;white-space:normal;border:0;padding:0}
 #backendMenu .choiceGrid{margin-top:8px}
-#managedFields summary{width:100%;border:0;border-radius:0;cursor:pointer;padding:12px 0;color:var(--soft);border-top:1px solid var(--line)}
+#advancedSampling summary,#managedFields summary{width:100%;border:0;border-radius:0;cursor:pointer;padding:12px 0;color:var(--soft);border-top:1px solid var(--line)}
+#tuningModels{font-size:12px;line-height:1.5;color:var(--muted)}
+#tuningModels details{padding:0 10px;margin:6px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+#managedFields #tuningModels summary{border:0;overflow-wrap:anywhere;color:var(--text)}
+#tuningModels details[open] summary,#tuningModels details>button{color:var(--accent)}
+#tuningModels details>button{margin:8px 0}
+#tuningModels label{color:var(--soft)}
 #preferences summary::marker{color:var(--accent)}
 #preferences summary:hover,#preferences output,#preferences #restoreClose{color:var(--accent)}
 #preferences #restoreClose{margin:14px 0 0;padding:6px 8px}
@@ -99,3 +105,6 @@
   #preferences header{height:38px}
   body:has(#preferences:not([hidden])) main{min-height:0;overflow:auto;width:100%}
 }
+
+#advancedSampling summary{display:list-item}
+#advancedSampling #stopSequences{min-height:72px}

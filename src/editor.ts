@@ -4,6 +4,7 @@ import {langForPath, type TreeEntry, computeHunks, applyAcceptedHunks, type Snap
 import {highlightCode, button, type TurnCallbacks} from './view'
 import {invoke} from './ipc'
 import {report} from './engine'
+import {explain, explainText} from './help'
 import {toast} from './notify'
 import {ensureChat} from './composer'
 import {updateKbPill} from './knowledgePanel'
@@ -38,12 +39,29 @@ export function updateWsContextBadge(){
   const ctxFiles=active()?.contextFiles??[]
   const badge=get('wsCtxBadge')
   badge.hidden=!ctxFiles.length
-  badge.textContent=`${ctxFiles.length} in context`
+  get<HTMLButtonElement>('wsClearSelection').disabled=!ctxFiles.length
+  badge.textContent=ctxFiles.length>12?ctxFiles.length+' selected (first 12 only)':`${ctxFiles.length} in context`
   const inc=get<HTMLInputElement>('wsIncludeFile')
   inc.disabled=!ui.wsOpenPath
   inc.checked=!!ui.wsOpenPath && ctxFiles.includes(ui.wsOpenPath)
   const runnable=/\.(html?|css|m?js)$/i.test(ui.wsOpenPath)
   get('wsRunWeb').hidden=!runnable
+}
+
+async function chooseWorkspace(){
+  const shortcut=get<HTMLButtonElement>('chooseWorkspace')
+  if(shortcut.disabled||state.workspaceDir)return
+  shortcut.disabled=true
+  try{
+    const folder=await invoke<string|null>('pick_path',{folder:true})
+    if(!folder||state.workspaceDir)return
+    await openWorkspaceDir(folder)
+    if(state.workspaceDir){
+      toast('Workspace ready',state.workspaceDir,'ok')
+      get('draft').focus()
+    }
+  }catch(e){report(e)}
+  finally{shortcut.disabled=false}
 }
 
 export async function openWorkspaceDir(dirPath:string){
@@ -52,11 +70,45 @@ export async function openWorkspaceDir(dirPath:string){
   try{
     const res=await invoke<{root:string,entries:TreeEntry[]}>('ws_tree',{root:trimmed})
     state.workspaceDir=res.root
+    get('chooseWorkspace').hidden=true
+    document.querySelectorAll('.step-card .choose-workspace').forEach(el=>el.remove())
     ui.wsEntries=res.entries
     get<HTMLInputElement>('wsDirInput').value=res.root
     save()
     renderWsTree()
     void refreshWsSnapshots()
+  }catch(e){report(e)}
+}
+
+export async function refreshAfterTool(root:string,key:string,result:unknown){
+  if(!root||root!==state.workspaceDir)return
+  const path=ui.wsOpenPath
+  const target=result as {path?:string,deleted?:string}|null
+  const changed=target?.path??target?.deleted
+  await openWorkspaceDir(root)
+  if(!path||state.workspaceDir!==root||ui.wsOpenPath!==path)return
+  if(key!=='run_command'&&changed?.toLowerCase()!==path.toLowerCase())return
+  const editor=get<HTMLTextAreaElement>('wsEditor')
+  if(ui.wsDirty){
+    toast('Unsaved edits kept','Check the file on disk before saving over it.','warn')
+    return
+  }
+  if(key==='fs_delete'){
+    ui.wsOpenPath=''
+    editor.value=''
+    editor.disabled=true
+    get('wsFilePath').textContent='Select a file'
+    updateWsHighlight()
+    updateWsContextBadge()
+    return
+  }
+  try{
+    const file=await invoke<{content:string}>('ws_read',{root,path})
+    if(state.workspaceDir!==root||ui.wsOpenPath!==path||ui.wsDirty)return
+    if(editor.value!==file.content){
+      editor.value=file.content
+      updateWsHighlight()
+    }
   }catch(e){report(e)}
 }
 
@@ -93,6 +145,23 @@ export async function saveWorkspaceFile(){
 export function renderWsTree(){
   const host=get('wsTree')
   host.replaceChildren()
+  const paths:string[]=[]
+  function collect(entries:TreeEntry[]){
+    for(const entry of entries){
+      if(entry.dir)collect(entry.children??[])
+      else paths.push(entry.path)
+    }
+  }
+  collect(ui.wsEntries)
+  const selectAll=get<HTMLButtonElement>('wsSelectAll')
+  selectAll.disabled=!paths.length
+  selectAll.onclick=()=>{
+    const chat=ensureChat()
+    const loaded=new Set(paths)
+    const previous=(chat.contextFiles??[]).filter(path=>loaded.has(path))
+    chat.contextFiles=Array.from(new Set([...previous,...paths]))
+    updateWsContextBadge();updateKbPill();saveIfPersistent(chat);renderWsTree()
+  }
   if(!ui.wsEntries.length){
     const p=document.createElement('p');p.className='branch-empty';p.textContent='Open a folder to browse files.'
     host.append(p);return
@@ -293,6 +362,13 @@ export function renderWorkspaceView(){
 }
 
 export const turnCallbacks:TurnCallbacks={
+  workspaceAction(){
+    if(state.workspaceDir)return null
+    const choose=button('Choose workspace',chooseWorkspace,'folder')
+    choose.className='choose-workspace'
+    explain(choose,'chooseWorkspace')
+    return choose
+  },
   onPreview:openPreview,
   onCite:showCitation,
   onRunCommand:queueTerminalCommand,
@@ -318,10 +394,31 @@ export const turnCallbacks:TurnCallbacks={
 }
 
 export function wireEditor(){
+  const shortcut=get<HTMLButtonElement>('chooseWorkspace')
+  shortcut.hidden=!!state.workspaceDir
+  shortcut.onclick=chooseWorkspace
   get('workspaceBtn').onclick=()=>openDrawer(workspaceDrawer.hidden?'workspace':null)
   get('wsClose').onclick=()=>openDrawer(null)
-  get('wsOpenDir').onclick=()=>void openWorkspaceDir(get<HTMLInputElement>('wsDirInput').value)
+  const open=get<HTMLButtonElement>('wsOpenDir')
+  open.onclick=async()=>{
+    const path=get<HTMLInputElement>('wsDirInput').value.trim()
+    if(path&&path!==state.workspaceDir)return openWorkspaceDir(path)
+    open.disabled=true
+    try{
+      const folder=await invoke<string|null>('pick_path',{folder:true,initial:state.workspaceDir||null})
+      if(folder)await openWorkspaceDir(folder)
+    }catch(e){report(e)}
+    finally{open.disabled=false}
+  }
   get<HTMLInputElement>('wsDirInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void openWorkspaceDir(get<HTMLInputElement>('wsDirInput').value)}}
+  explainText(get('wsSelectAll'),'Select every file in the loaded tree, including collapsed folders. Chat reads only the first 12 selected files.')
+  explainText(get('wsClearSelection'),'Remove all workspace files from chat context. Files stay on disk.')
+  get('wsClearSelection').onclick=()=>{
+    const chat=active()
+    if(!chat)return
+    chat.contextFiles=[]
+    updateWsContextBadge();updateKbPill();saveIfPersistent(chat);renderWsTree()
+  }
   get('wsRefresh').onclick=()=>{if(state.workspaceDir)void openWorkspaceDir(state.workspaceDir)}
   get('wsTabEditor').onclick=()=>setWsTab('editor')
   get('wsTabDiffs').onclick=()=>setWsTab('diffs')

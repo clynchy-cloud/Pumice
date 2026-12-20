@@ -1,4 +1,6 @@
 const icons: Record<string,string> = {
+ shield:'M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6z M12 7v6m0 3v.5',
+ hand:'M6 13V6a1.6 1.6 0 0 1 3.2 0v5-7a1.6 1.6 0 0 1 3.2 0v7-6a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-13 4l-3-6q-.8-3 3.2 0z',
  panel:'M3 4h18v16H3z M9 4v16',
  plus:'M12 5v14M5 12h14',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',

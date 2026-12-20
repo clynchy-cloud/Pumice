@@ -75,11 +75,13 @@ impl Job {
                 && processes[..n]
                     .iter()
                     .all(|&p| p == std::process::id() || self.contains(p));
-            let sent = safe
-                && SetConsoleCtrlHandler(None, 1) != 0
-                && GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) != 0;
+            let ignoring = safe && SetConsoleCtrlHandler(None, 1) != 0;
+            let sent = ignoring && GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) != 0;
             thread::sleep(Duration::from_millis(100));
             FreeConsole();
+            if ignoring {
+                SetConsoleCtrlHandler(None, 0);
+            }
             if !sent {
                 return Err("Unable to request a safe shutdown. Close the server manually.".into());
             }
@@ -493,34 +495,62 @@ fn llama_context(context: &Value) -> u64 {
     context.as_u64().filter(|n| (256..=16_777_216).contains(n)).unwrap_or(16_384)
 }
 
+fn check_tuning(args: &[String], help: &str) -> Result<(), String> {
+    for arg in args.iter().filter(|s| s.starts_with("--") || *s == "draft-mtp") {
+        if !help.split(|c: char| c.is_whitespace() || ",[]|".contains(c)).any(|s| s == arg) {
+            return Err(format!("Cannot confirm {arg} in this llama.cpp build. Update llama.cpp or reset model tuning in Settings > Engine."));
+        }
+    }
+    Ok(())
+}
+
 fn command(file: &str) -> Result<Command, String> {
-    let model = models()
-        .into_iter()
-        .find(|m| m["file"] == file)
-        .ok_or("Model no longer available. Refresh the picker.")?;
+    let port = u64::from(crate::connection::port());
+    let (model, scanned) = if file.starts_with("scan/") {
+        let (row, path) = crate::scan::lookup(file)?;
+        (row, Some(path))
+    } else {
+        let row = models().into_iter().find(|m| m["file"] == file)
+            .ok_or("Model no longer available. Refresh the picker.")?;
+        (row, None)
+    };
     if model["engine"] == "llama.cpp" {
         let exe = crate::engine_installer::llama()?;
         let mut cmd = Command::new(&exe);
-        cmd.args(crate::engine_installer::llama_args(&exe)).arg("-m").arg(required("gguf")?.join(file)).args([
+        let weights = match scanned { Some(path) => path, None => required("gguf")?.join(file) };
+        cmd.args(crate::engine_installer::llama_args(&exe)).arg("-m").arg(weights).args([
             "--host",
             "127.0.0.1",
             "--port",
-            "8080",
+            &port.to_string(),
             "--parallel",
             "1",
-            "--ctx-size",
-        ]).arg(llama_context(&crate::adapters::settings()["context"]).to_string());
+        ]);
+        let config = read_json(&data().join("connections.json")).unwrap_or_default();
+        let profile = &config["llamaTuning"][file];
+        if profile.get("context").is_none() {
+            cmd.arg("--ctx-size").arg(llama_context(&crate::adapters::settings()["context"]).to_string());
+        }
+        if !profile.is_null() {
+            let args = crate::connection::tuning_args(profile)?;
+            if args.iter().any(|s| s.starts_with("--") && s != "--ctx-size") {
+                let help_args = [crate::engine_installer::llama_args(&exe), &["--help"]].concat();
+                let (_, help) = crate::engine_installer::run(&exe, &help_args, 10)?;
+                check_tuning(&args, &help)?;
+            }
+            cmd.args(args);
+        }
         return Ok(cmd);
     }
     if model["engine"] == "Strata" {
         let profile = required("profiles")?.join(file);
         let data = read_json(&profile).ok_or("Unreadable Strata profile")?;
-        if data["port"].as_u64().unwrap_or(8080) != 8080
+        if data["port"].as_u64().unwrap_or(port) != port
             || data["host"]
                 .as_str()
                 .is_some_and(|h| h != "127.0.0.1" && h != "localhost")
         {
-            return Err("Expected a loopback Strata profile on port 8080.".into());
+            return Err(format!("Expected a loopback Strata profile on port {port}."));
         }
         if file.contains(['%', '!', '"', '&', '|', '^', '<', '>', '\r', '\n']) {
             return Err("Unsupported profile filename".into());
@@ -545,7 +575,8 @@ fn command(file: &str) -> Result<Command, String> {
             ));
         return Ok(cmd);
     }
-    let folder = required("models")?;
+    // Do not adopt configuration or launch scripts from a scanned folder.
+    let folder = if scanned.is_some() { data().to_owned() } else { required("models")? };
     let exe = required("basalt")?;
     let bin = exe.parent().ok_or("Invalid binary path")?;
     let cwd = if bin.ends_with("bin") {
@@ -553,9 +584,9 @@ fn command(file: &str) -> Result<Command, String> {
     } else {
         bin
     };
-    let weights = folder.join(file);
+    let weights = scanned.clone().unwrap_or_else(|| folder.join(file));
     let mut path = folder.join("basalt_config.json");
-    let mut config = if path.exists() {
+    let mut config = if scanned.is_none() && path.exists() {
         read_json(&path).ok_or("Unreadable Basalt config")?
     } else {
         json!({})
@@ -563,9 +594,9 @@ fn command(file: &str) -> Result<Command, String> {
     if config["server"]["host"]
         .as_str()
         .is_some_and(|v| v != "127.0.0.1" && v != "localhost")
-        || config["server"]["port"].as_u64().unwrap_or(8080) != 8080
+        || config["server"]["port"].as_u64().unwrap_or(port) != port
     {
-        return Err("Expected Basalt on loopback port 8080.".into());
+        return Err(format!("Expected Basalt on loopback port {port}."));
     }
     let rows = config["models"].as_array();
     let chosen = rows.and_then(|a| {
@@ -588,7 +619,7 @@ fn command(file: &str) -> Result<Command, String> {
             }
         }
         if config["server"].is_null() {
-            config["server"] = json!({"host":"127.0.0.1","port":8080})
+            config["server"] = json!({"host":"127.0.0.1","port":port})
         }
         path = data().join("selected-basalt.json");
         fs::write(&path, config.to_string()).map_err(|e| e.to_string())?;
@@ -1005,6 +1036,12 @@ mod tests {
         assert!(command("../bad").is_err());
     }
     #[test]
+    fn unsupported_mtp_is_reported_before_switching() {
+        let args = crate::connection::tuning_args(&json!({"draft":3})).unwrap();
+        assert!(check_tuning(&args, "--spec-type none,draft-simple --spec-draft-n-max N").is_err());
+        assert!(check_tuning(&args, "--spec-type none,draft-mtp,draft-simple --spec-draft-n-max N").is_ok());
+    }
+    #[test]
     fn gguf_models_start_with_the_managed_engine() {
         let _shared = crate::connection::SHARED.lock().unwrap();
         let (home, models) = (data().join("engines").join("llama.cpp"), crate::connection::default_gguf());
@@ -1028,7 +1065,7 @@ mod tests {
         assert_eq!(usual.get_args().next().unwrap(), "-m");
         for cmd in [usual, newer] {
             let args = cmd.get_args().map(|a| a.to_str().unwrap()).collect::<Vec<_>>();
-            assert!(args.ends_with(&["--host", "127.0.0.1", "--port", "8080", "--parallel", "1", "--ctx-size", "16384"]));
+            assert!(args.ends_with(&["--host", "127.0.0.1", "--port", &crate::connection::port().to_string(), "--parallel", "1", "--ctx-size", "16384"]));
         }
         assert_eq!(llama_context(&json!(0)), 16384);
         assert_eq!(llama_context(&json!(32768)), 32768);

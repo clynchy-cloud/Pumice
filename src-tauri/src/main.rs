@@ -17,6 +17,10 @@ mod knowledge;
 mod uninstall;
 #[cfg(windows)]
 mod listener;
+#[cfg(windows)]
+mod scan;
+#[cfg(windows)]
+mod strata_weights;
 mod preview;
 mod recovery;
 mod speech;
@@ -225,6 +229,10 @@ fn models() -> Vec<Value> {
             let Some(profile) = read_json(&entry.path()) else {
                 continue;
             };
+            #[cfg(windows)]
+            if strata_weights::missing(&profile) {
+                continue;
+            }
             let id = profile["model_name"].as_str().unwrap_or(&file);
             let args = profile["args"].as_array();
             let argument = |key: &str| args?.windows(2).find(|a| a[0] == key)?[1].as_str();
@@ -238,7 +246,7 @@ fn models() -> Vec<Value> {
                     (native.to_lowercase(), ple.to_lowercase(), digest)
                 });
             if seen.insert(id.to_lowercase()) && identity.is_none_or(|key| weights.insert(key)) {
-                list.push(json!({"engine":"Strata","modelId":id,"name":profile["display_name"].as_str().unwrap_or(id),"file":format!("{folder}/{file}")}));
+                list.push(json!({"engine":"Strata","local":cfg!(windows),"modelId":id,"name":profile["display_name"].as_str().unwrap_or(id),"file":format!("{folder}/{file}")}));
             }
         }
     }
@@ -387,6 +395,9 @@ fn main() {
     let mut random = [0u8; 32];
     getrandom::fill(&mut random).expect("OS randomness unavailable");
     let token: String = random.iter().map(|v| format!("{v:02x}")).collect();
+    // The second window gets a private message channel, never the desktop IPC token.
+    getrandom::fill(&mut random).expect("OS randomness unavailable");
+    let quick: String = random.iter().map(|v| format!("{v:02x}")).collect();
     let local = if cfg!(debug_assertions) {
         "http://127.0.0.1:1420"
     } else if cfg!(windows) {
@@ -395,7 +406,11 @@ fn main() {
         "tauri://localhost"
     };
     let bootstrap = format!(
-        r#"if(window.top===window && location.href.startsWith('{local}/'))Object.defineProperty(window,'__pumiceWindow',{{value:'{token}'}});"#
+        r#"if(window.top===window && location.href.startsWith('{local}/')){{
+          const main=location.pathname==='/'||location.pathname==='/index.html';
+          if(main)Object.defineProperty(window,'__pumiceWindow',{{value:'{token}'}});
+          if(main||location.pathname==='/quick.html')Object.defineProperty(window,'__pumiceQuick',{{value:'{quick}'}});
+        }}"#
     );
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
@@ -465,6 +480,8 @@ fn main() {
             tools::mcp_list_tools,
             tools::mcp_call_tool,
             tools::tool_execute,
+            tools::edit_file,
+            tools::run_command,
             tools::tool_cancel,
             tools::workflows_get,
             tools::workflows_save,
@@ -503,6 +520,7 @@ fn main() {
             Ok(desktop::tray(app)?)
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             if let tauri::WindowEvent::Resized(_) = event {
                 if let Some(view) = window.get_webview_window("main") {
                     desktop::set_active(&view, !window.is_minimized().unwrap_or(false));

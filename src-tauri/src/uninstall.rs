@@ -7,9 +7,12 @@ pub(crate) const IN_USE: &str =
 #[cfg(windows)]
 pub(crate) fn check_active(file: &str, active: Option<&str>) -> Result<(), String> {
     if let Some(current) = active {
+        let current = if current.starts_with("scan/") { current.rsplit('/').next().unwrap_or(current) } else { current };
         let current = current.to_lowercase();
-        let name = file.to_lowercase();
+        let name = if file.starts_with("scan/") { file.rsplit('/').next().unwrap_or(file) } else { file };
+        let name = name.to_lowercase();
         if crate::discover::same_model(&current, &name)
+            || name.ends_with(".json")
             || current.starts_with("attached/")
             || (current.ends_with(".json") && name.ends_with(".gguf"))
         {
@@ -183,6 +186,33 @@ mod local {
         old.filter(|old| file.to_lowercase().ends_with(".gguf") && !has(&dir) && has(old))
             .unwrap_or(dir)
     }
+    fn review(file: &str) -> Result<(String, Vec<Checked>), String> {
+        if file.starts_with("scan/") {
+            let (_, path) = crate::scan::lookup(file)?;
+            let name = path.file_name().and_then(|n| n.to_str()).ok_or(CHANGED)?;
+            let parent = path.parent().ok_or(CHANGED)?;
+            return Ok((name.to_owned(), inspect(parent, name)?));
+        }
+        if file.starts_with("launch/") || file.starts_with("install/") {
+            let base = connection::path("profiles").ok_or("Missing Strata profile folder.")?;
+            let row = crate::models().into_iter()
+                .find(|row| row["engine"] == "Strata" && row["file"] == file).ok_or(CHANGED)?;
+            let paths = crate::strata_weights::resolve(&base, file)?;
+            let files = checked_weights(&paths)?;
+            return Ok((row["name"].as_str().unwrap_or("Strata").to_owned(), files));
+        }
+        Ok((file.to_owned(), inspect(&configured(file)?, file)?))
+    }
+    fn checked_weights(paths: &[PathBuf]) -> Result<Vec<Checked>, String> {
+        paths.iter().map(|path| {
+            let name = path.file_name().and_then(|n| n.to_str()).ok_or(CHANGED)?;
+            if !crate::scan::regular(path) || !discover::windows_safe(name)
+                || !(name.to_ascii_lowercase().ends_with(".gguf") || matches!(name, "dense.bin" | "experts.bin")) {
+                return Err(CHANGED.into());
+            }
+            Checked::open(path.parent().ok_or(CHANGED)?, name)
+        }).collect()
+    }
     fn configured(file: &str) -> Result<PathBuf, String> {
         let dir = discover::model_folder(file).ok_or("No configured models directory.")?;
         let dir = located(file, dir, connection::old_gguf_folder());
@@ -208,16 +238,17 @@ mod local {
             .map_err(|_| "Wait for the current model transfer to finish.")?;
         let mut pending = PENDING.lock().map_err(|_| "Confirmation unavailable.")?;
         let previous = pending.take();
-        let root = configured(&file)?;
         crate::engine::with_idle_model(&file, || {
-            let files = inspect(&root, &file)?;
+            let (label, files) = review(&file)?;
             if delete {
                 let (_, expected) = previous
                     .filter(|(time, _)| time.elapsed().as_secs() < 180)
                     .ok_or("Review the model and confirm deletion first.")?;
-                return remove(files, &expected);
+                let result = remove(files, &expected)?;
+                crate::scan::forget(&file);
+                return Ok(result);
             }
-            let data = describe(&file, &files);
+            let data = describe(&label, &files);
             *pending = Some((Instant::now(), stamps(&files)));
             Ok(data)
         })
@@ -300,7 +331,57 @@ mod local {
             assert_eq!(fs::read(source).unwrap(), b"keep");
         }
         #[test]
+        fn scanned_model_requires_a_known_id_and_matching_file() {
+            let d = Temp::new();
+            let path = d.0.join("m.gguf");
+            fs::write(&path, b"first").unwrap();
+            let id = crate::scan::fixture(&d.0);
+            assert!(review("scan/unknown/m.gguf").is_err());
+            let (name, files) = review(&id).unwrap();
+            assert_eq!(name,"m.gguf");
+            let expected = stamps(&files);
+            drop(files);
+            fs::write(&path, b"second").unwrap();
+            assert!(remove(review(&id).unwrap().1, &expected).is_err());
+            let (_, files) = review(&id).unwrap();
+            let expected = stamps(&files);
+            assert_eq!(remove(files, &expected).unwrap()["freed"],6);
+            crate::scan::forget(&id);
+            assert!(!path.exists());
+            assert!(review(&id).is_err());
+        }
+        #[test]
+        fn strata_weights_preserve_shared_files_and_profiles() {
+            let d = Temp::new();
+            let dir = d.0.join("launch");
+            let pack = d.0.join("packs").join("a");
+            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&pack).unwrap();
+            let shared = d.0.join("shared.gguf");
+            let own = d.0.join("own.gguf");
+            let profile = dir.join("a.json");
+            let marker = pack.join(".strata-prepared.json");
+            fs::write(&marker,json!({"tool":"iq_pack"}).to_string()).unwrap();
+            fs::write(&shared,b"shared").unwrap();
+            fs::write(&own,b"own").unwrap();
+            fs::write(pack.join("dense.bin"),b"dense").unwrap();
+            fs::write(pack.join("other.bin"),b"other").unwrap();
+            fs::write(&profile,json!({"model_name":"a","args":["--pack",pack,"--native",own,"--ple-gguf",shared]}).to_string()).unwrap();
+            fs::write(dir.join("b.json"),json!({"model_name":"b","args":["--native",shared]}).to_string()).unwrap();
+            let resolve = |id| crate::strata_weights::resolve(&d.0,id);
+            assert!(resolve("launch/../a.json").is_err());
+            let paths = resolve("launch/a.json").unwrap();
+            assert_eq!(paths.len(),2);
+            let files = checked_weights(&paths).unwrap();
+            let expected = stamps(&files);
+            assert_eq!(remove(files,&expected).unwrap()["freed"],8);
+            assert!(!own.exists() && !pack.join("dense.bin").exists());
+            assert!(profile.exists() && marker.exists() && shared.exists() && pack.join("other.bin").exists());
+        }
+        #[test]
         fn protect_active_models() {
+            assert!(check_active("scan/abc/live.gguf",Some("scan/abc/live.gguf")).is_err());
+            assert!(check_active("launch/a.json",Some("install/b.json")).is_err());
             for active in ["LIVE.BASALT", "attached/basalt.basalt"] {
                 assert!(check_active("live.basalt", Some(active))
                     .unwrap_err()

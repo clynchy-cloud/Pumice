@@ -1,3 +1,4 @@
+import {evaluatePermission,mcpBlocked,type ToolPermissions,type McpServerConfig,type McpToolInfo} from './tools.ts'
 export type ToolCallSpec={id:string,name:string,args:Record<string,unknown>,rawArgs:string}
 
 export type BuiltInToolSchema={
@@ -11,8 +12,10 @@ export const BUILTIN_SCHEMAS:BuiltInToolSchema[]=[
   {name:'fs_read',description:'Read a UTF-8 file inside the active workspace directory.',parameters:{type:'object',properties:{path:{type:'string'}},required:['path']}},
   {name:'fs_search',description:'Search text across files in the active workspace directory.',parameters:{type:'object',properties:{query:{type:'string'},path:{type:'string'}},required:['query']}},
   {name:'fs_write',description:'Create or overwrite a file in the active workspace (destructive, auto-snapshots).',parameters:{type:'object',properties:{path:{type:'string'},content:{type:'string'}},required:['path','content']}},
+  {name:'edit_file',description:'Replace exact text in an existing workspace file. Use unique text unless replacing all matches. Requires approval.',parameters:{type:'object',properties:{path:{type:'string'},old_text:{type:'string',minLength:1},new_text:{type:'string'},all_occurrences:{type:'boolean',default:false}},required:['path','old_text','new_text']}},
   {name:'fs_delete',description:'Delete a file in the active workspace (destructive).',parameters:{type:'object',properties:{path:{type:'string'}},required:['path']}},
   {name:'python_exec',description:'Run Python code with local user permissions in a temporary folder (destructive, requires approval).',parameters:{type:'object',properties:{code:{type:'string'}},required:['code']}},
+  {name:'run_command',description:'Run an executable with arguments from the active workspace. Requires approval. Returns exit_code, stdout, stderr and timed_out.',parameters:{type:'object',properties:{command:{type:'string'},args:{type:'array',items:{type:'string'}},timeout_ms:{type:'integer',minimum:1,maximum:30000,default:30000}},required:['command','args']}},
   {name:'web_search',description:'Search the public web via DuckDuckGo.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}},
   {name:'web_fetch',description:'Fetch and extract readable text from a public HTTP/HTTPS URL.',parameters:{type:'object',properties:{url:{type:'string'}},required:['url']}}
 ]
@@ -30,31 +33,29 @@ export function parseMcpToolName(fullName:string):{serverId:string,toolName:stri
 }
 
 export function buildOpenAiTools(
-  perms:Record<string,string>,
-  mcpTools:Array<{serverId:string,name:string,description?:string,inputSchema?:Record<string,unknown>}>,
+  perms:ToolPermissions,
+  mcpTools:Array<McpToolInfo & {serverId:string,server?:McpServerConfig}>,
   allowedFilter?:string[]
 ){
   const allowSet=allowedFilter?.length?new Set(allowedFilter):null
   const out:Record<string,unknown>[]=[]
   for(const spec of BUILTIN_SCHEMAS){
-    if((perms[spec.name]??'ask')==='disabled')continue
+    if(evaluatePermission(perms,spec.name)==='blocked')continue
     if(allowSet && !allowSet.has(spec.name))continue
     out.push({type:'function',function:spec})
   }
-  const mcpDisabled=(perms.mcp_read??'ask')==='disabled'&&(perms.mcp_write??'ask')==='disabled'
-  if(!mcpDisabled){
-    for(const t of mcpTools){
-      const encoded=encodeMcpToolName(t.serverId,t.name)
-      if(allowSet && !allowSet.has(encoded) && !allowSet.has(t.name))continue
-      out.push({
-        type:'function',
-        function:{
-          name:encoded,
-          description:t.description||`MCP tool ${t.name} on ${t.serverId}`,
-          parameters:t.inputSchema||{type:'object',properties:{}}
-        }
-      })
-    }
+  for(const t of mcpTools){
+    if(mcpBlocked(perms,t,t.server))continue
+    const encoded=encodeMcpToolName(t.serverId,t.name)
+    if(allowSet && !allowSet.has(encoded) && !allowSet.has(t.name))continue
+    out.push({
+      type:'function',
+      function:{
+        name:encoded,
+        description:t.description||`MCP tool ${t.name} on ${t.serverId}`,
+        parameters:t.inputSchema||{type:'object',properties:{}}
+      }
+    })
   }
   return out
 }
@@ -138,4 +139,25 @@ export class AgentController {
     }
     return !this.cancelled
   }
+}
+
+// A text reply is never evidence of a write. Only retry an explicit file task
+// after a success claim with no side effects, approval attempts or failures.
+export function claimsFileChange(request:string,reply:string){
+  return /\b(?:edit|update|change|modify|write|save|create|make|replace|add|append|rename)\b/i.test(request)
+    && (/\b(?:file|files|folder|document|directory)\b|\.\w{1,8}\b/i.test(request))
+    && /\b(?:done|saved|updated|changed|edited|created|written|wrote|modified|replaced|appended|renamed)\b/i.test(reply)
+}
+
+export function verifiedPaths(steps:{name:string,status:string,output?:string}[]){
+  const paths=new Set<string>()
+  for(const step of steps){
+    if(step.status!=='ok'||!['fs_write','edit_file','fs_delete'].includes(step.name))continue
+    try{
+      const result=JSON.parse(step.output??'')
+      if(step.name==='fs_delete')paths.delete(result.deleted)
+      else if(result.verified===true&&typeof result.path==='string')paths.add(result.path)
+    }catch{}
+  }
+  return [...paths]
 }

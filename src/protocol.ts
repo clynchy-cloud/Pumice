@@ -1,3 +1,5 @@
+import metadata from '../package.json' with {type:'json'}
+
 export type Attachment={name:string,data:string,image:boolean}
 export type Compaction={
   at:string,archivedTurns:number,beforeTokens:number,afterTokens:number,
@@ -58,7 +60,24 @@ export type Chat={
   skillIds?:string[],projectId?:string|null,memoryMode?:'all'|'custom'|'none',memoryIds?:string[],
   contextFiles?:string[]
 }
-export type Sampling={temperature:number,topP:number,topK:number,presencePenalty?:number}
+export type Sampling={
+  temperature:number,topP:number,topK:number,presencePenalty?:number,
+  minP?:number,repeatPenalty?:number,seed?:number,stop?:string[]
+}
+
+export function stopSequences(text:string){
+  return text.split(/[,\r\n]+/).map(s=>s.trim()).filter(Boolean).slice(0,4)
+}
+
+export function advancedSampling({minP,repeatPenalty,seed,stop}:Sampling){
+  const sequences=Array.isArray(stop)?stopSequences(stop.filter(s=>typeof s==='string').join('\n')):[]
+  return {
+    ...(typeof minP==='number'&&minP>0&&minP<=1?{min_p:minP}:{}),
+    ...(typeof repeatPenalty==='number'&&repeatPenalty>=1&&repeatPenalty<=2?{repeat_penalty:repeatPenalty}:{}),
+    ...(Number.isSafeInteger(seed)?{seed}:{}),
+    ...(sequences.length?{stop:sequences}:{})
+  }
+}
 export let limit=131072
 export function setContext(value?:number){
   limit=value&&Number.isSafeInteger(value)&&value>=256?value:131072
@@ -108,6 +127,7 @@ export function makeRequest(
   }
   return {model,messages,...(basalt?{session_id:chat.id}:{}),
     temperature:sampling.temperature,top_p:sampling.topP,top_k:sampling.topK,
+    ...advancedSampling(sampling),
     ...(typeof sampling.presencePenalty==='number'&&Number.isFinite(sampling.presencePenalty)?{presence_penalty:sampling.presencePenalty}:{}),
     reasoning_effort:effort==='Off'?'none':effort.toLowerCase(),
     ...(effort==='Off'?{chat_template_kwargs:{enable_thinking:false}}:{}),
@@ -253,7 +273,7 @@ export function formatChatJson(chat:Chat,fallbackTitle:string,exportedAt=new Dat
   return JSON.stringify({
     format:'pumice-chat-v1',
     exportedAt,
-    appVersion:'0.1.0',
+    appVersion:metadata.version,
     models:chatModels(chat),
     chat:{...chat,title:chat.title||fallbackTitle||'Untitled chat'}
   },null,2)+'\n'

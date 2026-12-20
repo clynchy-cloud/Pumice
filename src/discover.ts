@@ -5,9 +5,10 @@ import {setMini} from './desktop'
 import {offerLlama} from './engines'
 import {report} from './engine'
 import {toast} from './notify'
-import {badge,fits,quantHelp,recommendedHelp,size,type Fit} from './quant'
+import {settingHelp} from './help'
+import {badge,fits,quantHelp,recommendedHelp,size,speeds,type Fit,type Speed} from './quant'
 
-type Repo={id:string,author:string,downloads:number,likes:number,updated?:string}
+type Repo={id:string,author:string,downloads:number,likes:number,updated?:string,run?:Speed,size?:number,moe?:boolean,memory?:boolean}
 type Variant={
   key:string,path:string,quant:string,size:number,shards:string[],urls:string[],expected:number,
   complete:boolean,auxiliary:boolean,fit:Fit,recommended:boolean,
@@ -75,10 +76,22 @@ export function wireDiscover(){
     }
   }
   function row(item:Repo){
-    const card=document.createElement('button')
-    const facts=[compact.format(item.downloads)+' downloads',compact.format(item.likes)+' likes']
-    if(item.updated)facts.push(item.updated.slice(0,10))
-    card.append(text('span',item.author),text('strong',item.id.split('/').pop()!),text('small',facts.join(' · ')))
+    const card=document.createElement('button'),pills=document.createElement('span')
+    const likes=compact.format(item.likes)+' likes',updated=item.updated?'Updated '+item.updated.slice(0,10):''
+    pills.className='pills'
+    if(item.run){
+      const [label,kind,help]=speeds[item.run]
+      pills.append(badge(label,kind,help))
+      if(item.size)pills.append(badge('≈ '+size(item.size),'size','About how much there is to download at 4 bits per weight. Other versions are smaller or larger.'))
+    }
+    if(item.moe)pills.append(badge('MoE','kind',settingHelp.hubMoe))
+    if(item.memory)pills.append(badge('N-gram','kind',settingHelp.hubMemory))
+    // Every result is a GGUF, so the name does not need to say so.
+    card.append(text('strong',item.id.split('/').pop()!.replace(/[-_.]GGUF$/i,'')))
+    if(pills.childElementCount)card.append(pills)
+    card.append(text('small',[item.author,compact.format(item.downloads)+' downloads',sort==='lastModified'&&updated||likes].join(' · ')))
+    card.dataset.tooltip=[item.id,likes,updated].filter(Boolean).join(' · ')
+    card.setAttribute('aria-description',item.run?speeds[item.run][2]:card.dataset.tooltip)
     card.dataset.repo=item.id
     card.setAttribute('aria-pressed',String(item.id===repo?.id))
     card.onclick=()=>{

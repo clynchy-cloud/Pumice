@@ -78,6 +78,20 @@ impl EngineAdapter for Kind {
                     map.remove(key);
                 }
             }
+            // Only send sampler extensions supported by this chat API.
+            let ling = self == Strata && map.get("model").and_then(Value::as_str)
+                .is_some_and(|id| id.to_ascii_lowercase().contains("ling-3.2") || id.to_ascii_lowercase().contains("ling32"));
+            if ling || !matches!(self, Basalt | Strata | Llama) {
+                map.remove("min_p");
+            }
+            if ling || matches!(self, Ollama | Compatible) {
+                map.remove("repeat_penalty");
+            }
+            if self == Basalt {
+                if let Some(value) = map.remove("repeat_penalty") {
+                    map.insert("repetition_penalty".into(), value);
+                }
+            }
             if self == Llama {
                 map.remove("reasoning_effort");
                 if map.get("chat_template_kwargs").is_some_and(|v| v["enable_thinking"] == false) {
@@ -193,8 +207,8 @@ fn discover(kind: Kind) -> Result<Vec<Value>, String> {
     Ok(kind.catalog(&api(path, None)?))
 }
 #[tauri::command]
-pub async fn models() -> Result<Vec<Value>, String> {
-    tauri::async_runtime::spawn_blocking(|| match endpoint() {
+pub async fn models(rescan: Option<bool>) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || match endpoint() {
         Some(k) => {
             let rows=discover(k)?;
             if matches!(k,Basalt|Strata){
@@ -228,6 +242,8 @@ pub async fn models() -> Result<Vec<Value>, String> {
                     rows.push(row);
                 }
             }
+            #[cfg(windows)]
+            crate::scan::extend(&mut rows, rescan.unwrap_or(false))?;
             Ok(rows)
         },
     })
@@ -387,6 +403,24 @@ pub fn running() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn optional_sampling_by_backend() {
+        for kind in [Basalt, Strata, Llama, Studio, Ollama, Compatible] {
+            let mut blank = json!({});
+            kind.prepare(&mut blank);
+            assert_eq!(blank,json!({}));
+            let mut body = json!({"min_p":0.1,"repeat_penalty":1.2,"seed":0,"stop":["end"]});
+            kind.prepare(&mut body);
+            assert_eq!(body["seed"],0);
+            assert_eq!(body["stop"],json!(["end"]));
+            assert_eq!(body.get("min_p").is_some(), matches!(kind, Basalt | Strata | Llama));
+            assert_eq!(body.get("repeat_penalty").is_some(), matches!(kind, Strata | Llama | Studio));
+            assert_eq!(body.get("repetition_penalty").is_some(),kind==Basalt);
+        }
+        let mut ling = json!({"model":"Ling-3.2-Air","min_p":0.1,"repeat_penalty":1.2});
+        Strata.prepare(&mut ling);
+        assert_eq!(ling,json!({"model":"Ling-3.2-Air"}));
+    }
     #[test]
     fn llama_off_is_per_request() {
         let mut off = json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}});

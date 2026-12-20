@@ -4,7 +4,7 @@ These results come from one Windows x64 machine. Live checks of Basalt-Ada and l
 
 | Engine | Connection and controls | Evidence |
 | --- | --- | --- |
-| Basalt-Ada | Managed .basalt weights and basalt_config.json or HTTP. Session ID, token count, Answer Now, trim and unload | Live text, PNG plus text, 131072 configured context, retained process, restart and shutdown. Live Answer Now, compaction, trim and 13,201-token prefill. |
+| Basalt-Ada | Managed .basalt weights and basalt_config.json or HTTP. Session ID, token count, Answer Now, trim and unload | Live text, PNG plus text, approved edits and file creation with disk readback, 131072 configured context, retained process, restart and shutdown. Live Answer Now, compaction, trim and 13,201-token prefill. |
 | Basalt upstream and Ampere | Shared Basalt contract | Separate binaries unverified |
 | Strata (experimental) | Launcher, data folder and launch/install profiles. Context, GPU memory and speculative telemetry when reported. No `/v1/trim`, no `/v1/answer_now`, and token counts are estimates. | Simulated launcher, chat, retention and shutdown. Real profiles unverified. |
 | llama.cpp | Managed llama-server and GGUF directory, or HTTP. Properties and tokenization depend on server build | Live CUDA llama-server text, retention, reattachment and shutdown. Vision unverified. |
@@ -29,6 +29,19 @@ Basalt-Ampere v0.7.2-ampere.1 has no `basalt doctor`, so Pumice checks the card,
 llama.cpp keeps its Windows files in a build release that the latest release points to. Pumice follows that pointer, so the engine list shows the main version number.
 
 An install is unpacked into a temporary folder and replaces the old version only after the engine starts, apart from the Basalt-Ampere case above. Cancelling or failing leaves the old version in place. **Uninstall** deletes the managed copy. Remove Strata through Windows Settings, because its own installer manages it.
+
+## Tuning a local GGUF
+
+In **Settings › Engine › Advanced llama.cpp tuning**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Use **Reset model tuning** to clear its overrides. Pumice launches managed llama.cpp with one slot and a default context of 16,384 tokens unless configured otherwise.
+
+| Setting | What to try |
+| --- | --- |
+| MTP draft tokens | Leave blank unless the model includes multi-token prediction weights. Start with 3 on supported builds. Separate draft files are unsupported here. |
+| MoE expert placement | Move experts from the first few layers to RAM, or move all experts to the CPU. This trades speed for VRAM on mixture-of-experts models. |
+| KV cache precision | Try Q8 before Q4. Both enable Flash Attention. Reset to engine defaults if the backend rejects the combination. |
+| GPU layers and CPU threads | Leave blank for automatic selection. Set GPU layers to 0 for CPU inference. |
+
+The installed server accepted the tuning flags in a command-line check. Model-specific speedups and compatibility remain unverified. For other launch flags, start your own server and connect over HTTP.
 
 ## Memory readings
 

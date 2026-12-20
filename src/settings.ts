@@ -4,15 +4,21 @@ import {report} from './engine'
 
 import {savedFile} from './preferences'
 import {refreshCacheNotice} from './cacheNotice'
-import {outputCap} from './protocol'
+import {outputCap,advancedSampling,stopSequences,type Sampling} from './protocol'
 import {requestNotificationPermission, playChime, toast} from './notify'
 import {runCompaction, exportSingleChat} from './chat'
 import {setMini} from './desktop'
 import {openDrawer} from './dialogs'
 
-export function sampling(){return state.effort==='Off'?state.direct:state.thinking}
+const optionalNumbers=['minP','repeatPenalty','seed'] as const
+export function sampling():Sampling{return state.effort==='Off'?state.direct:state.thinking}
 export function showSampling(){
-  for(const field of fields) get<HTMLInputElement>(field).value=String(sampling()[field])
+  const current=sampling()
+  for(const field of fields)get<HTMLInputElement>(field).value=String(current[field])
+  const {min_p,repeat_penalty,seed,stop}=advancedSampling(current)
+  const optional={minP:min_p,repeatPenalty:repeat_penalty,seed}
+  for(const field of optionalNumbers)get<HTMLInputElement>(field).value=String(optional[field]??'')
+  get<HTMLTextAreaElement>('stopSequences').value=stop?.join('\n')??''
 }
 
 export function wireSettings(){
@@ -35,6 +41,29 @@ export function wireSettings(){
       if(input.value && input.checkValidity()){sampling()[field]=input.valueAsNumber;save()}
       showSampling()
     }
+  }
+  for(const field of optionalNumbers){
+    const input=get<HTMLInputElement>(field)
+    input.onchange=()=>{
+      const current=sampling()
+      if(!input.checkValidity()||(field==='seed'&&input.value&&!Number.isSafeInteger(input.valueAsNumber))){
+        input.reportValidity()
+        showSampling()
+        return
+      }
+      if(!input.value||(field==='minP'&&input.valueAsNumber===0))delete current[field]
+      else current[field]=input.valueAsNumber
+      showSampling()
+      save()
+    }
+  }
+  const stop=get<HTMLTextAreaElement>('stopSequences')
+  stop.onchange=()=>{
+    const values=stopSequences(stop.value)
+    if(values.length)sampling().stop=values
+    else delete sampling().stop
+    showSampling()
+    save()
   }
   get('resetGeneration').onclick=()=>{
     state.maxOutput=defaults.maxOutput

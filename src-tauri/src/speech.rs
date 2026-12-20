@@ -1,16 +1,12 @@
 use std::{
     fs,
-    io::{Read, Write},
-
+    io::Write,
     path::PathBuf,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
-#[cfg(windows)] use std::os::windows::process::CommandExt;
-#[cfg(windows)] use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-#[cfg(not(windows))] use crate::connection::{ProcessFlags,CREATE_NO_WINDOW};
-
+const PIPE_LIMIT: usize = 1024 * 1024;
 const LIMIT: Duration = Duration::from_secs(120);
 
 // Offline recognizer that ships with Windows. Recognize throws once the file ends.
@@ -81,43 +77,42 @@ fn custom(line: &str, wav: &str) -> Result<Command, String> {
 }
 
 fn run(mut cmd: Command, input: &[u8], limit: Duration) -> Result<String, String> {
-    let mut child = cmd
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::piped())
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    let (job, mut child) = crate::engine::spawn_contained(&mut cmd)
         .map_err(|e| format!("Could not start the speech command: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("No input pipe")?;
     let input = input.to_vec();
     thread::spawn(move || stdin.write_all(&input));
     // Drain both pipes while waiting so a chatty program cannot block itself.
-    let drain = |mut pipe: Box<dyn Read + Send>| {
-        thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = pipe.read_to_end(&mut bytes);
-            String::from_utf8_lossy(&bytes).trim().to_owned()
-        })
-    };
-    let out = drain(Box::new(child.stdout.take().ok_or("No output pipe")?));
-    let err = drain(Box::new(child.stderr.take().ok_or("No error pipe")?));
+    let out = crate::workspace::drain_capped(child.stdout.take().ok_or("No output pipe")?, PIPE_LIMIT);
+    let err = crate::workspace::drain_capped(child.stderr.take().ok_or("No error pipe")?, PIPE_LIMIT);
     let until = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break status;
         }
         if Instant::now() >= until {
+            drop(job);
             let _ = child.kill();
             let _ = child.wait();
             return Err("The speech command timed out.".into());
         }
         thread::sleep(Duration::from_millis(30));
     };
-    let out = out.join().unwrap_or_default();
+    // Descendants can inherit the pipes. Keep the deadline until both reach EOF.
+    let receive = |pipe: std::sync::mpsc::Receiver<String>| {
+        pipe.recv_timeout(until.saturating_duration_since(Instant::now()))
+            .map_err(|_| "The speech command timed out.".to_owned())
+    };
+    let out = receive(out)?;
+    let err = receive(err)?;
+    job.release();
     if status.success() {
-        return Ok(out);
+        return Ok(out.trim().to_owned());
     }
-    let detail: String = err.join().unwrap_or_default().chars().take(400).collect();
+    let detail: String = err.trim().chars().take(400).collect();
     Err(if detail.is_empty() { format!("The speech command failed ({status}).") } else { detail })
 }
 
@@ -187,6 +182,9 @@ mod tests {
         let mut big = Command::new(cmd);
         big.args(["/d", "/c", "for /l %i in (1,1,9000) do @echo 0123456789"]);
         assert!(run(big, &[], Duration::from_secs(30)).unwrap().len() > 70_000);
+        let mut noisy = Command::new(crate::connection::powershell());
+        noisy.args(["-NoProfile", "-Command", "[Console]::Error.Write('e'*1100000); [Console]::Write('x'*1100000)"]);
+        assert_eq!(run(noisy, &[], Duration::from_secs(30)).unwrap().len(), PIPE_LIMIT);
         let mut slow = Command::new(crate::connection::windows_tool("ping.exe"));
         slow.args(["-n", "20", "127.0.0.1"]);
         assert!(run(slow, &[], Duration::from_millis(200)).unwrap_err().contains("timed out"));

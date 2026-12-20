@@ -242,6 +242,34 @@ fn parse(keys: &str) -> Result<Option<Shortcut>, String> {
     Ok(Some(shortcut))
 }
 
+fn open_quick_chat(app: &AppHandle) {
+    // Create WebView2 off the shortcut callback thread.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        static OPENING: Mutex<()> = Mutex::new(());
+        let Ok(_guard) = OPENING.lock() else { return };
+        if let Some(w) = app.get_webview_window("quick") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        let result = tauri::WebviewWindowBuilder::new(
+            &app, "quick", tauri::WebviewUrl::App("quick.html".into()),
+        )
+        .title("Pumice · Quick Chat")
+        .theme(Some(tauri::Theme::Dark))
+        .inner_size(440.0, 520.0)
+        .min_inner_size(320.0, 280.0)
+        .always_on_top(true)
+        .center()
+        .build();
+        if result.is_err() {
+            show_and(&app, "pumice-quick-error");
+        }
+    });
+}
+
 static SHORTCUT: Mutex<Option<Shortcut>> = Mutex::new(None);
 #[tauri::command]
 pub async fn set_shortcut(app: AppHandle, keys: String) -> Result<(), String> {
@@ -255,7 +283,7 @@ pub async fn set_shortcut(app: AppHandle, keys: String) -> Result<(), String> {
         app.global_shortcut()
             .on_shortcut(shortcut, |app, _, event| {
                 if event.state == ShortcutState::Pressed {
-                    show_and(app, "pumice-new")
+                    open_quick_chat(app)
                 }
             })
             .map_err(|_| format!("{keys} is already used by another app."))?;
@@ -343,7 +371,7 @@ mod tests {
     #[test]
     fn shortcut_rules() {
         assert!(parse("").unwrap().is_none());
-        for keys in ["Ctrl+Alt+P", "Ctrl+Alt+B", "Ctrl+Shift+Space", "Alt+F9", "Super+Alt+1", "Ctrl+ArrowUp", "Ctrl+Comma"] {
+        for keys in ["Ctrl+Alt+C", "Ctrl+Alt+P", "Ctrl+Alt+B", "Ctrl+Shift+Space", "Alt+F9", "Super+Alt+1", "Ctrl+ArrowUp", "Ctrl+Comma"] {
             assert!(parse(keys).unwrap().is_some(), "{keys}");
         }
         assert!(parse("Shift+A").is_err());

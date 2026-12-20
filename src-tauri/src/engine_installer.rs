@@ -654,7 +654,7 @@ fn swap(from: &Path, to: &Path) -> Result<()> {
 }
 
 // Runs an engine program briefly and returns its exit code and output.
-fn run(exe: &Path, args: &[&str], seconds: u64) -> Result<(Option<i32>, String)> {
+pub(crate) fn run(exe: &Path, args: &[&str], seconds: u64) -> Result<(Option<i32>, String)> {
     let mut cmd = Command::new(exe);
     cmd.args(args)
         .current_dir(exe.parent().ok_or("Invalid program path")?)

@@ -32,6 +32,16 @@ export const fits:Record<Fit,[string,string]>={
   large:['Too Large','Needs more than your graphics card and free RAM can hold together. Pick a smaller file. '+room],
   unknown:['Fit unknown','Pumice could not read your graphics card’s memory. Only NVIDIA cards report it here.']
 }
+const guess=' This is an estimate for a version at about 4 bits per weight, and real speed depends on your engine. Open the model to check each file.'
+export type Speed='fast'|'good'|'slow'|'large'|'unknown'
+// The label, the badge color and what it means.
+export const speeds:Record<Speed,[string,string,string]>={
+  fast:['Runs fast','ok','The whole model should fit in your graphics card’s memory.'+guess],
+  good:['Runs well','ok','Your graphics card and normal memory can share this model, and its size or design keeps it quick enough to chat with.'+guess],
+  slow:['Runs slowly','warn','Too big for your graphics card alone. Part of it runs from normal memory, so expect slow replies.'+guess],
+  large:['Too large','danger','Needs more than your graphics card and free RAM can hold together.'+guess],
+  unknown:['Fit unknown','unknown',fits.unknown[1]]
+}
 export const recommendedHelp='The best balance of quality and size for this PC. Start here if you are not sure.'
 
 // Badges sit inside buttons, which carry the keyboard focus and the description.

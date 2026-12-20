@@ -77,6 +77,8 @@
         <button id="promptsBtn" popovertarget="prompts" data-icon="book" title="Prompt library"></button>
         <label class="effort"><span data-icon="brain"></span><select id="effort" aria-label="Reasoning effort"><option>Off</option><option>Low</option><option>High</option><option>XHigh</option></select><span data-icon="down"></span></label>
         <button id="agentToggle" title="Toggle multi-step agent tool loop">Agent</button>
+        <button id="approvalsBtn" popovertarget="approvals" aria-label="Tool approvals"><span data-icon="shield"></span><span id="approvalLabel">Auto</span><span data-icon="down"></span></button>
+        <button id="chooseWorkspace" hidden aria-label="Choose workspace"><span data-icon="folder"></span><span>Choose workspace</span></button>
         <button id="kbPill" hidden title="Active project knowledge base &amp; memory"></button>
         <span id="saved" role="status"></span>
         <button id="steer" hidden title="Send steering message mid-generation (Enter)">Steer</button>
@@ -95,6 +97,15 @@
   </section>
   <footer class="metrics"><span data-icon="pulse"></span><span id="speed">— tok/s</span><span id="latency">TTFT —</span><span id="usage">— / 128K</span><button id="compact" hidden title="Summarize older turns and free context">Compact</button><span id="engineNotice" role="status" hidden></span><span id="mtp" hidden title="Speculative token acceptance"></span><span id="vram">VRAM —</span><span id="ram">RAM —</span></footer>
 </main>
+<div id="approvals" popover aria-labelledby="approvalTitle">
+  <div class="approval-head"><strong id="approvalTitle">How should Pumice approve tools?</strong><button id="approvalSettings">Permissions</button></div>
+  <div role="group" aria-labelledby="approvalTitle">
+    <button data-policy-mode="ask" aria-pressed="false"><span data-icon="hand"></span><span>Ask for approval<small>Confirm every tool call, including file reads.</small></span></button>
+    <button data-policy-mode="auto" aria-pressed="true"><span data-icon="code"></span><span>Approve for me<small>Run allowed workspace reads. Ask before web requests.</small></span></button>
+    <button data-policy-mode="full" aria-pressed="false"><span data-icon="shield"></span><span>Full access<small>Run workspace reads and web requests set to Always allow.</small></span></button>
+  </div>
+  <p id="approvalNote">Disabled tools and Ask first still apply. File changes, Python and MCP always require confirmation.</p>
+</div>
 <div id="picker" popover aria-label="Local models">
   <label class="search"><span data-icon="search"></span><input id="modelFilter" type="text" role="combobox" aria-expanded="true" aria-controls="catalog" aria-autocomplete="list" placeholder="Filter local models…" aria-label="Filter local models" autocomplete="off" spellcheck="false"></label>
   <div id="catalog" role="listbox" aria-label="Local models"></div>
@@ -139,7 +150,10 @@
       </div>
       <div id="hubChips" role="group" aria-label="Filter by type">
         <button value="all" aria-pressed="true">All</button>
+        <button id="hubSuggested" value="suggested" aria-pressed="false">Suggested</button>
         <button value="small" aria-pressed="false">Small ≤8B</button>
+        <button id="hubMoe" value="moe" aria-pressed="false">MoE</button>
+        <button id="hubMemory" value="memory" aria-pressed="false">N-gram memory</button>
         <button value="coding" aria-pressed="false">Coding</button>
         <button value="reasoning" aria-pressed="false">Reasoning</button>
         <button value="vision" aria-pressed="false">Vision</button>
@@ -212,6 +226,11 @@
     <div id="managedFields">
       <small class="hint">Load Basalt, Strata or llama.cpp models from the model picker.</small>
       <details><summary id="advancedPaths">Advanced paths</summary><div id="localPaths"></div></details>
+      <details id="llamaTuning">
+        <summary id="tuningHelp">Advanced llama.cpp tuning</summary>
+        <small>Choose a local GGUF. Save connection, then reload the model. Leave fields blank for defaults.</small>
+        <div id="tuningModels"></div>
+      </details>
     </div>
     <div id="endpointFields">
       <label>Server URL<input id="serverUrl" name="url" placeholder="http://127.0.0.1:8080" spellcheck="false"></label>
@@ -234,6 +253,13 @@
   <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
   <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>
   <label>Presence penalty<input id="presencePenalty" type="number" min="-2" max="2" step="0.1"></label>
+  <details id="advancedSampling">
+    <summary id="advancedSamplingTitle">Advanced sampling</summary>
+    <label>Min-P<input id="minP" type="number" min="0" max="1" step="any" placeholder="Unset"></label>
+    <label>Repeat penalty<input id="repeatPenalty" type="number" min="1" max="2" step="any" placeholder="Unset"></label>
+    <label>Seed<input id="seed" type="number" step="1" min="-9007199254740991" max="9007199254740991" placeholder="Random"></label>
+    <label class="stack">Stop sequences<textarea id="stopSequences" rows="3" placeholder="Up to 4, separated by commas or new lines"></textarea></label>
+  </details>
   <button type="button" id="resetGeneration">Reset to defaults</button>
   <h2>New chat preset</h2>
   <select aria-label="Preset" id="preset"><option>Custom</option><option>Default</option><option>Concise</option><option>Developer</option></select>
@@ -430,7 +456,13 @@
     <button id="wsTabTerm">Terminal</button>
   </div>
   <div class="ws-body">
-    <div id="wsTree" class="ws-tree"></div>
+    <div class="ws-files">
+      <div class="ws-selection">
+        <button id="wsSelectAll" disabled>Select all</button>
+        <button id="wsClearSelection" disabled>Clear</button>
+      </div>
+      <div id="wsTree" class="ws-tree"></div>
+    </div>
     <div class="ws-main">
       <div id="wsEditorPane" class="ws-pane">
         <div class="ws-edbar">
@@ -501,8 +533,10 @@
     <div class="kb-row">
       <label class="kb-inline">Max agent steps<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
     </div>
-    <small class="hint">Saved in data\tools\permissions.json. Destructive actions always confirm exact arguments.</small>
+    <small class="hint">Destructive actions and MCP calls always require confirmation. Locked mode allows only MCP reads marked read-only by the server.</small>
+    <label class="perm-top read-lock"><strong>Read-only lock</strong><input id="readOnlyLock" type="checkbox"></label>
     <div id="permsList"></div>
+    <div id="serverPolicies"></div>
   </div>
   <div id="toolsMcpPane" class="kb-pane" hidden>
     <div class="kb-row">

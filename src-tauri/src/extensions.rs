@@ -163,12 +163,7 @@ pub fn install_in(
     let ext_dir = dir.join("extensions");
     fs::create_dir_all(&ext_dir).map_err(|e| e.to_string())?;
     let target = ext_dir.join(format!("{id}.json"));
-    let temp = ext_dir.join(format!("{id}.tmp"));
-    let file = fs::File::create(&temp).map_err(|e| e.to_string())?;
-    serde_json::to_writer_pretty(&file, &record).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
-    drop(file);
-    fs::rename(&temp, &target).map_err(|e| e.to_string())?;
+    crate::tools::write_atomic(&target, &record)?;
     record["path"] = json!(target.display().to_string());
     Ok(record)
 }
@@ -180,12 +175,7 @@ pub fn toggle_in(dir: &Path, id: &str, enabled: bool) -> Result<Value, String> {
     let target = dir.join("extensions").join(format!("{id}.json"));
     let mut record = read_json(&target).ok_or("Extension not found.")?;
     record["enabled"] = Value::Bool(enabled);
-    let temp = dir.join("extensions").join(format!("{id}.tmp"));
-    let file = fs::File::create(&temp).map_err(|e| e.to_string())?;
-    serde_json::to_writer_pretty(&file, &record).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
-    drop(file);
-    fs::rename(&temp, &target).map_err(|e| e.to_string())?;
+    crate::tools::write_atomic(&target, &record)?;
     Ok(record)
 }
 

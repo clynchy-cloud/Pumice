@@ -58,12 +58,16 @@ pub fn replace(root: &Path, full: &Path, bytes: &[u8]) -> Result<(), String> {
             .as_nanos()
     ));
     let mut f = fs::File::create_new(&temp).map_err(|e| e.to_string())?;
-    f.write_all(bytes)
-        .and_then(|_| f.sync_all())
-        .map_err(|e| e.to_string())?;
-    drop(f);
-    inside(root, rel)?;
-    fs::rename(temp, full).map_err(|e| e.to_string())
+    let result = (|| {
+        f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| e.to_string())?;
+        drop(f);
+        inside(root, rel)?;
+        fs::rename(&temp, full).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 #[cfg(test)]
 mod tests {

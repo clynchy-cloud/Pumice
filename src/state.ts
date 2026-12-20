@@ -40,10 +40,10 @@ export const defaults = {
   effort:'High', system:'', workspaceDir:'',
   agentEnabled:false, agentMaxSteps:6,
   autoCompact:true, notifications:true, sound:true,
-  appearance:defaultAppearance, coldNotice:true, shortcut:'Ctrl+Alt+P', sttCommand:'', ttsCommand:'',
+  appearance:defaultAppearance, coldNotice:true, shortcut:'Ctrl+Alt+C', sttCommand:'', ttsCommand:'',
   closeBehavior:'ask' as CloseBehavior,
   backupHours:24, backupKeep:10,
-  direct:{temperature:0.7,topP:0.8,topK:20,presencePenalty:1.5},
+  direct:{temperature:0.7,topP:0.8,topK:20,presencePenalty:0},
   thinking:{temperature:1,topP:0.95,topK:20,presencePenalty:0}
 }
 export const state=structuredClone(defaults)

@@ -14,6 +14,7 @@ import {insertIntoDraft} from './library'
 import {explain} from './help'
 import {applyAppearance, type Appearance, cleanAppearance, themes, accents, isHex} from './appearance'
 import {showTab, savedFile} from './preferences'
+import {wireQuickChat} from './quickChat'
 import {shortcutFromEvent} from './shortcut'
 
 export const quit=get<HTMLDialogElement>('quit')
@@ -362,10 +363,13 @@ export function wireDesktop(){
   get('mini').onclick=()=>void setMini(!document.documentElement.classList.contains('mini'))
   window.addEventListener('pumice-mini',()=>void setMini(true))
   window.addEventListener('pumice-new',quickChat)
+  window.addEventListener('pumice-quick-error',()=>report('Could not open Quick Chat.'))
+  wireQuickChat()
   // Reloading after a restore would otherwise leave the native window small.
   void invoke('set_mini',{on:false}).catch(()=>{})
   get('mic').onclick=()=>void runDictation()
   const shortcut=get<HTMLInputElement>('shortcut')
+  if(state.shortcut==='Ctrl+Alt+B')state.shortcut='Ctrl+Alt+C'
   shortcut.value=state.shortcut
   shortcut.onkeydown=async e=>{
     const keys=shortcutFromEvent(e)

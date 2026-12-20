@@ -84,9 +84,19 @@ pub fn connection_info() -> Value {
     config
 }
 #[tauri::command]
-pub async fn pick_path(folder: bool) -> Result<Option<PathBuf>, String> {
+pub async fn pick_path(window: tauri::WebviewWindow, folder: bool, initial: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+    native_picker(Some(window), folder, initial).await
+}
+
+fn picker_directory(initial: Option<PathBuf>) -> Option<PathBuf> {
+    initial.filter(|p| p.is_absolute() && p.is_dir())
+}
+
+async fn native_picker(window: Option<tauri::WebviewWindow>, folder: bool, initial: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let dlg = rfd::FileDialog::new();
+        let mut dlg = rfd::FileDialog::new();
+        if let Some(owner) = window.as_ref() { dlg = dlg.set_parent(owner); }
+        if let Some(dir) = picker_directory(initial) { dlg = dlg.set_directory(dir); }
         if folder {
             dlg.pick_folder()
         } else {
@@ -190,7 +200,7 @@ pub async fn pick_basalt_folder() -> Result<Option<PathBuf>, String> {
     pick_models("models").await
 }
 async fn pick_models(key: &str) -> Result<Option<PathBuf>, String> {
-    let Some(folder) = pick_path(true).await? else {
+    let Some(folder) = native_picker(None, true, None).await? else {
         return Ok(None);
     };
     if crate::boundary::skip(&folder) {
@@ -198,6 +208,40 @@ async fn pick_models(key: &str) -> Result<Option<PathBuf>, String> {
     }
     adopt(&[(key, Some(folder.clone()))], false)?;
     Ok(Some(folder))
+}
+
+// Only these typed settings can become llama-server arguments.
+pub fn tuning_args(profile: &Value) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    for (key, value) in profile.as_object().ok_or("Invalid llama.cpp settings")? {
+        let (flag, min, max) = match key.as_str() {
+            "draft" => ("--spec-draft-n-max", 1, 16),
+            "experts" => ("--n-cpu-moe", 1, 1024),
+            "layers" => ("--gpu-layers", 0, 1024),
+            "threads" => ("--threads", 1, 512),
+            "context" => ("--ctx-size", 256, 16_777_216),
+            "allExperts" if value == true && profile.get("experts").is_none() => {
+                args.push("--cpu-moe".into());
+                continue;
+            }
+            "flash" if value == true => {
+                args.extend(["--flash-attn".into(), "on".into()]);
+                continue;
+            }
+            "cache" if matches!(value.as_str(), Some("q8_0" | "q4_0")) && profile["flash"] == true => {
+                for flag in ["--cache-type-k", "--cache-type-v"] {
+                    args.extend([flag.into(), value.as_str().unwrap().to_owned()]);
+                }
+                continue;
+            }
+            _ => return Err(format!("Invalid llama.cpp setting: {key}. Reset this model's tuning.")),
+        };
+        let n = value.as_u64().filter(|n| (min..=max).contains(n))
+            .ok_or_else(|| format!("{key} must be a whole number from {min} to {max}."))?;
+        if key == "draft" { args.extend(["--spec-type".into(), "draft-mtp".into()]); }
+        args.extend([flag.into(), n.to_string()]);
+    }
+    Ok(args)
 }
 
 #[tauri::command]
@@ -210,6 +254,12 @@ pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(
         return Err("Invalid engine".into());
     }
     let mut clean = json!({"kind":kind,"context":config["context"].as_u64().filter(|n|(256..=16777216).contains(n))});
+    if let Some(profiles) = config.get("llamaTuning") {
+        for profile in profiles.as_object().ok_or("Invalid llama.cpp profiles")?.values() {
+            tuning_args(profile)?;
+        }
+        clean["llamaTuning"] = profiles.clone();
+    }
     if kind != "managed" {
         let url = config["url"].as_str().ok_or("Server URL required")?.trim();
         adapters::validate(url)?;
@@ -263,7 +313,30 @@ pub fn port() -> u16 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn llama_tuning_is_opt_in_and_bounded() {
+        assert!(tuning_args(&json!({})).unwrap().is_empty());
+        let args = tuning_args(&json!({"draft":3,"experts":12,"flash":true,"cache":"q8_0","threads":8,"layers":0,"context":32768})).unwrap();
+        for pair in [["--spec-type","draft-mtp"],["--spec-draft-n-max","3"],["--n-cpu-moe","12"],
+            ["--flash-attn","on"],["--cache-type-k","q8_0"],["--cache-type-v","q8_0"],
+            ["--threads","8"],["--gpu-layers","0"],["--ctx-size","32768"]] {
+            assert!(args.windows(2).any(|w| w == pair));
+        }
+        assert_eq!(tuning_args(&json!({"allExperts":true})).unwrap(), ["--cpu-moe"]);
+        for bad in [json!({"draft":0}),json!({"threads":1.5}),json!({"context":0}),json!({"--host":"example"}),
+            json!({"experts":1,"allExperts":true}),json!({"cache":"q4_0"}),json!({"layers":"all"})] {
+            assert!(tuning_args(&bad).is_err());
+        }
+    }
     use super::*;
+    #[test]
+    fn picker_only_seeds_existing_directories() {
+        let dir = std::env::temp_dir();
+        assert_eq!(picker_directory(Some(dir.clone())), Some(dir));
+        assert!(picker_directory(Some(std::env::current_exe().unwrap())).is_none());
+        assert!(picker_directory(None).is_none());
+    }
+
     #[test]
     fn gguf_folder_has_a_default() {
         let custom = std::env::temp_dir();

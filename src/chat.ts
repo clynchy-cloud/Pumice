@@ -5,7 +5,7 @@ import {hydrateChat, get, ui, title, active, saveIfPersistent, branchesDrawer, t
 import {invoke} from './ipc'
 import {toast, notify} from './notify'
 import {report, running} from './engine'
-import {busy, compact, metrics} from './inference'
+import {busy, quickBusy, compact, metrics} from './inference'
 import {renderChats} from './sidebar'
 import {renderBranchNavigator} from './branches'
 import {branchStats, syncTurns, appendNode, ensureTree, activePath, childIndex, siblingInfo, switchSibling, selectNode, deleteNode} from './tree'
@@ -116,8 +116,8 @@ export function controls(){
   }
   send.disabled=ui.failed||generating||ui.attaching||!available||(!draft.value.trim()&&!chat?.files.length)
   send.title=!available?'Load a model first':'Send (Enter)'
-  steerBtn.hidden=!(generating&&!ui.steering&&!!available&&!!draft.value.trim())
-  draft.placeholder=generating?'Type to steer response…':'Ask anything…'
+  steerBtn.hidden=!(generating&&!quickBusy()&&!ui.steering&&!!available&&!!draft.value.trim())
+  draft.placeholder=quickBusy()?'Quick Chat is replying...':generating?'Type to steer response…':'Ask anything…'
   draft.readOnly=false
   get<HTMLButtonElement>('attach').disabled=ui.attaching||generating
   effort.disabled=generating
@@ -131,7 +131,8 @@ export function controls(){
   exportJsonBtn.disabled=!hasContent
   const agentBtn=get<HTMLButtonElement>('agentToggle')
   agentBtn.classList.toggle('on',state.agentEnabled)
-  agentBtn.textContent=state.agentEnabled?`Agent · ${state.agentMaxSteps}`:'Agent'
+  agentBtn.setAttribute('aria-pressed',String(state.agentEnabled))
+  agentBtn.textContent=state.agentEnabled?`Agent on · ${state.agentMaxSteps}`:'Agent off'
   agentBtn.disabled=generating
   updateKbPill()
 }

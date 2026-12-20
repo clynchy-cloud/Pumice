@@ -67,6 +67,8 @@ fn main() {
             "mcp_list_tools",
             "mcp_call_tool",
             "tool_execute",
+            "edit_file",
+            "run_command",
             "tool_cancel",
             "workflows_get",
             "workflows_save",

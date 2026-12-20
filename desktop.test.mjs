@@ -38,7 +38,7 @@ const engineReleases={
   'basalt-ampere':{version:'v0.7.2-ampere.1',variants:[{id:'cuda',size:68524261,files:['h']}]},
   strata:{version:'v0.2.35',variants:[{id:'setup',size:104797682,files:['g']}]}
 }
-async function boot(workspace,mocks={},storage={}){
+async function boot(workspace,mocks={},storage={},channel){
   const {window:w}=new JSDOM(html,{url:'http://tauri.localhost/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:new VirtualConsole()})
   const app={w,log:[],streams:[],saved:null,channel:null}
   app.el=q=>w.document.querySelector(q)
@@ -55,6 +55,7 @@ async function boot(workspace,mocks={},storage={}){
     if(value!==undefined)this.returnValue=value
     this.dispatchEvent(new w.Event('close'))
   }
+  if(channel){w.BroadcastChannel=channel;w.__pumiceQuick='private'}
   w.structuredClone=structuredClone
   w.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
     app.log.push([cmd,structuredClone(['stream','discover_download','engine_install'].includes(cmd)?{}:args)])
@@ -90,7 +91,8 @@ const base={revision:1,selected:'m.basalt',active:'',chats:[]}
   const declared=[...readFileSync('src-tauri/build.rs','utf8').matchAll(/^ {12}"(\w+)",/gm)].map(m=>m[1]).sort()
   const allowed=JSON.parse(readFileSync('src-tauri/capabilities/main.json','utf8')).permissions
   assert.deepEqual(declared,handlers)
-  for(const name of handlers)assert.ok(allowed.includes('allow-'+name.replaceAll('_','-')),name)
+  assert.deepEqual(allowed.filter(name=>name.startsWith('allow-')).sort(),
+    handlers.map(name=>'allow-'+name.replaceAll('_','-')).sort())
 }
 
 // KV notice uses existing telemetry only. No inference, inspection or save on dismissal.
@@ -743,6 +745,25 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   w.close()
 }
 
+// External files and local Strata weights require their own explicit confirmation.
+for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/],['launch/a.json','Strata',/shared weights/]]){
+  const path='D:\\Models\\m.gguf'
+  const app=await boot(base,{
+    models:()=>[{name:'Example',file,engine,local:true}],
+    model_delete_info:()=>({file:'Example',path,size:100,files:[{path,size:100}],parts:[]}),
+    cancel_model_delete:()=>{}
+  })
+  app.click('#catalog .uninstall')
+  await wait(15)
+  assert.deepEqual(app.sent('model_delete_info'),[{file}])
+  assert.match(app.el('#removeWarning').textContent,warning)
+  assert.equal(app.el('#removePath').textContent,path)
+  app.click('#removeCancel')
+  await wait(15)
+  assert.equal(app.sent('delete_model').length,0)
+  app.w.close()
+}
+
 // Every sort tab and filter asks Hugging Face again. A slow older answer never replaces a newer one.
 {
   const waiting=[]
@@ -779,15 +800,31 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   click('#hubSort [value=lastModified]')
   await wait(5)
   assert.deepEqual(app.sent('discover_cancel').at(-1),{id:old.args.id})
-  waiting.at(-1).resolve([repository('a/newest')])
+  waiting.at(-1).resolve([repository('a/newest',{run:'good',size:26*2**30,moe:true,memory:true}),repository('a/Voice-GGUF')])
   await wait(5)
   old.resolve([repository('a/stale')])
   await wait(10)
   assert.equal(el('#hubResults').textContent.includes('stale'),false)
   assert.equal(el('#hubResults strong').textContent,'newest')
+  // Each result says how it should run here. Models that cannot chat make no such claim.
+  const [chats,voice]=el('#hubResults').children
+  assert.deepEqual([...chats.querySelectorAll('.pill')].map(p=>p.textContent),['Runs well','≈ 26.0 GiB','MoE','N-gram'])
+  assert.match(chats.getAttribute('aria-description'),/estimate/)
+  assert.match(chats.querySelector('small').textContent,/Updated 2026-01-02/)
+  assert.equal(voice.querySelector('.pill'),null)
+  assert.equal(voice.querySelector('strong').textContent,'Voice')
   click('#hubChips [value=vision]')
   await wait(5)
   assert.deepEqual([last().sort,last().category],['lastModified','vision'])
+  for(const [id,category] of [['hubSuggested','suggested'],['hubMoe','moe'],['hubMemory','memory']]){
+    click('#'+id)
+    await wait(5)
+    assert.equal(last().category,category)
+    assert.equal(el('#hubChips [aria-pressed=true]').id,id)
+    assert.ok(el('#'+id).dataset.tooltip.length>60,id)
+  }
+  click('#hubChips [value=vision]')
+  await wait(5)
   waiting.at(-1).reject('Offline')
   await wait(10)
   assert.equal(el('#hubResults').textContent,'Offline')
@@ -897,7 +934,8 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
 {
   let running='a.basalt',fail='',settle
   const app=await boot({...base,selected:'a.basalt'},{
-    models:()=>[
+    models:({rescan}={})=>[
+      ...(rescan?[{file:'scan/abc/New.gguf',engine:'llama.cpp',name:'New.gguf',local:true}]:[]),
       {file:'a.basalt',engine:'Basalt-Ada',name:'Alpha',local:true,size:20*2**30,quant:'NVFP4'},
       {file:'b-Q4_K_M-00001-of-00002.gguf',engine:'llama.cpp',name:'b-Q4_K_M.gguf',local:true,size:2**30,quant:'Q4_K_M',shards:2,found:2},
       {file:'c-Q8_0-00001-of-00003.gguf',engine:'llama.cpp',name:'c-Q8_0.gguf',local:true,size:2**30,quant:'Q8_0',shards:3,found:1},
@@ -966,6 +1004,10 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   click('#rescan')
   await wait(10)
   assert.equal(app.sent('models').length,before+1)
+  assert.equal(app.sent('models').at(-1).rescan,true)
+  assert.match(el('#modelNote').textContent,/Scan complete.*5 models.*1 outside/)
+  assert.equal(all()[0].querySelector('strong').title,'New')
+  assert.equal(all()[0].querySelector('.uninstall').title,'Delete New')
   w.close()
 }
 
@@ -989,11 +1031,11 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   assert.deepEqual(controls.filter(c=>!c.closest('[data-tooltip]')?.dataset.tooltip.trim()).map(c=>c.outerHTML),[])
   assert.equal(controls.filter(c=>!c.getAttribute('aria-description')).length,0)
   const perms=[...w.document.querySelectorAll('.perm-row')]
-  assert.equal(perms.length,10)
+  assert.equal(perms.length,12)
   assert.ok(perms.every(r=>r.dataset.tooltip&&r.querySelector('select').dataset.tooltip&&r.querySelector('strong').tabIndex===0))
-  assert.equal(new Set(perms.map(r=>r.dataset.tooltip)).size,10)
+  assert.equal(new Set(perms.map(r=>r.dataset.tooltip)).size,12)
   const pills=[...w.document.querySelectorAll('.tag-danger')]
-  assert.ok(pills.length===4&&pills.every(p=>/shows you exactly/.test(p.dataset.tooltip)))
+  assert.ok(pills.length===6&&pills.every(p=>/shows you exactly/.test(p.dataset.tooltip)))
   assert.match(el('.mcp-tools button').dataset.tooltip,/Reads a file\./)
   for(const id of ['phase','unload','speed','latency','usage','vram','ram','agentToggle','compact'])assert.ok(el('#'+id).dataset.tooltip,id)
   assert.match(el('#phase').dataset.tooltip,/Attached: /)
@@ -1002,7 +1044,7 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
     const action=[...w.document.querySelectorAll('.actions button')].filter(b=>b.textContent===name)
     assert.ok(action.length&&action.every(b=>b.dataset.tooltip&&!b.title),name)
   }
-  assert.match(el('#presencePenalty').closest('label').dataset.tooltip,/0 with reasoning on and 1\.5 with reasoning off/)
+  assert.match(el('#presencePenalty').closest('label').dataset.tooltip,/Defaults to 0/)
   // The same tooltip serves this drawer, and moves into an open dialog so it stays reachable.
   const tip=el('#settingTip')
   click('#toolsTabPerms')
@@ -1019,6 +1061,43 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   assert.equal(tip.hidden,false)
   assert.equal(tip.parentElement,el('#promptModal'))
   w.close()
+}
+
+// Managed llama.cpp tuning stays per model and resets without touching other profiles.
+{
+  const app=await boot(base,{
+    connection_info:()=>({kind:'managed',llamaTuning:{'b.gguf':{threads:4}}}),
+    models:()=>['a.gguf','b.gguf'].map(file=>({engine:'llama.cpp',name:file,file,local:true})),
+    configure:()=>{}
+  })
+  const {click,el,w}=app
+  click('#settings')
+  click('#tabEngine')
+  click('#tuningHelp')
+  await wait(20)
+  click('#tuningModels summary')
+  await wait(20)
+  const field=k=>el('[data-tune="'+k+'"]')
+  assert.equal(field('draft').value,'')
+  for(const [k,v] of [['draft',3],['experts',4],['layers',0]]){
+    field(k).value=String(v)
+    field(k).dispatchEvent(new w.Event('input'))
+  }
+  field('allExperts').click()
+  assert.equal(field('experts').disabled,true)
+  click('#tuningModels button[value=q8_0]')
+  assert.equal(field('flash').checked,true)
+  click('#saveConnection')
+  await wait(15)
+  assert.deepEqual(app.sent('configure').at(-1).config.llamaTuning,{
+    'a.gguf':{draft:3,layers:0,allExperts:true,flash:true,cache:'q8_0'},'b.gguf':{threads:4}
+  })
+  click('#tuningModels details>button')
+  await wait(15)
+  click('#saveConnection')
+  await wait(15)
+  assert.deepEqual(app.sent('configure').at(-1).config.llamaTuning,{'b.gguf':{threads:4}})
+  app.w.close()
 }
 
 // Docked settings keep the last tab and never submit a different tab's draft.
@@ -1083,6 +1162,99 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   w.close()
 }
 
+// Fresh defaults, advanced fields, reload and reset.
+{
+  const app=await boot({...base,system:'Keep me'})
+  assert.equal(app.el('#advancedSampling').open,false)
+  for(const effort of ['High','Off']){
+    app.change('#effort',effort)
+    assert.equal(app.el('#presencePenalty').value,'0')
+  }
+  const fields=['minP','repeatPenalty','seed','stopSequences']
+  const values=a=>fields.map(id=>a.el('#'+id).value)
+  assert.deepEqual(values(app),['','','',''])
+  fields.forEach((id,i)=>app.change('#'+id,['0.1','1.2','0','A,B\nC,D,E'][i]))
+  await wait(15)
+  const saved=app.saved
+  app.w.close()
+  const again=await boot(saved)
+  assert.deepEqual(values(again),['0.1','1.2','0','A\nB\nC\nD'])
+  again.change('#minP','0')
+  assert.equal(again.el('#minP').value,'')
+  again.click('#resetGeneration')
+  await wait(15)
+  assert.deepEqual(values(again),['','','',''])
+  assert.equal(again.saved.system,'Keep me')
+  for(const k of ['minP','repeatPenalty','seed','stop'])assert.ok(!(k in again.saved.direct))
+  again.w.close()
+}
+
+// Approval presets survive reload without changing individual policies or the lock.
+{
+  let permissions={web_fetch:'disabled',web_search:'allow',fs_read:'ask'}
+  const mocks={tool_permissions_get:()=>permissions,tool_permissions_save:p=>permissions=p.permissions}
+  const app=await boot({...base},mocks)
+  assert.equal(app.el('#approvalLabel').textContent,'Auto')
+  for(const mode of ['ask','full']){
+    app.click('[data-policy-mode="'+mode+'"]')
+    await wait(10)
+    assert.equal(permissions.approvalMode,mode)
+    assert.equal(app.el('#approvals [aria-pressed=true]').dataset.policyMode,mode)
+    assert.equal(permissions.fs_read,'ask')
+    assert.equal(permissions.web_fetch,'disabled')
+  }
+  app.w.close()
+  const second=await boot({...base},mocks)
+  assert.equal(second.el('#approvalLabel').textContent,'Full access')
+  second.click('#approvalSettings')
+  assert.equal(second.el('#toolsPermsPane').hidden,false)
+  second.click('#readOnlyLock')
+  await wait(10)
+  assert.equal(second.el('#approvalLabel').textContent,'Read-only')
+  second.click('[data-policy-mode="auto"]')
+  await wait(10)
+  assert.equal(permissions.readOnly,true)
+  assert.equal(second.el('#approvalLabel').textContent,'Read-only')
+  second.w.close()
+}
+
+// The lock preserves dropdown choices, including per-server overrides.
+{
+  let perms={fs_write:'allow'}
+  let config={servers:[{id:'s',name:'Files',command:'python',args:[],enabled:true}]}
+  const app=await boot({...base},{
+    tool_permissions_get:()=>perms,tool_permissions_save:p=>perms=p.permissions,
+    mcp_config_get:()=>config,mcp_config_save:p=>config=p.config
+  })
+  app.click('#toolsBtn')
+  app.click('#toolsTabPerms')
+  const write='[data-policy="mcp_write"]'
+  app.change(write,'disabled')
+  await wait(10)
+  assert.equal(config.servers[0].permissions.mcp_write,'disabled')
+  app.click('#readOnlyLock')
+  await wait(10)
+  assert.equal(perms.readOnly,true)
+  assert.equal(perms.fs_write,'allow')
+  assert.equal(app.el(write).disabled,true)
+  assert.equal(app.el('[data-policy="mcp_read"]').disabled,false)
+  assert.equal(app.w.document.querySelectorAll('#permsList select:disabled').length,6)
+  app.click('#readOnlyLock')
+  await wait(10)
+  assert.equal(app.el(write).value,'disabled')
+  assert.equal(app.el(write).disabled,false)
+  app.change(write,'')
+  await wait(10)
+  assert.ok(!('mcp_write' in config.servers[0].permissions))
+  app.click('#toolsTabMcp')
+  for(const disabled of [true,false]){
+    app.click('.mcp-top input')
+    await wait(10)
+    assert.equal(app.el('.mcp-acts button').disabled,disabled)
+  }
+  app.w.close()
+}
+
 // Reset restores both sampling sets and Max output, keeps the system prompt, and can be repeated.
 {
   const custom={temperature:.1,topP:.2,topK:3,presencePenalty:-1}
@@ -1095,7 +1267,7 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
     await wait(10)
     assert.deepEqual(shown(),['16384','1','0.95','20','0'])
     assert.equal(app.saved.maxOutput,16384)
-    assert.deepEqual(app.saved.direct,{temperature:.7,topP:.8,topK:20,presencePenalty:1.5})
+    assert.deepEqual(app.saved.direct,{temperature:.7,topP:.8,topK:20,presencePenalty:0})
     assert.deepEqual(app.saved.thinking,{temperature:1,topP:.95,topK:20,presencePenalty:0})
     assert.equal(app.saved.system,'Keep me')
     // Editing afterwards must not change the defaults themselves.
@@ -1165,6 +1337,119 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   w.close()
 }
 
+// Select a workspace directly from chat or a missing-folder tool error.
+{
+  const step={id:'s',name:'fs_list',status:'error',error:'Select a workspace directory first.'}
+  const chat={id:'ws',draft:'keep this',files:[],turns:[user('list'),{role:'assistant',text:'Choose a folder.',steps:[step]}]}
+  let folder=null
+  const app=await boot({...base,active:'ws',chats:[chat]},{
+    pick_path:({folder:directory})=>{assert.equal(directory,true);return folder},
+    ws_tree:({root})=>{if(root==='missing')throw Error('Unavailable');return {root:'fixture-root',entries:[]}},
+    ws_snapshots:()=>[]
+  })
+  const {el,click}=app
+  assert.equal(el('#chooseWorkspace').hidden,false)
+  click('#chooseWorkspace')
+  await wait(10)
+  assert.equal(app.sent('ws_tree').length,0)
+  folder='missing'
+  click('#chooseWorkspace')
+  await wait(10)
+  assert.equal(el('#chooseWorkspace').hidden,false)
+  folder='picked'
+  click('.step-card .choose-workspace')
+  await wait(20)
+  assert.equal(app.sent('ws_tree').at(-1).root,'picked')
+  assert.equal(el('#chooseWorkspace').hidden,true)
+  assert.equal(el('.step-card .choose-workspace'),null)
+  assert.equal(el('#workspace').hidden,true)
+  assert.equal(el('#draft').value,'keep this')
+  assert.equal(app.saved.workspaceDir,'fixture-root')
+  const input=el('#wsDirInput')
+  folder=null
+  const before=app.sent('ws_tree').length
+  click('#wsOpenDir')
+  await wait(10)
+  assert.equal(app.sent('pick_path').at(-1).initial,'fixture-root')
+  assert.equal(input.value,'fixture-root')
+  assert.equal(app.sent('ws_tree').length,before)
+  input.value=''
+  folder='new-folder'
+  click('#wsOpenDir')
+  await wait(15)
+  assert.equal(app.sent('ws_tree').at(-1).root,folder)
+  assert.equal(input.value,'fixture-root')
+  const picks=app.sent('pick_path').length
+  input.value='typed'
+  click('#wsOpenDir')
+  await wait(10)
+  assert.equal(app.sent('ws_tree').at(-1).root,'typed')
+  input.value='pasted'
+  input.dispatchEvent(new app.w.KeyboardEvent('keydown',{key:'Enter'}))
+  await wait(10)
+  assert.equal(app.sent('ws_tree').at(-1).root,'pasted')
+  assert.equal(app.sent('pick_path').length,picks)
+  assert.equal(app.sent('tool_execute').length,0)
+  const reopened=await boot(app.saved)
+  assert.equal(reopened.el('#chooseWorkspace').hidden,true)
+  assert.equal(reopened.el('.step-card .choose-workspace'),null)
+  reopened.w.close()
+  app.w.close()
+}
+
+// Quick Chat owns its draft and history. Only the main window runs inference.
+{
+  const ports=[]
+  class Channel{
+    constructor(name){assert.equal(name,'private');ports.push(this)}
+    postMessage(data){
+      for(const port of ports)if(port!==this)queueMicrotask(()=>port.onmessage({data:structuredClone(data)}))
+    }
+  }
+  const app=await boot({...base,shortcut:'Ctrl+Alt+B',active:'keep',chats:[
+    {id:'keep',draft:'main draft',files:[],turns:[user('private main message')]}
+  ]},{},{},Channel)
+  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+C'})
+  const popup=()=>{
+    const {window:w}=new JSDOM(readFileSync('dist/quick.html','utf8'),{runScripts:'outside-only'})
+    w.BroadcastChannel=Channel
+    w.__pumiceQuick='private'
+    w.eval(readFileSync('dist/quick.js','utf8'))
+    return w
+  }
+  const w=popup(),el=q=>w.document.querySelector(q)
+  await wait(10)
+  async function send(text){
+    el('textarea').value=text
+    el('textarea').dispatchEvent(new w.Event('input'))
+    el('textarea').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter'}))
+    await wait(15)
+  }
+  await send('quick one')
+  assert.equal(app.streams.length,1,el('#notice').textContent)
+  assert.deepEqual(app.streams[0].messages.filter(m=>m.role==='user').map(m=>m.content),['quick one'])
+  assert.notEqual(app.streams[0].session_id,'keep')
+  assert.equal(app.el('#draft').value,'main draft')
+  assert.equal(app.el('#steer').hidden,true)
+  app.delta({content:'<b>answer</b>'})
+  app.finish()
+  await wait(10)
+  assert.equal(el('.assistant').textContent,'<b>answer</b>')
+  assert.equal(el('.assistant b'),null)
+  await send('quick two')
+  assert.deepEqual(app.streams[1].messages.filter(m=>m.role!=='system').map(m=>m.content),['quick one','<b>answer</b>','quick two'])
+  assert.equal(el('#send').textContent,'Stop')
+  el('#send').click()
+  await wait(15)
+  assert.equal(app.sent('stop').length,1)
+  assert.equal(app.el('#draft').value,'main draft')
+  el('#clear').click()
+  await wait(10)
+  assert.equal(el('main').textContent,'')
+  w.close()
+  app.w.close()
+}
+
 // Appearance, shortcut, mini window and backups
 {
   const app=await boot(base)
@@ -1193,7 +1478,7 @@ const repository=(id,more={})=>({id,author:id.split('/')[0],downloads:42,likes:2
   await wait(10)
   assert.deepEqual(app.saved.appearance,{theme:'pine',accent:'#1b2a8a',font:'Bad"; Font',size:18,width:1000})
 
-  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+P'})
+  assert.deepEqual(app.sent('set_shortcut')[0],{keys:'Ctrl+Alt+C'})
   el('#shortcut').dispatchEvent(new app.w.KeyboardEvent('keydown',{code:'F9',key:'F9',altKey:true,cancelable:true}))
   await wait(10)
   assert.equal(app.saved.shortcut,'Alt+F9')

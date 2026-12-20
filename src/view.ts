@@ -54,6 +54,51 @@ function copy(value:()=>string,glyph=''){
   },glyph)
   return el
 }
+const languageOf=(code:Element)=>(code.className.match(/language-([\w-]+)/)?.[1])||''
+// The header of a code box: its language, then its buttons.
+function codeBar(code:Element){
+  const bar=document.createElement('div')
+  bar.className='codebar'
+  const tools=document.createElement('div')
+  tools.className='codeactions'
+  tools.append(copy(()=>code.textContent??''))
+  bar.append(languageOf(code)||'code',tools)
+  code.parentElement!.prepend(bar)
+  return tools
+}
+// Draws a reply that is still being written. Only blocks whose source changed are touched,
+// so selections, scroll positions and buttons in the rest survive the next repaint.
+function renderLive(body:HTMLElement,drawn:string[],text:string){
+  const tokens=markdown.parse(text,{}),lines=text.split('\n')
+  let start=0,index=0
+  tokens.forEach((token,i)=>{
+    if(token.level||token.nesting>0)return
+    const block=tokens.slice(start,i+1),at=index++
+    start=i+1
+    const source=block[0].type+lines.slice(...block[0].map!).join('\n')
+    if(drawn[at]===source)return
+    const old=body.children[at],selection=window.getSelection()
+    // Wait while the reader is selecting text in this block.
+    if(old&&selection&&!selection.isCollapsed&&old.contains(selection.anchorNode))return
+    drawn[at]=source
+    const box=document.createElement('template')
+    box.innerHTML=markdown.renderer.render(block,markdown.options,{})
+    const next=box.content.firstElementChild!
+    if(old?.matches('pre')&&next.matches('pre')){
+      const code=old.querySelector('code')!,fresh=next.querySelector('code')!
+      code.className=fresh.className
+      code.innerHTML=fresh.innerHTML
+      old.querySelector('.codebar')!.firstChild!.textContent=languageOf(code)||'code'
+      return
+    }
+    // The template holds the block itself, so this also finds a block that is a code box.
+    for(const code of box.content.querySelectorAll('pre code'))codeBar(code)
+    if(old)old.replaceWith(next)
+    else body.append(next)
+  })
+  while(body.children.length>index)body.lastElementChild!.remove()
+  drawn.length=index
+}
 export function files(node:HTMLElement,items:Attachment[],remove?:(index:number)=>void){
   node.replaceChildren()
   items.forEach((item,index)=>{
@@ -106,6 +151,7 @@ const opened=new WeakSet<Turn>()
 const openSteps=new Set<string>()
 export type SwipeControl={index:number,total:number,onSwitch:(delta:number)=>void}
 export type TurnCallbacks={
+  workspaceAction?:()=>HTMLButtonElement|null
   onPreview?:(code:string)=>void
   onCite?:(c:Citation)=>void
   onRunCommand?:(cmd:string)=>void
@@ -187,6 +233,7 @@ export function turnView(
     })
     node.addEventListener('pointercancel',()=>{tracking=false})
   }
+  const drawn:string[]=[]
   function update(live=false){
     meta.textContent=[
       turn.speed?turn.speed.toFixed(1)+' tok/s':'',
@@ -233,6 +280,10 @@ export function turnView(
           err.className='step-err'
           err.textContent=step.error
           card.append(err)
+          if(!step.server&&(step.name.startsWith('fs_')||step.name==='edit_file'||step.name==='run_command')&&step.error.includes('Select a workspace directory first.')){
+            const choose=cb.workspaceAction?.()
+            if(choose)card.append(choose)
+          }
         }
         const argsDet=document.createElement('details')
         const aKey=step.id+':a'
@@ -259,24 +310,23 @@ export function turnView(
         timeline.append(card)
       })
     }
-    if(live || turn.role==='user'){
+    if(live&&turn.text){
+      if(!drawn.length){
+        body.className='body'
+        body.replaceChildren()
+      }
+      renderLive(body,drawn,turn.text)
+    }else if(live || turn.role==='user'){
       body.className='body plain'
       const text=turn.text||(!turn.thought&&live?'Waiting for first token…':'')
-      const current=body.firstChild
-      if(live&&current?.nodeType===3&&body.childNodes.length===1&&text.startsWith(current.textContent??'')){
-        (current as Text).appendData(text.slice((current as Text).length))
-      }else if(body.textContent!==text)body.textContent=text
+      if(body.textContent!==text)body.textContent=text
     }else{
       body.className='body'
       body.innerHTML=markdown.render(turn.text)
       for(const code of body.querySelectorAll('pre code')){
         const raw=code.textContent??''
-        const lang=(code.className.match(/language-([\w-]+)/)?.[1])||''
-        const bar=document.createElement('div')
-        bar.className='codebar'
-        const tools=document.createElement('div')
-        tools.className='codeactions'
-        tools.append(copy(()=>raw))
+        const lang=languageOf(code)
+        const tools=codeBar(code)
         if(cb.onPreview && isHtmlCode(lang,raw)){
           const previewBtn=button('Preview',()=>cb.onPreview!(raw))
           previewBtn.className='preview-btn'
@@ -300,8 +350,6 @@ export function turnView(
           diffBtn.title='Compare against active workspace file'
           tools.append(diffBtn)
         }
-        bar.append(lang||'code',tools)
-        code.parentElement!.prepend(bar)
       }
       if(turn.citations?.length && cb.onCite){
         const byIndex=new Map(turn.citations.map(c=>[c.index,c]))

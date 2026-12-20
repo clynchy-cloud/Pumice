@@ -71,6 +71,8 @@
     "allow-mcp-list-tools",
     "allow-mcp-call-tool",
     "allow-tool-execute",
+    "allow-edit-file",
+    "allow-run-command",
     "allow-tool-cancel",
     "allow-workflows-get",
     "allow-workflows-save",
