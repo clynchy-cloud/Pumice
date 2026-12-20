@@ -3,7 +3,7 @@ import {notify} from './notify'
 import {explainText} from './help'
 
 import {limit,modelLabel,setContext} from './protocol'
-type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
+type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,ramTotal?:number|null,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
 const launch=document.querySelector<HTMLButtonElement>('#launch')!
 const unload=document.querySelector<HTMLButtonElement>('#unload')!
 const phase=document.querySelector<HTMLElement>('#phase')!
@@ -76,6 +76,9 @@ function display(){
     missing.includes('vision')?'The engine did not report image support. Images may be rejected.':''
   ].filter(Boolean).join('\n')
   gauge(document.getElementById('vram')!,active.vramTotal?(active.vram??0)/active.vramTotal:0)
+  gauge(document.getElementById('ram')!,active.ramTotal?(active.ram??0)/active.ramTotal:0)
+  explainText(document.getElementById('ram')!,'Memory in use on this PC, by every app. Parts of a model that do not fit on the graphics card run from here, more slowly.'+
+    (active.ram!==null&&active.ramTotal?`\nRAM ${Math.round(active.ram)} / ${Math.round(active.ramTotal)} MiB`:''))
 }
 export function selectionChanged(file:string){
   selection=file
@@ -97,7 +100,7 @@ async function refresh(){
     if(cycle!==generation)return
     // Mid-switch, only the gauges are meaningful. Keep the last known engine on screen.
     if(changing||status.busy){
-      active={...active,busy:status.busy,vram:status.vram,ram:status.ram,vramTotal:status.vramTotal}
+      active={...active,busy:status.busy,vram:status.vram,ram:status.ram,ramTotal:status.ramTotal,vramTotal:status.vramTotal}
       display()
       timer=window.setTimeout(refresh,1500)
       return

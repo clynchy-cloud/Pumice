@@ -1,7 +1,10 @@
 import type {Chat,InstalledExtension,PromptTemplate} from './protocol'
 
-export function activeSkillInstructions(extensions:InstalledExtension[],chat?:Chat){
-  const enabled=extensions.filter(e=>e.enabled && e.instructions?.trim())
+// Skills that name a tool only make sense when tools are on.
+const NEEDS_TOOLS=/\b(fs_\w+|edit_file|run_command|python_exec|web_fetch|web_search|mcp_\w+)\b/
+
+export function activeSkillInstructions(extensions:InstalledExtension[],chat?:Chat,tools=true){
+  const enabled=extensions.filter(e=>e.enabled && e.instructions?.trim() && (tools||!NEEDS_TOOLS.test(e.instructions)))
   const filtered=chat?.skillIds?.length
     ?enabled.filter(e=>chat.skillIds!.includes(e.id))
     :enabled

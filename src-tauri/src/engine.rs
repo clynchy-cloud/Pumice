@@ -407,13 +407,14 @@ pub fn capacity() -> (u64, u64) {
     };
     (gpu, ram)
 }
-fn ram() -> Option<u64> {
+/// Used and total system RAM in MiB.
+fn ram() -> Option<(u64, u64)> {
     // The API requires the complete, initialized structure size.
     unsafe {
         let mut info: MEMORYSTATUSEX = mem::zeroed();
         info.dwLength = mem::size_of_val(&info) as u32;
         (GlobalMemoryStatusEx(&mut info) != 0)
-            .then(|| (info.ullTotalPhys - info.ullAvailPhys) / MIB)
+            .then(|| ((info.ullTotalPhys - info.ullAvailPhys) / MIB, info.ullTotalPhys / MIB))
     }
 }
 fn free() -> bool {
@@ -828,7 +829,9 @@ fn hardware(status: &mut Value) {
         status["vramTotal"] = json!(nvml.map(|v| v.1));
         status["vramSource"] = json!(nvml.map(|_| "NVIDIA driver"));
     }
-    status["ram"] = json!(ram());
+    let ram = ram();
+    status["ram"] = json!(ram.map(|v| v.0));
+    status["ramTotal"] = json!(ram.map(|v| v.1));
 }
 fn engine_hardware(status: &mut Value, reply: &Value) {
     if let Some((used, total)) = crate::adapters::engine_memory(reply) {
@@ -1253,7 +1256,7 @@ mod tests {
     }
     #[test]
     fn hardware_and_job() {
-        assert!(gpu().is_none_or(|n| total().is_some_and(|t| t >= n)) && ram().unwrap() > 0);
+        assert!(gpu().is_none_or(|n| total().is_some_and(|t| t >= n)) && ram().is_some_and(|(used, total)| used > 0 && total >= used));
         let mut cmd = Command::new(crate::connection::windows_tool("ping.exe"));
         cmd.args(["-t", "127.0.0.1"]).stdout(Stdio::null());
         let (job, mut child) = spawn(&mut cmd).unwrap();

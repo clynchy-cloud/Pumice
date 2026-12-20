@@ -86,11 +86,11 @@ option{background:var(--surface)}
 #engineNotice{color:var(--accent)}
 .metrics>:is(#latency,#usage,#vram,#ram){border-left:1px solid var(--edge);padding-left:16px}
 /* Bars are pseudo-elements, so text updates cannot remove them. */
-:is(#usage,#vram){--tone:var(--ok);display:flex;align-items:center;gap:7px}
-:is(#usage,#vram)::after{content:'';width:56px;height:5px;border-radius:9px;background:linear-gradient(var(--tone) 0 0) 0/var(--fill,0%) 100% no-repeat rgba(255,255,255,.08)}
-#vram::after{width:42px}
-:is(#usage,#vram).warn{--tone:var(--warn)}
-:is(#usage,#vram).crit{--tone:var(--danger)}
+:is(#usage,#vram,#ram){--tone:var(--ok);display:flex;align-items:center;gap:7px}
+:is(#usage,#vram,#ram)::after{content:'';width:56px;height:5px;border-radius:9px;background:linear-gradient(var(--tone) 0 0) 0/var(--fill,0%) 100% no-repeat rgba(255,255,255,.08)}
+:is(#vram,#ram)::after{width:42px}
+:is(#usage,#vram,#ram).warn{--tone:var(--warn)}
+:is(#usage,#vram,#ram).crit{--tone:var(--danger)}
 #compact{font:11px var(--font);padding:4px 9px;border-radius:12px;border:1px solid var(--edge);color:var(--soft);background:var(--surface);gap:4px}
 #compact.hot{border-color:var(--accent);color:var(--accent)}
 #compact:disabled{opacity:.45}

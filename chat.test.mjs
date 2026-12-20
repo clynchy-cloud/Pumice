@@ -199,6 +199,11 @@ const skillPrompt=activeSkillInstructions(extList)
 assert.ok(skillPrompt.includes('Check inputs.'))
 assert.ok(skillPrompt.includes('Use params.'))
 assert.ok(!skillPrompt.includes('Ignored'))
+// With tools off, a skill that tells the model to call a tool is left out.
+const toolSkills=[...extList,{id:'chk',kind:'skill',name:'check',instructions:'Save with fs_write, then run_command.',enabled:true}]
+assert.ok(activeSkillInstructions(toolSkills).includes('fs_write'))
+assert.ok(!activeSkillInstructions(toolSkills,undefined,false).includes('fs_write'))
+assert.ok(activeSkillInstructions(toolSkills,undefined,false).includes('Check inputs.'))
 assert.equal(extensionPrompts(extList).length,1)
 
 // Milestone 7 pure unit checks: selectable memory + RAG context

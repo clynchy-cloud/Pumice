@@ -213,7 +213,7 @@ function wireTuning(saved:Record<string,Profile>={}){
         const sync=()=>{
           for(const btn of cache.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===(profile.cache??'')))
         }
-        for(const [value,title,help] of [['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']]){
+        for(const [value,title,help] of [['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q5_1','Q5_1','Smaller than Q8 with little quality loss. Enables Flash Attention.'],['q5_0','Q5','Slightly smaller than Q5_1. Enables Flash Attention.'],['q4_1','Q4_1','Slightly more accurate than Q4. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']]){
           const btn=document.createElement('button')
           btn.type='button'
           btn.value=value

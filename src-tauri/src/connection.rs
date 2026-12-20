@@ -228,7 +228,7 @@ pub fn tuning_args(profile: &Value) -> Result<Vec<String>, String> {
                 args.extend(["--flash-attn".into(), "on".into()]);
                 continue;
             }
-            "cache" if matches!(value.as_str(), Some("q8_0" | "q4_0")) && profile["flash"] == true => {
+            "cache" if matches!(value.as_str(), Some("q8_0" | "q5_1" | "q5_0" | "q4_1" | "q4_0")) && profile["flash"] == true => {
                 for flag in ["--cache-type-k", "--cache-type-v"] {
                     args.extend([flag.into(), value.as_str().unwrap().to_owned()]);
                 }
@@ -323,8 +323,9 @@ mod tests {
             assert!(args.windows(2).any(|w| w == pair));
         }
         assert_eq!(tuning_args(&json!({"allExperts":true})).unwrap(), ["--cpu-moe"]);
+        assert!(tuning_args(&json!({"flash":true,"cache":"q5_1"})).unwrap().windows(2).any(|w| w == ["--cache-type-v","q5_1"]));
         for bad in [json!({"draft":0}),json!({"threads":1.5}),json!({"context":0}),json!({"--host":"example"}),
-            json!({"experts":1,"allExperts":true}),json!({"cache":"q4_0"}),json!({"layers":"all"})] {
+            json!({"experts":1,"allExperts":true}),json!({"cache":"q4_0"}),json!({"cache":"iq4_nl","flash":true}),json!({"layers":"all"})] {
             assert!(tuning_args(&bad).is_err());
         }
     }

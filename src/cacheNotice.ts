@@ -10,7 +10,7 @@ import {coldThreshold,kvCache,prefixHash} from './kvCache'
 export function promptInputs(chat:Chat){
   const project=ui.projects.find(p=>p.id===chat.projectId)
   const knowledge=buildStaticKnowledgeSystem({memories:selectChatMemories(ui.memories,chat),project})
-  const skills=activeSkillInstructions(ui.extensions,chat)
+  const skills=activeSkillInstructions(ui.extensions,chat,state.agentEnabled||!!ui.activeWorkflowOverride)
   const paths=state.workspaceDir&&chat.contextFiles?.length?[state.workspaceDir,...chat.contextFiles.slice(0,12)]:[]
   const hash=prefixHash([(chat.system??state.system).trim(),knowledge,skills,chat.summary??'',...paths])
   return {project,knowledge,skills,hash}
