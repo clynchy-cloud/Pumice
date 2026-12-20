@@ -4,160 +4,169 @@
 
 <h1 align="center">Pumice</h1>
 
-<p align="center"><strong>Lightweight local LLM desktop.</strong><br>
-Windows x64 · v0.1.0 · MIT</p>
+<p align="center"><strong>Run AI on your own Windows PC, from first chat to full control.</strong></p>
+
+<p align="center">Pumice installs the engine, shows which models fit your graphics card and gets you chatting.<br>
+When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 <p align="center">
-  <a href="https://github.com/clynchy-cloud/pumice/releases"><strong>Windows downloads</strong></a> ·
-  <a href="docs/installation.md">Install</a> ·
-  <a href="docs/engines.md">Engine compatibility</a> ·
-  <a href="docs/installation.md#troubleshooting">Troubleshooting</a>
+  <a href="https://github.com/clynchy-cloud/Pumice/releases/latest"><img src="docs/media/download.svg" width="270" height="56" alt="Download for Windows"></a>
 </p>
 
-Run a language model on your PC, search your documents and edit project files with approval. Bring a running server or install an inference engine and download a model from Pumice.
+<p align="center">Windows x64 · about 4 MB download · free and open source (MIT)<br>
+<a href="#quick-start">Quick start</a> · <a href="#what-your-pc-can-run">Hardware</a> · <a href="#engines">Engines</a> · <a href="docs/installation.md">Install guide</a> · <a href="docs/installation.md#troubleshooting">Troubleshooting</a></p>
 
-![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, tuning settings, changing themes and freeing VRAM.](https://github.com/clynchy-cloud/pumice/raw/media/tour.webp)
+![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, choosing an engine, changing themes and freeing VRAM.](docs/media/tour.webp)
 
-**Recorded from the running app.** Every answer, speed and VRAM reading comes from Qwen4 35B on Basalt-Ada with a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. The first aurora ran at 192 tok/s with thinking off. Ten recorded runs of that prompt averaged between 164 and 195 tok/s. The second aurora used XHigh thinking and ran at 143 tok/s. It is the best looking of five recorded XHigh runs, and the others varied a lot. Sections played at 1.2x or faster show their speed in the corner. Parts of the code generation are cut, and some frames are held so you can read them. The cursor, zooms and captions were added in editing. The documents and website are samples.
+<p align="center"><sub>Recorded from the running app with Qwen4 35B on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. <a href="docs/benchmarks.md">How it was recorded and measured</a></sub></p>
 
-## First conversation
+## Why Pumice
 
-1. **Choose a package** from [Releases](https://github.com/clynchy-cloud/pumice/releases). Verify the download against `SHA256SUMS.txt` before opening it. Windows builds are unsigned. [Installation and SmartScreen guidance](docs/installation.md#verify-your-download).
-2. **Choose an engine.** For your first GGUF model, install the recommended llama.cpp build in the welcome window. Already running a server? Open **Settings › Engine** and select **Detect local servers**.
-3. **Load a model.** Open **Select model › Discover models** to download a GGUF, or **Rescan** to find files already on disk. Select the model, wait for it to load and send a message.
+**If you're new to local AI**
 
-Moving from an earlier build? [Copy your workspace before first launch](docs/installation.md#moving-an-earlier-workspace).
+- Install an engine with one click. Pumice picks one that suits your graphics card.
+- See **Runs fast**, **Runs well** or **Too large** on each model before you download it.
+- Hover over any setting for a plain-English explanation.
 
-## Inside Pumice
+**If you already run local models**
 
-| [HTML preview](docs/media/preview.png) | [Generation settings](docs/media/generation.png) |
-| --- | --- |
-| [![Qwen 4 code and the rendered Mars poster side by side](docs/media/preview.png)](docs/media/preview.png) | [![Sampling controls docked beside the active chat](docs/media/generation.png)](docs/media/generation.png) |
+- Connect to llama.cpp, LM Studio, Ollama or any OpenAI-compatible server.
+- Set context size, KV cache precision (Q8 or Q4), GPU layers and MoE offload for each llama.cpp model. Pumice remembers them.
+- Give the model files, commands and MCP tools, with approval before anything changes.
+- Preview HTML pages in a sandbox with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
+- Read tok/s, time to first token, context use, VRAM and RAM as you chat.
 
-Captured on Windows with Qwen 4 (`qwen4-abliterated`), sample data and task-specific system prompts. Speed varies by model and hardware. The footer shows system-wide RAM and VRAM usage.
+**For everyone**
 
-## Work with your files
+- Chats stay on your PC. There is no account and no telemetry.
+- **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
+- Pumice itself uses about 119 MB of memory. The rest is left for your model.
 
-Choose a project folder and turn **Agent on**. For a first task, enable the read-only lock in **Tools & MCP › Perms**. Ask about a file and expand **Output** on the tool card to see what the model read.
+## Quick start
 
-![Qwen 4 reads colors.css under the read-only lock and returns four color names and suggested uses](docs/media/agent.png)
+1. **Get Pumice.** Download the installer or portable ZIP from [Releases](https://github.com/clynchy-cloud/Pumice/releases/latest). Windows may warn you because the app is unsigned. [How to check your download](docs/installation.md#verify-your-download).
+2. **Install an engine.** Open Pumice and install the one it recommends. Already running a server? Choose **Settings › Engine › Detect local servers**.
+3. **Pick a model and chat.** Open **Select model › Discover models**, choose **Suggested**, then download the file marked **Recommended**. Select it, wait for it to load and say hello.
 
-| Task | Where to start |
-| --- | --- |
-| Try two answers to the same question | Select **Branch** under a message. Search chats with **Ctrl+K** or start a new one with **Ctrl+N**. |
-| Keep a long conversation useful | Pin turns that must survive compaction. Review and edit the summary after compacting. |
-| Ask questions about a project | In **Memory & KB**, index documents or code, attach the project to a chat and open citations to inspect sources. |
-| Change a file | With the read-only lock off, review each proposed write. Check the tool card and the verified file paths. |
-| Tune inference | Open **Settings › Generation** for sampling. For managed GGUF models, **Settings › Engine › Advanced llama.cpp tuning** saves overrides per model. |
-| Release GPU memory | Select **Free GPU**. Keeping the app in the tray leaves the model loaded. |
+Models are large, often 5 GB or more, so the first download takes a while. Upgrading from an early build? [Move your chats first](docs/installation.md#moving-an-earlier-workspace).
 
-## Downloads and memory
+## What your PC can run
 
-| Windows x64 · v0.1.0 | Size | What you get |
-| --- | ---: | --- |
-| Portable ZIP | 3.40 MB | Extract to a writable folder. Keep `portable.txt` beside the app. |
-| Per-user installer | 3.78 MB | Install for your Windows account. |
-| Extracted portable folder | 7.27 MB | Executable, portable marker, licenses and installation guide. |
-| `pumice.exe` alone | 6.61 MB | Included in both packages. |
+Find your graphics card's memory (VRAM), then look for a model around this size. Not sure what you have? Task Manager shows it under **Performance › GPU** as dedicated GPU memory.
 
-Measured locally in decimal MB. The packages exclude the WebView2 runtime, engines and model weights. Chats, indexes and browser cache grow separately.
+| Your PC | Largest model to start with | Download |
+| --- | --- | ---: |
+| No graphics card, 16 GB RAM | 4B | about 2.5 GB |
+| 8 GB VRAM | 9B | about 5.5 GB |
+| 12 GB VRAM | 14B | about 8.5 GB |
+| 16 GB VRAM | 24B | about 14.5 GB |
+| 24 GB VRAM | 32B | about 19.5 GB |
+| **12 GB VRAM and 32 GB RAM** | **35B, if it's a MoE model** | about 21 GB |
 
-**Idle memory measured 125 MB** in one Windows 10 x64 test with the window visible and six sample chats. This is the median private working set of Pumice and six WebView2 processes combined. Five samples, one second apart, started ten seconds after launch. The server was simulated. Active chats, previews and inference can use substantially more memory.
+**B** means billions of parameters. A bigger model is usually smarter, but slower. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
 
-## Engine compatibility
+**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each word, so it stays quick even when some of it sits in normal RAM. This is the setup we tested: Qwen4 35B on Basalt-Ada ran at [164–195 tokens per second](docs/benchmarks.md). The other rows are estimates.
 
-| Engine | How to connect | Test coverage |
+Discover reads your card's memory and marks what fits. If it says **Fit unknown**, use the table.
+
+### Have an AMD or Intel card? We need your help
+
+Pumice has only been tested on an NVIDIA card, because that's the only one we have. On AMD and Intel, it should run models through llama.cpp's Vulkan build and work out what fits from the memory size Windows reports. Nobody has confirmed either yet.
+
+If you try it, please [tell us how it went](https://github.com/clynchy-cloud/Pumice/issues/new?template=amd-intel.md). "It just worked" is useful too.
+
+## What a local model can build
+
+Qwen4 35B wrote these three pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Each came from one long prompt, and each page uses the copy of Three.js that comes with Pumice, so it runs in the preview with no internet.
+
+**Event Horizon**: a black hole that bends light around itself, with real readouts for its size, time dilation and orbit. About 6 minutes at 143 tok/s with XHigh thinking.
+
+![Scrolling from the long prompt to the code, then opening the black hole and orbiting it](docs/media/blackhole.webp)
+
+**Abyssal Bloom**: bioluminescent jellyfish with pulsing bells and trailing tentacles in deep water. About 5 minutes at 146 tok/s with XHigh thinking.
+
+![Scrolling from the prompt to the code, then opening the jellyfish scene and orbiting it](docs/media/abyss.webp)
+
+**Rainfall**: a flight over a city at night in the rain. About 8 minutes at 135 tok/s with High thinking.
+
+![The rain-soaked city in the preview, with the camera orbiting between the towers](docs/media/city.webp)
+
+These are the best results, not every result. The code was not edited, and the pages aren't perfect: the black hole sits right of center, so part of its disk is cropped, and the city came out pale gold rather than neon. Prompts, finished pages and [every attempt](docs/benchmarks.md#long-prompts):
+
+| Page | Prompt | Code the model wrote |
 | --- | --- | --- |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Local GGUF or HTTP | Live CUDA chat and process lifecycle |
-| [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | Local pack or HTTP | Live text, images, Answer Now, compaction and tools |
-| [Basalt](https://github.com/jesdga95/basalt) · [Basalt-Ampere](https://github.com/dunkman/Basalt-Ampere) | Local pack or HTTP | Installer checks only. Inference unverified. |
-| [Strata](https://github.com/Niko1221/Strata) | Launch profile or HTTP | Simulated chat and lifecycle |
-| LM Studio · Ollama | Local HTTP server | Simulated discovery, chat and unload |
-| OpenAI-compatible servers | Custom API base URL | Simulated streaming. Individual servers unverified. |
+| Event Horizon | [event-horizon.txt](docs/prompts/event-horizon.txt) | [event-horizon.html](docs/prompts/event-horizon.html) |
+| Abyssal Bloom | [abyssal-bloom.txt](docs/prompts/abyssal-bloom.txt) | [abyssal-bloom.html](docs/prompts/abyssal-bloom.html) |
+| Rainfall | [rainfall.txt](docs/prompts/rainfall.txt) | [rainfall.html](docs/prompts/rainfall.html) |
 
-**Settings › Engine** offers downloads from the five linked upstream projects. Pumice checks the published SHA-256 before unpacking or launching installers. [Hardware guide and test matrix](docs/engines.md) · [Report compatibility](.github/ISSUE_TEMPLATE/compatibility.md)
+## See it working
 
-## Privacy and tool access
+| Find a model that fits | Approve every file change |
+| :---: | :---: |
+| [![Discover lists models with a speed estimate for this PC and marks the recommended file](docs/media/discover.webp)](docs/media/discover.webp) | [![Pumice shows the exact edit to style.css and waits for Deny or Approve](docs/media/approve.webp)](docs/media/approve.webp) |
+| **Ask your own documents** | **Switch engines** |
+| [![A citation opens the source passage from camera-settings.md](docs/media/citation.webp)](docs/media/citation.webp) | [![Engine settings list llama.cpp as recommended for this PC and Basalt as needing an RTX 50-series card](docs/media/engines.webp)](docs/media/engines.webp) |
 
-Chats and project indexes live in your [local data folder](docs/installation.md#data-and-upgrades). Pumice probes local servers during setup. Engine discovery, model downloads and enabled web tools contact external services. Remote endpoints receive the context you send, which can include attachments, retrieved documents and tool results.
+There's more in [Using Pumice](docs/guide.md): chat branches, Quick Chat, the file agent, skills and plugins.
 
-**Agent starts off.** Use **Tools & MCP › Perms** to restrict tools or turn on the read-only lock. Commands, Python and MCP servers run with your Windows permissions and can access files outside the workspace. Review the arguments before approving. [Security and privacy](SECURITY.md)
+## Engines
+
+An engine is the program that runs the model. Pumice can install the first five for you.
+
+It can also connect to LM Studio and Ollama. Any other engine needs an OpenAI-compatible API, which many local engines offer. You can chat through it, but you load and tune models in that engine's own app. Without that API, it won't connect.
+
+| Engine | Good for | Tested with Pumice |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Most PCs and GGUF models | **Yes**, on NVIDIA |
+| [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) | RTX 40-series | **Yes** |
+| [Basalt](https://github.com/jesdga95/basalt) | RTX 50-series | Install only |
+| [Basalt-Ampere](https://github.com/dunkman/Basalt-Ampere) | RTX 30-series | Install only |
+| [Strata](https://github.com/Niko1221/Strata) | Existing Strata users | Simulated server |
+| LM Studio, Ollama | Servers you already run | Simulated server |
+| Other OpenAI-compatible servers | Custom setups | Simulated server |
+
+The Basalt engines use their own `.basalt` model files, not GGUF. [Full test results and limits](docs/engines.md) · [Tell us what works for you](https://github.com/clynchy-cloud/Pumice/issues/new?template=compatibility.md)
+
+## Privacy
+
+**Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
+
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. If you connect to a server on another machine, that server receives what you send it.
+
+**The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
 <details>
-<summary>Windows dependency notices</summary>
+<summary><strong>Download sizes and memory use</strong></summary>
 
-[RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html), [0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) and [0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html) concern maintenance of zbus-related dependencies on D-Bus platforms. These crates are absent from the locked Windows x64 MSVC dependency tree.
+| Windows x64 · v0.1.0 | Size |
+| --- | ---: |
+| Installer | 4.09 MB |
+| Portable ZIP | 3.71 MB |
+| `pumice.exe` alone | 7.74 MB |
+
+With the window open and no model loaded, Pumice used about 119 MB of memory. Engines, models and Microsoft's WebView2 runtime are separate. [How these were measured](docs/benchmarks.md)
 
 </details>
 
-## How it works
-
-The TypeScript interface runs in WebView2. Tauri routes requests through Rust adapters for model discovery, streaming and process control. Pumice stores chat metadata, conversations and attachments separately. Project retrieval runs on the CPU by default. For local GGUF models, loading uses the configured llama.cpp binary, a managed installation or a copy on PATH. If none is available, Pumice offers to install it.
-
 <details>
-<summary>Skills, plugins and optional embeddings</summary>
+<summary><strong>Known limits in v0.1.0</strong></summary>
 
-### Install a skill or plugin from GitHub
+- Windows builds are unsigned, so SmartScreen may warn you.
+- Live VRAM use shows "—" for llama.cpp on AMD and Intel cards.
+- MCP support is early. Each call starts the server again.
+- If Pumice crashes, the engine keeps running. Reopen Pumice and select **Free GPU**.
 
-In **Skills & plugins**, paste a public HTTPS link to a named .md skill or .json plugin and select **Install**. GitHub blob links are converted to raw file links. Direct raw GitHub and raw Gist file links also work. Use the full filename, including the extension. The downloader ignores query strings and fragments, refuses redirects and limits files to 256 KiB.
-
-Check the raw source URL, metadata and complete text before confirming. Confirmation enables the reviewed copy immediately. A matching extension ID replaces the existing item. Enabled instructions can influence subsequent chat and tool requests. Cancel to discard the download. Local file installation remains available.
-
-### Optional hybrid search
-
-Open **Memory & KB → Projects & KB → Dense embeddings**. Enter an OpenAI-compatible base URL such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`, plus the exact embedding model served there. Use **Test embedding endpoint** to send a fixed test string without saving. Enable hybrid search and save. Select **Re-index project** for existing documents.
-
-This setting applies to all projects. When enabled, the endpoint receives indexed text and search queries, including prompts used for project retrieval. API keys are stored separately from chat credentials in Windows Credential Manager. No embedding weights or GPU runtime are included. Use a CPU-only endpoint to avoid extra VRAM usage on the server.
-
-Rust requests up to 16 chunks at a time with a 10-second timeout per request. Search combines the top 60 lexical/hash and dense cosine matches using reciprocal rank fusion (k = 60). Citation percentages reflect the stronger matching similarity, not a probability. If a request fails or vectors are incomplete or incompatible, search uses CPU results. Re-index after changing the endpoint, model or dimension, or after an offline import. Re-indexing uses stored text and leaves the previous index intact if an embedding batch fails. Disabling the feature stops new embedding requests and keeps stored vectors.
-
-</details>
-
-<details>
-<summary>Windows updates and release signing</summary>
-
-## Optional Windows updates
-
-Automatic checks start off. In Settings, **Check now** checks once. **Check for updates** checks immediately when enabled, then at startup up to once per day. Builds without a configured feed stay offline for both actions.
-
-Review the version and notes before installing. Installed copies can download, verify, install and restart in one click. Finish generation and save temporary work first. The app keeps the engine running. For portable copies, download the new ZIP manually and preserve your data directory.
-
-### Configure signed releases
-
-Generate a key once from the repository root in PowerShell. Choose a strong password.
-
-~~~powershell
-npm.cmd ci
-New-Item -ItemType Directory -Force "$HOME\.tauri" | Out-Null
-npm.cmd run tauri -- signer generate -w "$HOME\.tauri\pumice.key"
-~~~
-
-Back up the private key and password securely. Never commit them or overwrite the key. Existing clients need updates signed with the same key. Tauri update signatures are separate from Windows Authenticode and do not remove SmartScreen warnings.
-
-Under **Settings → Secrets and variables → Actions**, set these repository values. Paste file contents, not paths.
-
-| Type | Name | Value |
-| --- | --- | --- |
-| Variable | `PUMICE_UPDATER_REPOSITORY` | `clynchy-cloud/pumice`. Must match `GITHUB_REPOSITORY` exactly |
-| Variable | `TAURI_SIGNING_PUBLIC_KEY` | Full contents of `$HOME\.tauri\pumice.key.pub` |
-| Secret | `TAURI_SIGNING_PRIVATE_KEY` | Full contents of `$HOME\.tauri\pumice.key` |
-| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Key password |
-
-Protect `v*` tags. A matching version tag runs `.github/workflows/release.yml` using `docs/releases/<tag>.md`. Without the repository or either key, the draft contains an unsigned installer, portable ZIP and checksums. Signed builds also include the installer signature and `latest.json` for Windows x64.
-
-Install the first configured build manually. Review the draft and publish a stable release as **Latest** in a public repository. The app reads `https://github.com/clynchy-cloud/pumice/releases/latest/download/latest.json` without credentials. Drafts, prereleases (including beta tags) and private releases cannot supply this public stable feed.
-
-See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+[Release notes](docs/releases/v0.1.0.md)
 
 </details>
 
 ## Build from source
 
-Use Windows x64, Node.js 24, stable Rust MSVC, Visual Studio C++ x64 build tools, a Windows SDK and WebView2. Run in PowerShell.
+You need Windows x64, Node.js 24, stable Rust (MSVC), Visual Studio C++ x64 build tools, a Windows SDK and WebView2.
 
 ```powershell
-git clone https://github.com/clynchy-cloud/pumice.git
-cd pumice
+git clone https://github.com/clynchy-cloud/Pumice.git
+cd Pumice
 npm.cmd ci
 npm.cmd test
 .\build.cmd test
@@ -165,8 +174,12 @@ npm.cmd test
 .\scripts\package.ps1
 ```
 
-Use `.\build.cmd dev` for development or `.\build.cmd` for the executable alone. Installer builds may download Tauri's NSIS tooling. Packages appear under `artifacts/v<version>/`. See [contributing](CONTRIBUTING.md).
+[How it works, build options and signed releases](docs/development.md) · [Contributing](CONTRIBUTING.md)
 
-Original work is available under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
+## Acknowledgements
 
-[Release notes](docs/releases/v0.1.0.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/clynchy-cloud/pumice/issues)
+Pumice depends on the people behind [llama.cpp](https://github.com/ggml-org/llama.cpp), the Basalt engines, [Strata](https://github.com/Niko1221/Strata) and [Tauri](https://tauri.app).
+
+It was built with help from three AI assistants: ChatGPT, Gemini and Claude.
+
+Pumice is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md), the [changelog](CHANGELOG.md), or [report an issue](https://github.com/clynchy-cloud/Pumice/issues).

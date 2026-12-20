@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Event Horizon</title>
+<style>
+:root{--copper:rgba(214,126,66,.42);--text:#f4e8d8}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#errbox{position:fixed;z-index:20;top:10px;left:10px;right:10px;max-height:45vh;overflow:auto;display:none;padding:10px 12px;border:1px solid var(--copper);border-radius:10px;background:rgba(18,8,4,.92);color:#ffe9d2;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap}
+#errbox.show{display:block}
+#panel{position:fixed;z-index:10;left:50%;bottom:10px;transform:translateX(-50%);width:min(525px,calc(100% - 16px));max-height:230px;overflow:hidden;padding:9px 11px 8px;border:1px solid var(--copper);border-radius:14px;background:linear-gradient(180deg,rgba(10,11,14,.78),rgba(4,5,7,.82));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05);display:grid;gap:7px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;height:34px}
+.stat{min-width:0;border-left:1px solid rgba(214,126,66,.25);padding-left:7px}
+.stat b{display:block;font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,232,216,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat em{display:block;font-style:normal;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:10.5px;line-height:15px;color:#fff2df;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sliders{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;height:48px}
+.ctl{min-width:0;display:grid;grid-template-rows:auto 16px auto;gap:2px}
+.ctl span{font-size:9px;color:rgba(244,232,216,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:10px;color:#ffd9ad;text-align:center}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,rgba(214,126,66,.75),rgba(255,230,200,.25));border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;border-radius:50%;background:#f6e7d2;border:1px solid rgba(214,126,66,.9);margin-top:-4.5px;box-shadow:0 0 8px rgba(255,160,80,.35)}
+input[type=range]::-moz-range-track{height:3px;background:linear-gradient(90deg,rgba(214,126,66,.75),rgba(255,230,200,.25));border-radius:2px}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#f6e7d2;border:1px solid rgba(214,126,66,.9);box-shadow:0 0 8px rgba(255,160,80,.35)}
+input[type=range]:focus-visible{outline:2px solid #ffbf86;outline-offset:2px}
+.row{display:flex;align-items:center;gap:10px;height:30px}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:11px;white-space:nowrap;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{position:relative;width:34px;height:18px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(214,126,66,.35);transition:.18s}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#f4e8d8;transition:.18s}
+.switch input:checked + .track{background:rgba(214,126,66,.55);border-color:rgba(255,190,130,.7)}
+.switch input:checked + .track::after{left:18px;background:#fff4e4}
+.switch input:focus-visible + .track{outline:2px solid #ffbf86;outline-offset:2px}
+.buttons{display:flex;gap:6px;margin-left:auto}
+button{height:26px;padding:0 9px;border-radius:8px;border:1px solid rgba(214,126,66,.38);background:rgba(255,255,255,.045);color:#f4e8d8;font:11px system-ui;cursor:pointer}
+button:hover{background:rgba(214,126,66,.16);border-color:rgba(255,190,130,.65)}
+button:active{transform:translateY(1px);background:rgba(214,126,66,.25)}
+button:focus-visible{outline:2px solid #ffbf86;outline-offset:2px}
+#plain{margin:0;font-size:10.5px;line-height:14px;color:rgba(244,232,216,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:400px){
+#panel{width:calc(100% - 12px);max-height:none}
+.stats,.sliders{grid-template-columns:1fr;height:auto}
+.stat{border-left:none;border-top:1px solid rgba(214,126,66,.25);padding:4px 0}
+.row{height:auto;flex-direction:column;align-items:stretch}
+.buttons{margin-left:0;width:100%}
+.buttons button{flex:1}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="errbox" role="alert"></div>
+<section id="panel" aria-label="Event Horizon controls">
+<div class="stats">
+<div class="stat"><b>Schwarzschild radius</b><em id="rsOut">147.7 million km</em></div>
+<div class="stat"><b>Time at camera</b><em id="dilOut">1 h here = 1.030 h far away</em></div>
+<div class="stat"><b>Inner orbit</b><em id="perOut">6.3 hours</em></div>
+</div>
+<div class="sliders">
+<label class="ctl"><span>Mass</span><input id="mass" type="range" min="4" max="100" step="0.1" value="50"><output id="massOut">50.0 M</output></label>
+<label class="ctl"><span>Disk brightness</span><input id="bright" type="range" min="0" max="3" step="0.01" value="1.15"><output id="brightOut">1.15</output></label>
+<label class="ctl"><span>Camera tilt</span><input id="tilt" type="range" min="-85" max="85" step="0.1" value="10"><output id="tiltOut">10.0°</output></label>
+</div>
+<div class="row">
+<label class="switch"><span>Bend light</span><input id="bend" type="checkbox" checked><span class="track"></span></label>
+<label class="switch"><span>Doppler beaming</span><input id="beam" type="checkbox" checked><span class="track"></span></label>
+<div class="buttons"><button type="button" data-pitch="2">Edge-on</button><button type="button" data-pitch="10">Classic</button><button type="button" data-pitch="75">Overhead</button></div>
+</div>
+<p id="plain">You are seeing the tilted accretion disk: light bending is on; Doppler beaming is on. The black area is the shadow.</p>
+</section>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const canvas = document.getElementById('c');
+const errbox = document.getElementById('errbox');
+function fail(e){ errbox.textContent = (e && e.stack) ? e.stack : String(e); errbox.classList.add('show'); }
+try{ main(); }catch(e){ fail(e); }
+
+function main(){
+const panel = document.getElementById('panel');
+const massIn = document.getElementById('mass');
+const brightIn = document.getElementById('bright');
+const tiltIn = document.getElementById('tilt');
+const bendIn = document.getElementById('bend');
+const beamIn = document.getElementById('beam');
+const camButtons = Array.from(document.querySelectorAll('.buttons button'));
+const rsOut = document.getElementById('rsOut');
+const dilOut = document.getElementById('dilOut');
+const perOut = document.getElementById('perOut');
+const massOut = document.getElementById('massOut');
+const brightOut = document.getElementById('brightOut');
+const tiltOut = document.getElementById('tiltOut');
+const plainOut = document.getElementById('plain');
+
+const state = { yaw:0.72, pitch:10*DEG, dist:26, tYaw:0.72, tPitch:10*DEG, tDist:26, roll:12*DEG, userTouched:false, quality:1 };
+let simTime = 0;
+let flight = null;
+let dragging = false;
+let lastX = 0, lastY = 0;
+const vel = { yaw:0, pitch:0 };
+const pointers = new Map();
+let pinchDist0 = 1, pinchZoom0 = 26;
+const toggles = {
+  bend:{ value:1, target:1, from:1, start:-1 },
+  beam:{ value:1, target:1, from:1, start:-1 }
+};
+
+const VS = `
+varying vec2 vPos;
+void main(){
+  vPos = position.xy;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const FS = `
+varying vec2 vPos;
+uniform vec3 uCamPos;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform vec3 uCamFwd;
+uniform float uTanHalfFov;
+uniform float uAspect;
+uniform vec2 uProjCenter;
+uniform float uTime;
+uniform float uBend;
+uniform float uBeaming;
+uniform float uDiskBright;
+uniform float uMass;
+
+const float TAU = 6.28318530718;
+
+float ign(vec2 p){ return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y)); }
+float hash21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 hash22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float hash31(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p){
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash31(i);
+  float b = hash31(i + vec3(1.0,0.0,0.0));
+  float c = hash31(i + vec3(0.0,1.0,0.0));
+  float d = hash31(i + vec3(1.0,1.0,0.0));
+  float e = hash31(i + vec3(0.0,0.0,1.0));
+  float g = hash31(i + vec3(1.0,0.0,1.0));
+  float h = hash31(i + vec3(0.0,1.0,1.0));
+  float k = hash31(i + vec3(1.0,1.0,1.0));
+  return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y),mix(mix(e,g,f.x),mix(h,k,f.x),f.y),f.z);
+}
+float fbmSky(vec3 p){
+  float s = 0.0;
+  float a = 0.5;
+  for(int k = 0; k < 4; k++){
+    s += a * vnoise(p);
+    p = p * 2.03 + vec3(17.1, 9.2, 4.7);
+    a *= 0.5;
+  }
+  return s;
+}
+float pnoise(vec2 p, float per){
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float px = max(per, 1.0);
+  float x0 = mod(i.x, px);
+  float x1 = mod(i.x + 1.0, px);
+  float a = hash21(vec2(x0, i.y));
+  float b = hash21(vec2(x1, i.y));
+  float c = hash21(vec2(x0, i.y + 1.0));
+  float d = hash21(vec2(x1, i.y + 1.0));
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y) * 2.0 - 1.0;
+}
+vec3 tempRamp(float t){
+  t = clamp(t, 0.0, 1.0);
+  vec3 c = mix(vec3(0.85,0.16,0.04), vec3(1.0,0.48,0.10), smoothstep(0.0,0.32,t));
+  c = mix(c, vec3(1.0,0.78,0.38), smoothstep(0.24,0.62,t));
+  c = mix(c, vec3(1.0,0.92,0.72), smoothstep(0.52,0.82,t));
+  c = mix(c, vec3(0.74,0.86,1.0), smoothstep(0.74,1.0,t));
+  return c;
+}
+vec2 cubeUV(vec3 d, float gridScale){
+  vec3 ad = abs(d);
+  vec2 uv;
+  if(ad.x >= ad.y && ad.x >= ad.z){ uv = d.yz / ad.x; }
+  else if(ad.y >= ad.z){ uv = d.xz / ad.y; }
+  else { uv = d.xy / ad.z; }
+  return uv * gridScale;
+}
+float starLayer(vec3 d, float gridScale, float density, float size){
+  vec2 uv = cubeUV(d, gridScale);
+  vec2 id = floor(uv);
+  vec2 f = fract(uv);
+  float h = hash21(id + vec2(gridScale * 0.37, gridScale * 1.13));
+  if(h >= density) return 0.0;
+  vec2 o = hash22(id + vec2(7.31, 3.17));
+  vec2 sp = 0.18 + 0.64 * o;
+  vec2 df = f - sp;
+  float core = exp(-dot(df,df) / (size * size));
+  float bright = pow((density - h) / density, 3.0);
+  return core * bright;
+}
+vec3 skyColor(vec3 d){
+  vec3 col = vec3(0.0022, 0.0024, 0.0034);
+  float s1 = starLayer(d, 14.0, 0.030, 0.055);
+  float s2 = starLayer(d, 28.0, 0.045, 0.040);
+  float s3 = starLayer(d, 56.0, 0.065, 0.030);
+  col += vec3(1.0,0.82,0.66) * s1 * 0.55;
+  col += vec3(1.0,0.96,0.90) * s2 * 0.85;
+  col += vec3(0.72,0.84,1.0) * s3 * 1.15;
+  vec3 axis = normalize(vec3(0.38,0.62,-0.68));
+  float bz = dot(d, axis) / 0.17;
+  float band = exp(-bz * bz);
+  float n = fbmSky(d * 3.0 + vec3(2.1, 0.4, 7.8));
+  float dust = fbmSky(d * 8.0 - vec3(4.0, 1.3, 0.6));
+  float lanes = smoothstep(0.38, 0.78, dust);
+  float mw = band * (0.25 + 0.75 * n) * (0.45 + 0.55 * lanes);
+  vec3 mwCol = mix(vec3(0.018,0.020,0.032), vec3(0.060,0.048,0.040), smoothstep(0.35,0.90,n));
+  col += mwCol * mw * 0.85;
+  float coreDir = dot(d, normalize(vec3(-0.48,0.08,0.87)));
+  float ang = acos(clamp(coreDir, -1.0, 1.0));
+  float cz = ang / 0.30;
+  float core = exp(-cz * cz);
+  col += vec3(0.075,0.058,0.046) * core * (0.45 + 0.55 * n);
+  return col;
+}
+float diskThreads(float theta, float r, float t){
+  float omega = 0.75 * pow(max(r,1.0), -1.5);
+  float phase = fract(t * omega * 0.055);
+  float ang = theta / TAU;
+  float sum = 0.0;
+  float amp = 1.0;
+  float norm = 0.0;
+  for(int k = 0; k < 5; k++){
+    float fk = float(k);
+    float fa = 5.0 * pow(1.73, fk);
+    float fr = 50.0 * pow(1.73, fk);
+    float phase2 = fract(phase + 0.5);
+    float w = clamp(1.0 - abs(phase * 2.0 - 1.0), 0.0, 1.0);
+    float xr = log(max(r,1.001)) * fr + fk * 11.7;
+    float n1 = pnoise(vec2((ang + phase) * fa, xr), fa);
+    float n2 = pnoise(vec2((ang + phase2) * fa, xr), fa);
+    sum += amp * mix(n1, n2, w);
+    norm += amp;
+    amp *= 0.62;
+  }
+  float f = clamp(sum / max(norm, 0.001) * 0.5 + 0.5, 0.0, 1.0);
+  f = pow(f, 2.35);
+  float structure = 0.055 + 0.945 * f;
+  float cn = pnoise(vec2((theta + 3.0) / TAU * 4.0, log(max(r,1.001)) * 9.0), 4.0) * 0.5 + 0.5;
+  structure *= 0.78 + 0.44 * cn;
+  float gap = 1.0;
+  float g1 = (r - 5.55) / 0.38;
+  float g2 = (r - 9.05) / 0.52;
+  gap -= 0.78 * exp(-g1 * g1);
+  gap -= 0.68 * exp(-g2 * g2);
+  structure *= clamp(gap, 0.10, 1.25);
+  return structure;
+}
+void main(){
+  vec2 s = vPos;
+  vec2 q = s - uProjCenter;
+  vec3 rd = normalize(uCamFwd + uCamRight * (q.x * uTanHalfFov * uAspect) + uCamUp * (q.y * uTanHalfFov));
+  vec3 p = uCamPos;
+  vec3 vv = rd;
+  float h2 = dot(cross(p, vv), cross(p, vv));
+  float dither = ign(gl_FragCoord.xy);
+  p += vv * (0.003 + 0.006 * dither);
+  float escapeR = length(uCamPos) + 12.0;
+  float trans = 1.0;
+  vec3 rad = vec3(0.0);
+  float minR = length(p);
+  bool captured = false;
+  bool escaped = false;
+  vec3 escDir = vv;
+
+  for(int iStep = 0; iStep < 240; iStep++){
+    float r = length(p);
+    if(r < 1.0){ captured = true; break; }
+    if(r > escapeR && dot(p, vv) > 0.0){ escaped = true; escDir = vv; break; }
+
+    float rr0 = length(p.xz);
+    float pz = (r - 1.5) / 0.55;
+    float photon = exp(-pz * pz);
+    float den2 = 0.06 * max(rr0, 0.5) + 0.025;
+    float dz = p.y / den2;
+    float diskZone = exp(-dz * dz) * step(2.2, rr0) * (1.0 - step(13.0, rr0));
+    float dt = 0.045 + 0.0065 * r;
+    dt *= mix(1.0, 0.16, clamp(photon, 0.0, 1.0));
+    dt = mix(dt, min(dt, 0.042), clamp(diskZone, 0.0, 1.0));
+    dt = clamp(dt, 0.009, 0.30);
+
+    float r5 = r * r * r * r * r;
+    vec3 a0 = -1.5 * h2 * p / r5 * uBend;
+    vv += a0 * dt * 0.5;
+    p += vv * dt;
+    float r2 = length(p);
+    float r25 = r2 * r2 * r2 * r2 * r2;
+    vec3 a1 = -1.5 * h2 * p / r25 * uBend;
+    vv += a1 * dt * 0.5;
+    minR = min(minR, r2);
+
+    float rr = length(p.xz);
+    if(uDiskBright > 0.001 && rr > 2.75 && rr < 12.35){
+      float hh = 0.025 * rr;
+      float dens = exp(-(p.y * p.y) / (hh * hh));
+      dens *= smoothstep(3.0, 3.30, rr) * (1.0 - smoothstep(11.15, 12.0, rr));
+      if(dens > 0.0008){
+        float theta = atan(p.z, p.x);
+        float threads = diskThreads(theta, rr, uTime);
+        float beta = sqrt(0.5 / max(rr - 1.0, 0.04));
+        float gam = 1.0 / sqrt(max(0.001, 1.0 - beta * beta));
+        vec3 orbDir = normalize(cross(vec3(0.0, 1.0, 0.0), p));
+        float cosTheta = dot(orbDir, -normalize(vv));
+        float dop = 1.0 / (gam * (1.0 - beta * cosTheta));
+        float gr = sqrt(max(0.04, 1.0 - 1.0 / rr));
+        float dg = max(dop * gr, 0.04);
+        float beam = pow(dg, 3.0);
+        float tBase = pow(3.0 / max(rr, 1.0), 0.75);
+        float tRel = clamp(tBase * pow(dg, 0.45), 0.0, 1.0);
+        vec3 c = tempRamp(tRel);
+        float bright = mix(1.0, beam, uBeaming);
+        float em = dens * threads * uDiskBright * bright;
+        rad += trans * c * em * dt * 2.35;
+        trans *= exp(-dens * 0.42 * uDiskBright * dt);
+      }
+    }
+    if(trans < 0.012) break;
+  }
+
+  vec3 col = rad;
+  if(!captured){
+    if(escaped){ col += skyColor(normalize(escDir)) * trans; }
+    else { col += skyColor(normalize(vv)) * trans; }
+    float rz = (minR - 1.34) / 0.17;
+    float ring = exp(-rz * rz);
+    col += vec3(1.0,0.66,0.34) * ring * 0.065;
+  }
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const uniforms = {
+  uCamPos:{ value:new THREE.Vector3(0, 4.5, 25.6) },
+  uCamRight:{ value:new THREE.Vector3(1,0,0) },
+  uCamUp:{ value:new THREE.Vector3(0,1,0) },
+  uCamFwd:{ value:new THREE.Vector3(0,0,-1) },
+  uTanHalfFov:{ value:Math.tan(68 * DEG * 0.5) },
+  uAspect:{ value:1 },
+  uProjCenter:{ value:new THREE.Vector2(0,0.3) },
+  uTime:{ value:0 },
+  uBend:{ value:1 },
+  uBeaming:{ value:1 },
+  uDiskBright:{ value:parseFloat(brightIn.value) },
+  uMass:{ value:parseFloat(massIn.value) }
+};
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const material = new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader:VS,
+  fragmentShader:FS,
+  depthWrite:false,
+  depthTest:false,
+  toneMapped:false
+});
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+quad.frustumCulled = false;
+scene.add(quad);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.9, 0.55, 0.82));
+composer.addPass(new OutputPass());
+
+const clock = new THREE.Clock();
+const upWorld = new THREE.Vector3(0,1,0);
+const fwd = new THREE.Vector3();
+const right = new THREE.Vector3();
+const up = new THREE.Vector3();
+const rollQ = new THREE.Quaternion();
+
+function updateProjection(){
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const panelH = panel.offsetHeight || 210;
+  uniforms.uAspect.value = w / h;
+  uniforms.uProjCenter.value.set(0, clamp((panelH + 10) / h, 0, 0.78));
+}
+
+function resize(){
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const base = Math.min(window.devicePixelRatio || 1, 2);
+  const pr = base * state.quality;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  if(typeof composer.setPixelRatio === 'function') composer.setPixelRatio(pr);
+  composer.setSize(w, h);
+  updateProjection();
+}
+
+function setToggle(o, target){ o.from = o.value; o.target = target; o.start = simTime; }
+function updateToggle(o){
+  if(o.start < 0) return;
+  let t = (simTime - o.start) / 0.8;
+  if(t >= 1){ o.value = o.target; o.start = -1; return; }
+  t = t * t * (3 - 2 * t);
+  o.value = o.from + (o.target - o.from) * t;
+}
+
+function updateCamera(dt){
+  if(!state.userTouched){
+    state.tYaw += dt * 0.045;
+    state.tPitch = 10 * DEG + Math.sin(simTime * 0.11) * 1.8 * DEG;
+    state.tDist = 26;
+  }
+  if(flight){
+    let t = (simTime - flight.start) / flight.dur;
+    if(t >= 1){ state.tPitch = flight.to; flight = null; }
+    else{
+      t = t * t * (3 - 2 * t);
+      state.tPitch = flight.from + (flight.to - flight.from) * t;
+    }
+  }
+  if(!dragging){
+    state.tYaw += vel.yaw * dt;
+    state.tPitch += vel.pitch * dt;
+    const decay = Math.exp(-dt * 3.2);
+    vel.yaw *= decay;
+    vel.pitch *= decay;
+  }
+  state.tPitch = clamp(state.tPitch, -85 * DEG, 85 * DEG);
+  state.tDist = clamp(state.tDist, 6, 60);
+  const kP = 1 - Math.exp(-dt * 8);
+  const kD = 1 - Math.exp(-dt * 6);
+  state.yaw += (state.tYaw - state.yaw) * kP;
+  state.pitch += (state.tPitch - state.pitch) * kP;
+  state.dist += (state.tDist - state.dist) * kD;
+
+  const cp = Math.cos(state.pitch);
+  const sp = Math.sin(state.pitch);
+  uniforms.uCamPos.value.set(
+    state.dist * cp * Math.sin(state.yaw),
+    state.dist * sp,
+    state.dist * cp * Math.cos(state.yaw)
+  );
+  fwd.copy(uniforms.uCamPos.value).multiplyScalar(-1).normalize();
+  right.crossVectors(fwd, upWorld).normalize();
+  up.crossVectors(right, fwd).normalize();
+  rollQ.setFromAxisAngle(fwd, state.roll);
+  right.applyQuaternion(rollQ);
+  up.applyQuaternion(rollQ);
+  uniforms.uCamRight.value.copy(right);
+  uniforms.uCamUp.value.copy(up);
+  uniforms.uCamFwd.value.copy(fwd);
+}
+
+let emaMs = 16.7;
+let qualClock = 0;
+function updateQuality(dt){
+  emaMs += (dt * 1000 - emaMs) * 0.08;
+  qualClock += dt;
+  if(simTime > 2.5 && qualClock > 1.2){
+    qualClock = 0;
+    if(emaMs > 28 && state.quality > 0.5){
+      state.quality = Math.max(0.5, state.quality - 0.1);
+      resize();
+    }else if(emaMs < 16 && state.quality < 1.0){
+      state.quality = Math.min(1.0, state.quality + 0.05);
+      resize();
+    }
+  }
+}
+
+function millionKm(x){ return (x / 1e6).toFixed(1) + ' million'; }
+function updateReadouts(){
+  const mass = parseFloat(massIn.value);
+  const msun = mass * 1e6;
+  const rsKm = 2.953 * msun;
+  rsOut.textContent = millionKm(rsKm) + ' km';
+  const r = clamp(state.dist, 1.6, 80);
+  const ratio = 1 / Math.sqrt(Math.max(0.001, 1 - 1.5 / r));
+  dilOut.textContent = '1 h here = ' + ratio.toFixed(3) + ' h far away';
+  const rIn = 3 * rsKm;
+  const gm = 1.32712440018e11 * msun;
+  const period = TAU * Math.sqrt(rIn * rIn * rIn / gm);
+  perOut.textContent = period < 3600 ? (period / 60).toFixed(1) + ' minutes' : (period / 3600).toFixed(1) + ' hours';
+}
+function updatePlain(){
+  const pd = state.pitch / DEG;
+  const angle = Math.abs(pd) < 4 ? 'edge-on' : (pd > 55 ? 'overhead' : 'tilted');
+  const bend = toggles.bend.target > 0.5
+    ? 'light bending is on, so the far disk is lensed above the shadow'
+    : 'bend light is off, so rays run straight';
+  const beam = toggles.beam.target > 0.5
+    ? 'Doppler beaming brightens the approaching side'
+    : 'Doppler beaming is off';
+  plainOut.textContent = 'You are seeing the ' + angle + ' accretion disk: ' + bend + '; ' + beam + '. The black area is the shadow.';
+}
+function updateUI(){
+  const mass = parseFloat(massIn.value);
+  massOut.textContent = mass.toFixed(1) + ' M';
+  brightOut.textContent = parseFloat(brightIn.value).toFixed(2);
+  const pd = state.pitch / DEG;
+  if(document.activeElement !== tiltIn) tiltIn.value = String(pd);
+  tiltOut.textContent = pd.toFixed(1) + '°';
+  updateReadouts();
+  updatePlain();
+}
+
+massIn.addEventListener('input', updateUI);
+brightIn.addEventListener('input', updateUI);
+tiltIn.addEventListener('input', () => {
+  state.userTouched = true;
+  flight = null;
+  vel.yaw = 0;
+  vel.pitch = 0;
+  state.tPitch = clamp(parseFloat(tiltIn.value) * DEG, -85 * DEG, 85 * DEG);
+  updateUI();
+});
+bendIn.addEventListener('change', () => setToggle(toggles.bend, bendIn.checked ? 1 : 0));
+beamIn.addEventListener('change', () => setToggle(toggles.beam, beamIn.checked ? 1 : 0));
+camButtons.forEach(b => b.addEventListener('click', () => {
+  state.userTouched = true;
+  flight = { from:state.tPitch, to:parseFloat(b.dataset.pitch) * DEG, start:simTime, dur:2 };
+  updateUI();
+}));
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  state.userTouched = true;
+  flight = null;
+  if(pointers.size === 1){
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    vel.yaw = 0;
+    vel.pitch = 0;
+  }else if(pointers.size === 2){
+    dragging = false;
+    const a = Array.from(pointers.values());
+    pinchDist0 = Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+    pinchZoom0 = state.tDist;
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if(!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if(pointers.size >= 2){
+    const a = Array.from(pointers.values());
+    const d = Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+    state.tDist = clamp(pinchZoom0 * pinchDist0 / d, 6, 60);
+  }else if(dragging){
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    state.tYaw -= dx * 0.005;
+    state.tPitch += dy * 0.005;
+    vel.yaw = -dx * 0.005 * 18;
+    vel.pitch = dy * 0.005 * 18;
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size === 1){
+    const a = Array.from(pointers.values())[0];
+    lastX = a.x;
+    lastY = a.y;
+    dragging = true;
+  }
+  if(pointers.size === 0) dragging = false;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  state.userTouched = true;
+  flight = null;
+  state.tDist = clamp(state.tDist * Math.exp(e.deltaY * 0.0012), 6, 60);
+}, { passive:false });
+
+window.addEventListener('resize', resize);
+if('ResizeObserver' in window){
+  const ro = new ResizeObserver(() => updateProjection());
+  ro.observe(panel);
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) renderer.setAnimationLoop(null);
+  else{ clock.getDelta(); renderer.setAnimationLoop(loop); }
+});
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  renderer.setAnimationLoop(null);
+  errbox.textContent = 'WebGL context lost. The view will resume if the browser restores it.';
+  errbox.classList.add('show');
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  errbox.classList.remove('show');
+  clock.getDelta();
+  renderer.setAnimationLoop(loop);
+});
+
+function loop(){
+  try{
+    const dt = Math.min(clock.getDelta(), 0.05);
+    if(dt > 0) simTime += dt;
+    updateToggle(toggles.bend);
+    updateToggle(toggles.beam);
+    uniforms.uBend.value = toggles.bend.value;
+    uniforms.uBeaming.value = toggles.beam.value;
+    uniforms.uDiskBright.value = parseFloat(brightIn.value);
+    uniforms.uMass.value = parseFloat(massIn.value);
+    updateCamera(dt);
+    updateQuality(dt);
+    uniforms.uTime.value = simTime;
+    updateUI();
+    composer.render();
+  }catch(e){
+    renderer.setAnimationLoop(null);
+    fail(e);
+  }
+}
+
+resize();
+uniforms.uDiskBright.value = parseFloat(brightIn.value);
+uniforms.uMass.value = parseFloat(massIn.value);
+updateUI();
+updateCamera(0.016);
+composer.render();
+renderer.setAnimationLoop(loop);
+}
+</script>
+</body>
+</html>

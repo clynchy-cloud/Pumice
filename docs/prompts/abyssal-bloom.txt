@@ -1,0 +1,55 @@
+Build "Abyssal Bloom", a cinematic deep-sea scene of bioluminescent jellyfish, as one self-contained HTML file with three.js. It runs in a sandboxed panel about 525 px wide and 740 px high, and must adapt to any other size. This is a showpiece: it must look like a frame from a nature documentary shot with a low-light cinema camera, and it must feel alive.
+
+1. THE WATER
+- Deep blue-black fog (FogExp2, about 0.06) with a background gradient from faint teal high up to near black below, drawn as a large inside-out sphere with a ShaderMaterial so it matches the fog.
+- Soft volumetric light shafts from the far surface above: 5 to 7 tall cones or planes with an additive ShaderMaterial, faded at the ends and by view angle, slowly swaying and flickering like light through waves.
+- Marine snow: 4000 Points with a soft round sprite generated in a canvas, drifting slowly down and sideways with gentle turbulence, sized by depth, wrapping inside a box around the camera so there are always particles near the lens. A few near-lens particles are large and out of focus.
+- A dim rocky seabed far below with a few glowing anemones, barely visible through the fog, to give scale.
+
+2. THE JELLYFISH (the subject)
+- 9 jellyfish of three sizes. The hero is large and close to the camera, slightly left of center, the others spread at different depths.
+- Bell: a LatheGeometry from a smooth profile (dome with a thinner rim), deformed every frame in the vertex shader of a custom ShaderMaterial so it contracts and relaxes in a real swimming rhythm: a quick contraction (about 0.35 of the cycle) and a slow relaxation, with the rim leading. Each jellyfish has its own period between 2.2 and 3.6 seconds.
+- Bell shading: translucent with a Fresnel rim glow, inner radial canal lines and a pulsing inner gonad pattern of four soft lobes, all procedural in the fragment shader. Transparent with depthWrite off and additive or premultiplied blending, sorted by distance so nothing pops.
+- Tentacles: at least 16 long thin tentacles per jellyfish plus 4 thicker frilled oral arms. Simulate each tentacle as a chain of 24 to 32 points with verlet integration, gravity-free drag and a follow-the-leader constraint to the bell rim, so they trail and wave naturally when the bell pulses and moves. Draw them with Line2 and LineMaterial (three/addons/lines) or thin TubeGeometry updated in place, with colour fading along their length.
+- Bioluminescence: each jellyfish has a hue (cyan, violet, magenta, soft green) and bright moving pulses that travel down the canals and along the tentacles after each contraction. These pulses are the brightest pixels in the scene and must bloom.
+- Motion: each swims upward on the pulse and drifts down slowly between pulses, with a slow wandering heading. They avoid each other with soft separation, and stay inside the framed volume.
+
+3. POST-PROCESSING
+- EffectComposer: RenderPass, UnrealBloomPass (strength about 1.1, radius 0.6, threshold 0.15 so only the glow blooms), a custom ShaderPass for subtle chromatic aberration toward the edges, a gentle vignette and fine animated grain, then OutputPass. ACES filmic tone mapping.
+- Depth of field feel without a heavy pass: the hero is crisp, distant jellyfish are softened by fog and lower contrast.
+
+4. CAMERA
+- Slow cinematic drift: a gentle orbit around the hero with a small breathing bob, as if the camera operator were floating.
+- Drag to orbit with inertia (OrbitControls with damping is fine, zoom limited), and it eases back to the drift 6 seconds after the last touch.
+
+5. INTERACTION AND OVERLAY
+- Tap or click in the water: a soft ripple of light and a current pushes nearby tentacles and marine snow away; jellyfish nearby pulse faster for a few seconds.
+- A small title card at the top left, "ABYSSAL BLOOM", with a depth readout ("Depth 1,240 m") that changes slowly as the camera bobs, and water temperature.
+- A compact glass control strip at the bottom: "Glow" slider, "Current" slider, a "Pulse" button that makes every jellyfish contract together in a cascading wave, and a "Lights" switch that dims the light shafts so only bioluminescence remains.
+- Black glass with hairline cyan borders, cool off-white text, monospace numbers, custom-styled sliders and buttons with hover and keyboard focus states. No emoji. Nothing overlaps or scrolls at 525 x 740.
+
+6. PERFORMANCE
+- Target 60 fps on a desktop graphics card: update tentacle buffers in place, one draw call per jellyfish's tentacles where possible, and adaptive pixel ratio between 0.6 and 1.0 with hysteresis.
+
+THREE.JS RULES (the preview has three.js 0.187 built in and has no network)
+- Write one self-contained HTML file with a single <script type="module">. Import with exactly: import * as THREE from 'three'; and add-ons from 'three/addons/...', for example 'three/addons/postprocessing/EffectComposer.js', 'three/addons/postprocessing/RenderPass.js', 'three/addons/postprocessing/UnrealBloomPass.js', 'three/addons/postprocessing/OutputPass.js', 'three/addons/controls/OrbitControls.js', 'three/addons/objects/Reflector.js', 'three/addons/environments/RoomEnvironment.js', 'three/addons/math/SimplexNoise.js'. Do not add an import map, a CDN URL, a classic script tag or a global THREE.
+- No images, fonts, audio files or network requests. Generate every texture in code (canvas or DataTexture).
+- Use the current API only: BufferGeometry, renderer.setAnimationLoop, renderer.outputColorSpace = THREE.SRGBColorSpace, renderer.toneMapping = THREE.ACESFilmicToneMapping. When you use EffectComposer, end the chain with OutputPass and leave tone mapping to it. Never use THREE.Geometry, Face3, or anything removed before r150.
+- In ShaderMaterial, three adds the precision line, the projection and modelView matrices and the position, normal and uv attributes for you: do not redeclare them. Write GLSL that works in WebGL 2 through three's compatibility layer: gl_FragColor and texture2D are fine there. Constant loop bounds. No variable may share a name with a GLSL built-in or reserved word (sample, half, input, output, filter, common, active, smooth, flat).
+- Use InstancedMesh or Points for anything repeated more than 50 times. Reuse geometries and materials. Dispose nothing you still use.
+- Clamp delta time to 50 ms. Handle resize and devicePixelRatio (cap it at 2), pause when the tab is hidden, and handle a lost WebGL context.
+- If anything throws during setup, show the message in a visible box on the page instead of a black screen.
+- The first visible frame must already look finished: no fade from white, nothing empty while it "builds up".
+
+HOW TO WORK
+Take all the time you need. Quality matters far more than speed. Think through each stage fully before writing the final file:
+a) Fix the world scale and camera, then verify the framing with numbers: project the key objects and check they land where the layout needs them.
+b) Choose light, emission, bloom and exposure values by working out example pixels for the brightest, darkest and middle areas. Nothing important may clip to a flat white or sink into flat black.
+c) List every object, material, uniform and pass, and what updates it each frame.
+d) Lay out the overlay UI with actual pixel sums for every row.
+e) Draft the complete code.
+f) Review it like a strict compiler: every import path, every three.js class and method name against the 0.187 API, every shader line for types, missing decimals, undeclared names and reserved words, and the JavaScript for undefined variables and uniform names that do not match.
+g) Review it like an art director: what would look cheap, flat, noisy, too dark, cropped or cartoonish? Fix it.
+h) Repeat f and g once on the corrected version.
+
+Then reply with two or three sentences about the approach, followed by the complete final file in one code block. No placeholders, no shortened sections.

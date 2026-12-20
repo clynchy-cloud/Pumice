@@ -4,7 +4,7 @@ Pumice runs on **Windows x64**. You can open the app without a GPU, engine or mo
 
 ## Choose a package
 
-Download one package and `SHA256SUMS.txt` from the same [Pumice release](https://github.com/clynchy-cloud/pumice/releases).
+Download one package and `SHA256SUMS.txt` from the same [Pumice release](https://github.com/clynchy-cloud/Pumice/releases).
 
 | Choose | File for v0.1.0 | Where chats go |
 | --- | --- | --- |
@@ -51,13 +51,13 @@ Pumice uses a new application identifier. It does not overwrite or automatically
 
 ## Data and upgrades
 
-Installed data defaults to `%LOCALAPPDATA%\Pumice\data`. An existing data folder or portable.txt beside the executable switches storage to that adjacent data folder. OS credentials and browser state may remain on the machine.
+Installed data defaults to `%LOCALAPPDATA%\Pumice\data`. For any other location, an existing data folder or portable.txt beside the executable switches storage to that adjacent data folder. OS credentials and browser state may remain on the machine.
 
 Quit before copying data. Back up the entire data directory separately, including blobs, chats, indexes, settings and knowledge. For portable upgrades, extract to a fresh folder and copy your backed-up data into it before launch. Legacy workspace.json migrates on opening. Keep the original backup until chats and attachments are verified. To roll back, close the app, set aside the new folder and restore the complete pre-upgrade copy with the matching version.
 
 ## Updating and removing the installed app
 
-Quit Pumice before updating or uninstalling. The per-user setup program checks for the running executable and can close it. Use the same installation directory when upgrading. The app's data folder is separate from the installation directory.
+Quit Pumice before updating or uninstalling. The per-user setup program checks for the running executable and can close it. Use the same installation directory when upgrading. By default, your chats are in the `data` folder inside the installation directory. Updating and uninstalling leave that folder in place.
 
 Uninstalling leaves the workspace in %LOCALAPPDATA%\Pumice\data. The NSIS option to delete app data targets the framework's local.pumice.desktop folders. It does not erase the workspace, external backups or Windows credentials. Clear saved API keys from connection settings before uninstalling if needed. Keep your data backup until you have verified the new installation.
 

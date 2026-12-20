@@ -1,0 +1,65 @@
+Build "Event Horizon", a cinematic, physically based black hole explorer, as one self-contained HTML file with three.js. It runs in a sandboxed panel about 525 px wide and 740 px high, and must adapt to any other size. This is a showpiece: aim for the quality of a film visual effects shot, with the precision of a scientific instrument.
+
+1. STRUCTURE
+- One full-screen quad (a PlaneGeometry(2, 2) with a ShaderMaterial whose vertex shader writes gl_Position = vec4(position.xy, 0.0, 1.0)) drawn by an orthographic camera. All light bending happens in its fragment shader. Pass the camera position, its basis vectors, the field of view, the projection center offset, time and every control value as uniforms.
+- Post-processing with EffectComposer: RenderPass, UnrealBloomPass (start near strength 0.9, radius 0.55, threshold 0.82) and OutputPass, with renderer.toneMapping = THREE.ACESFilmicToneMapping and toneMappingExposure around 1.0. The composer's render targets are half-float, so the shader may output HDR values above 1.
+
+2. LIGHT BENDING (fragment shader)
+- Units: the Schwarzschild radius rs = 1. For every pixel, integrate a light ray backward from the camera. Use acceleration = -1.5 * h2 * p / r^5, where h2 = dot(cross(p, v), cross(p, v)) is computed once per ray. Use a leapfrog (kick-drift-kick) step.
+- Adaptive step: small near the photon sphere (r = 1.5) and near the disk plane, large far away. At most 240 steps, with a constant loop bound and early exits.
+- A ray with r < 1 is captured and adds pure black. A ray with r greater than the camera distance plus 12 and moving outward escapes and samples the sky with its final direction.
+- Offset each ray's first step with per-pixel interleaved gradient noise, so there is no banding anywhere.
+- When "Bend light" is off, blend the acceleration toward zero so rays travel straight.
+
+3. THE ACCRETION DISK
+- Inner radius 3.0 (the innermost stable orbit), outer radius 12. A thin volume, not a flat plane: density falls off as a Gaussian in height with half-thickness about 0.025 * r. Integrate emission and absorption along the ray, so it looks like glowing gas with depth.
+- Because the ray is bent, the far side must appear lifted above the shadow and a thinner second image must appear below it. Let rays cross the disk as many times as the physics gives.
+- Structure is the most important part of the picture. The disk must look like thousands of fine glowing threads of gas, never smooth plastic or a soft gradient. At least five octaves of noise in polar coordinates, radial frequency about 10 times the angular one, so threads are long, thin and concentric. Sharpen with a power curve until bright threads are at least 6 times brighter than the gaps. Add a few wide dark gaps and some brighter clumps. Orbital speed follows Kepler, omega proportional to r^-1.5. Prevent endless winding: blend two time-offset copies of the flow that fade in and out. The angle must wrap with no visible seam.
+- Temperature falls as r^-0.75, mapped through a blackbody-like ramp: blue-white at the inner edge, warm white, gold, copper, deep ember red outside. Fade both edges softly.
+- Relativity: beta = sqrt(0.5 / (r - 1)), gamma = 1 / sqrt(1 - beta^2), Doppler factor D = 1 / (gamma * (1 - beta * cosTheta)), gravitational redshift g = sqrt(1 - 1 / r). Multiply brightness by (D * g)^3 and shift colour temperature by D * g, both blended by the "Doppler beaming" switch. The approaching side is clearly brighter and bluer but still shows filaments; it never clips to a flat white area.
+- A faint photon ring hugs the shadow edge.
+
+4. THE SKY
+- Stars from a hash on a cube-mapped direction grid: tiny, round, stable, never streaking or flickering, sparse, three size layers with realistic brightness distribution and slight colour variation.
+- A subtle Milky Way band with layered noise, dust lanes and a brighter core that bends into arcs around the shadow. The background stays deep space: empty sky darker than 0.01.
+
+5. CAMERA AND COMPOSITION
+- The hole sits in the middle of the free space above the control panel, not the middle of the page, and the whole bright disk fits the width at start. Shift the projection center to achieve this and recompute on resize.
+- Start 10 degrees above the disk, distance 26, rolled about 12 degrees for a dynamic diagonal.
+- Drag to orbit with inertia, scroll or pinch to zoom with smooth easing. Clamp pitch at 85 degrees and distance from 6 to 60. Write this camera yourself; do not use OrbitControls, because the roll and projection shift are custom.
+- Until the user touches it, drift slowly: a gentle orbit with a very slow breathing pitch.
+- Adaptive quality: measure frame time and scale renderer pixel ratio between 0.5 and 1.0 of device pixels with hysteresis so it never visibly pumps.
+
+6. CONTROLS (a compact glass panel at the bottom, at most 230 px high at 525 px width, plain HTML over the canvas)
+- Sliders: mass (4 to 100 million Suns, starting at 50), disk brightness, camera tilt. Tilt slider and dragging stay in sync.
+- Switches "Bend light" and "Doppler beaming", each animating over about 0.8 seconds so people watch the physics appear and vanish.
+- Three camera buttons with smooth 2-second flights: "Edge-on" (2 degrees), "Classic" (10 degrees), "Overhead" (75 degrees).
+- Readouts from real formulas: Schwarzschild radius in km (2.953 km per solar mass), time dilation at the camera as "1 h here = X h far away", orbital period at the inner edge in hours or minutes. Check values for 50 million Suns: radius 147.7 million km, inner orbit 6.3 hours.
+- One plain-English line saying what the viewer is seeing, changing with the switches and the camera angle.
+
+7. VISUAL DESIGN
+- Black glass with backdrop blur, hairline copper borders, warm off-white text, small fixed-width monospace numbers that never jitter. Custom-styled sliders, switches and buttons with hover, pressed and keyboard focus states. No emoji.
+- Nothing overlaps, wraps badly, scrolls or is cut off at 525 x 740. Under 400 px wide, stack the controls.
+
+THREE.JS RULES (the preview has three.js 0.187 built in and has no network)
+- Write one self-contained HTML file with a single <script type="module">. Import with exactly: import * as THREE from 'three'; and add-ons from 'three/addons/...', for example 'three/addons/postprocessing/EffectComposer.js', 'three/addons/postprocessing/RenderPass.js', 'three/addons/postprocessing/UnrealBloomPass.js', 'three/addons/postprocessing/OutputPass.js', 'three/addons/controls/OrbitControls.js', 'three/addons/objects/Reflector.js', 'three/addons/environments/RoomEnvironment.js', 'three/addons/math/SimplexNoise.js'. Do not add an import map, a CDN URL, a classic script tag or a global THREE.
+- No images, fonts, audio files or network requests. Generate every texture in code (canvas or DataTexture).
+- Use the current API only: BufferGeometry, renderer.setAnimationLoop, renderer.outputColorSpace = THREE.SRGBColorSpace, renderer.toneMapping = THREE.ACESFilmicToneMapping. When you use EffectComposer, end the chain with OutputPass and leave tone mapping to it. Never use THREE.Geometry, Face3, or anything removed before r150.
+- In ShaderMaterial, three adds the precision line, the projection and modelView matrices and the position, normal and uv attributes for you: do not redeclare them. Write GLSL that works in WebGL 2 through three's compatibility layer: gl_FragColor and texture2D are fine there. Constant loop bounds. No variable may share a name with a GLSL built-in or reserved word (sample, half, input, output, filter, common, active, smooth, flat).
+- Use InstancedMesh or Points for anything repeated more than 50 times. Reuse geometries and materials. Dispose nothing you still use.
+- Clamp delta time to 50 ms. Handle resize and devicePixelRatio (cap it at 2), pause when the tab is hidden, and handle a lost WebGL context.
+- If anything throws during setup, show the message in a visible box on the page instead of a black screen.
+- The first visible frame must already look finished: no fade from white, nothing empty while it "builds up".
+
+HOW TO WORK
+Take all the time you need. Quality matters far more than speed. Think through each stage fully before writing the final file:
+a) Fix the world scale and camera, then verify the framing with numbers: project the key objects and check they land where the layout needs them.
+b) Choose light, emission, bloom and exposure values by working out example pixels for the brightest, darkest and middle areas. Nothing important may clip to a flat white or sink into flat black.
+c) List every object, material, uniform and pass, and what updates it each frame.
+d) Lay out the overlay UI with actual pixel sums for every row.
+e) Draft the complete code.
+f) Review it like a strict compiler: every import path, every three.js class and method name against the 0.187 API, every shader line for types, missing decimals, undeclared names and reserved words, and the JavaScript for undefined variables and uniform names that do not match.
+g) Review it like an art director: what would look cheap, flat, noisy, too dark, cropped or cartoonish? Fix it.
+h) Repeat f and g once on the corrected version.
+
+Then reply with two or three sentences about the approach, followed by the complete final file in one code block. No placeholders, no shortened sections.

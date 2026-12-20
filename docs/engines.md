@@ -45,7 +45,7 @@ The installed server accepted the tuning flags in a command-line check. Model-sp
 
 ## Memory readings
 
-Pumice reads used and total GPU memory from `/v1/status` when Basalt or Strata reports them. Otherwise it uses NVML, which covers NVIDIA GPUs only. llama.cpp on an AMD or Intel GPU shows "—". Basalt also reports KV cache capacity, shown in the VRAM tooltip. No engine reading of current KV use is available. Strata can report AMD memory, but this has not been tested on AMD hardware.
+Pumice reads used and total GPU memory from `/v1/status` when Basalt or Strata reports them. Otherwise it uses NVML, which covers NVIDIA GPUs only. llama.cpp on an AMD or Intel GPU shows "—" for live use, and Discover takes the card's total size from Windows. Basalt also reports KV cache capacity, shown in the VRAM tooltip. No engine reading of current KV use is available. Strata can report AMD memory, but this has not been tested on AMD hardware.
 
 ## Operating limits
 

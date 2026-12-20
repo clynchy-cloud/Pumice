@@ -13,6 +13,7 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Engine messages name settings as they appear on screen.
 - Added Discover, which searches Hugging Face for GGUF models and downloads them with resume. Split models are one entry and download together. Each entry shows its total size, an estimate of whether it fits your GPU, and a recommended file. Projectors, draft models and other helper files are listed separately.
 - Added Discover filters for suggested models, mixture-of-experts (MoE) models and models with n-gram memory. **Suggested** lists chat models that should run well on your graphics card and RAM.
+- The HTML preview includes three.js 0.187.0 and common add-ons such as OrbitControls and bloom. Pages that import `three`, `three/addons/` or a three.js CDN link run without a network.
 - Replies show formatting, code boxes and syntax colors while they are being written.
 - Each Discover result shows how well the model should run on this PC, its size at about 4 bits per weight and whether it is an MoE or n-gram memory model.
 - Discover saves to `models\gguf` in the data folder by default. You can change the folder there without a restart. Downloads continue after its window closes.
@@ -22,13 +23,18 @@ First public release for Windows x64. See [release notes](docs/releases/v0.1.0.m
 - Added plain-English help for settings, Tools & MCP, quantization labels and the main window, shown on hover or keyboard focus.
 - Moved settings into tabs and added bundled fonts, presence penalty and a switch for the cold KV notice.
 - Added **Reset to defaults** for sampling and Max output in **Settings → Generation**.
+- **Max output** no longer stops at 32,768 tokens. A reply can now use all the context that is left.
+- **Full access** now runs tools set to **Always allow** without asking, including file edits, commands and MCP tools. Before, these still asked every time.
+- Discover estimates what fits on AMD and Intel cards from the memory size Windows reports.
 - Added the Discover, uninstall and backup folder commands to the permission list. Without it, Tauri rejects them.
 - GPU memory now comes from Basalt or Strata when they report it, with the NVIDIA driver as fallback.
 - Added notices for missing engine status fields, failed cache trims and failed project searches.
 - Compacting a chat with branches now asks first, and the archive keeps every branch.
 - Fixed status polls and new messages stalling while an engine loads, unloads or switches.
 - Fixed relative paths in the Basalt configuration that Pumice generates.
-- Reduced `pumice.exe` from 14.1 MB to 6.61 MB.
+- Deleted chats now remove their files from the data folder. Before, only the chat list forgot them.
+- With Agent off, enabled skills that mention tools no longer leave the model looking for tools it does not have.
+- Reduced `pumice.exe` from 14.1 MB to 7.74 MB, including the bundled three.js.
 - Set the default Quick Chat shortcut to Ctrl+Alt+C.
 
 ## 0.1.0-beta.1
