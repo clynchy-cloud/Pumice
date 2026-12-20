@@ -87,7 +87,7 @@ export let autoCompactThreshold=Math.floor(limit*0.9)
 export const defaultOutput=16384
 const templateReserve=64
 export function outputCap(value:number){
-  return Number.isSafeInteger(value)&&value>=1&&value<=32768?value:defaultOutput
+  return Number.isSafeInteger(value)&&value>=1?value:defaultOutput
 }
 export function replyBudget(prompt:number,cap:number){
   if(!Number.isSafeInteger(prompt)||prompt<0)throw Error('Engine returned an invalid token count.')
@@ -279,13 +279,17 @@ export function formatChatJson(chat:Chat,fallbackTitle:string,exportedAt=new Dat
   },null,2)+'\n'
 }
 
-const previewCsp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
-const previewMeta=`<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${previewCsp}">`
-
+const previewCsp="default-src 'none'; script-src 'unsafe-inline' http://preview.localhost/lib/ preview://localhost/lib/; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
+// Pages have no network, so Three.js comes from the copy Pumice bundles. Earlier import maps win, so this one goes first.
+const previewImports=`<script type="importmap">{"imports":{"three":"/lib/three.js","three/addons/":"/lib/addons/","three/examples/jsm/":"/lib/addons/"}}</script>`
+const previewMeta=`<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${previewCsp}">${previewImports}`
+// CDN links to Three.js point at the bundled copy, whatever version they name.
+const threeCdn=/https?:\/\/(?:unpkg\.com|cdn\.jsdelivr\.net\/npm|cdn\.skypack\.dev|esm\.sh|ga\.jspm\.io\/npm:)\/?three(?:@[\w.^~-]+)?\/(build\/three\.module(?:\.min)?\.js|examples\/jsm\/|addons\/)/gi
 export function buildPreviewDoc(code:string){
   const sanitized=code
     .replace(/<base\b[^>]*>/gi,'')
     .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi,'')
+    .replace(threeCdn,(_,rest:string)=>rest.startsWith('build/')?'/lib/three.js':'/lib/addons/')
   const headIdx=sanitized.search(/<head\b[^>]*>/i)
   const scriptIdx=sanitized.search(/<script\b/i)
   if(headIdx>=0 && (scriptIdx<0 || headIdx<scriptIdx)){

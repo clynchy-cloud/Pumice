@@ -1,14 +1,4 @@
-const SANDBOX_CSP="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
-const SANDBOX_META=`<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">`
-function wrapSandboxed(code:string){
-  const clean=code.replace(/<base\b[^>]*>/gi,'').replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi,'')
-  const headIdx=clean.search(/<head\b[^>]*>/i)
-  const scriptIdx=clean.search(/<script\b/i)
-  if(headIdx>=0 && (scriptIdx<0 || headIdx<scriptIdx))return clean.replace(/<head\b[^>]*>/i,m=>m+SANDBOX_META)
-  const htmlIdx=clean.search(/<html\b[^>]*>/i)
-  if(htmlIdx>=0 && (scriptIdx<0 || htmlIdx<scriptIdx))return clean.replace(/<html\b[^>]*>/i,m=>`${m}<head>${SANDBOX_META}</head>`)
-  return `<!doctype html><html><head>${SANDBOX_META}<style>body{margin:16px;font-family:'Segoe UI',system-ui,sans-serif;}</style></head><body>${clean}</body></html>`
-}
+import {buildPreviewDoc as wrapSandboxed} from './protocol.ts'
 
 export type TreeEntry={name:string,path:string,dir:boolean,children?:TreeEntry[]}
 export type SnapshotMeta={id:string,at:string,path:string,reason:string,existed:boolean}

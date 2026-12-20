@@ -37,7 +37,7 @@ export const settingHelp:Record<string,string>={
   detectServers:'Looks for AI servers already running on this PC. Nothing is sent over the internet.',
   detectedServer:'Fills in this server’s details for you. Press Save connection to keep them.',
   // Generation
-  maxOutput:'The maximum length of a single reply (in tokens—roughly ¾ of a word each). Increase this if long answers get cut off. The limit is 32,768, and thinking counts too.',
+  maxOutput:'The maximum length of a single reply (in tokens—roughly ¾ of a word each). Increase this if long answers get cut off. A reply can never be longer than the space left in the model’s context, and thinking counts too.',
   temperature:'Controls creativity vs. focus. Lower (0.2–0.5) gives predictable, factual answers; higher (0.8–1.2) makes replies more varied and creative.',
   topP:'Limits the AI to the most likely words whose combined odds add up to this number. 0.95 is a safe default; lower makes answers tighter.',
   topK:'Only considers the top K most likely next words at each step. Lower values reduce weird word choices; 20–40 is a good everyday range.',

@@ -407,7 +407,7 @@ export function renderMcpList(){
     acts.append(
       button('Discover tools',async()=>{
         try{
-          if(!await confirmToolApproval({title:'Start MCP server',scope:srv.command,args:srv.args,destructive:true}))return
+          if(ui.toolPermissions.approvalMode!=='full'&&!await confirmToolApproval({title:'Start MCP server',scope:srv.command,args:srv.args,destructive:true}))return
           const res=await invoke<{tools?:McpToolInfo[]}>('mcp_list_tools',{serverId:srv.id,approved:true})
           const list=Array.isArray(res?.tools)?res.tools:[]
           mcpDiscovered.set(srv.id,list)

@@ -268,7 +268,26 @@ fn commit(dir: &Path, state: &Value, old: &Value, verify: bool) -> Result<()> {
     atomic(
         &dir.join("index.json"),
         &serde_json::to_vec(&next).map_err(err)?,
-    )
+    )?;
+    // The index no longer names deleted chats, so remove their files too. Backups keep full copies.
+    for row in old_rows {
+        let Ok(key) = id(row) else { continue };
+        if seen.contains(&key.to_lowercase()) {
+            continue;
+        }
+        if let Ok(path) = chat_path(dir, row) {
+            for stale in [path.clone(), path.with_extension("previous")] {
+                let _ = fs::remove_file(stale);
+            }
+            let damaged = format!("{key}.damaged-");
+            for entry in fs::read_dir(dir.join("chats")).into_iter().flatten().flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&damaged) {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 pub(crate) fn migrate(dir: &Path) -> Result<Value> {
     let idx = index(dir)?;
@@ -479,6 +498,12 @@ mod tests {
         assert!(workspace_in(&dir, true).is_err());
         restore(&dir, &fixture).unwrap();
         assert_eq!(workspace_in(&dir, true).unwrap()["chats"], fixture["chats"]);
+        let mut kept = workspace_in(&dir, false).unwrap();
+        kept["chats"] = json!([kept["chats"][0].clone()]);
+        kept["revision"] = json!(5);
+        save_in(&dir, &kept).unwrap();
+        assert!(dir.join("chats/a.json").exists());
+        assert!(!dir.join("chats/b.json").exists() && !dir.join("chats/b.previous").exists());
         fs::remove_dir_all(dir).unwrap()
     }
     #[test]

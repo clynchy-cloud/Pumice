@@ -27,7 +27,7 @@ export function wireSettings(){
   maxOutput.value=String(state.maxOutput)
   maxOutput.onchange=()=>{
     if(maxOutput.value&&maxOutput.checkValidity()){
-      state.maxOutput=maxOutput.valueAsNumber
+      state.maxOutput=outputCap(maxOutput.valueAsNumber)
       save()
     }
     maxOutput.value=String(state.maxOutput)

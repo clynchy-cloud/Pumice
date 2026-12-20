@@ -8,9 +8,11 @@ $repo = $env:PUMICE_UPDATER_REPOSITORY
 $publicKey = ([string]$env:TAURI_SIGNING_PUBLIC_KEY).Trim()
 $signed = $repo -and $publicKey -and $env:TAURI_SIGNING_PRIVATE_KEY
 if ($signed) {
-    if ($repo -cnotmatch '^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$' -or $repo -cne $env:GITHUB_REPOSITORY) {
+    if ($repo -notmatch '^[a-z0-9_.-]+/[a-z0-9_.-]+$' -or $repo -ne $env:GITHUB_REPOSITORY) {
         throw 'PUMICE_UPDATER_REPOSITORY must match GITHUB_REPOSITORY.'
     }
+    # GitHub ignores case in names. Use its own spelling in the update feed.
+    $repo = $env:GITHUB_REPOSITORY
     $config = @{
         bundle = @{ createUpdaterArtifacts = $true }
         plugins = @{ updater = @{

@@ -1,0 +1,17 @@
+import{Bt as e,Ea as t,Xs as n,bi as r,bn as i,ko as a}from"../../chunks/three.module-C7mI4JXP.js";import{FullScreenQuad as o}from"../postprocessing/Pass.js";var s=class{constructor(s,c,l){this.variables=[],this.currentTextureIndex=0;let u=i,d={passThruTexture:{value:null}},f=h(`uniform sampler2D passThruTexture;
+
+void main() {
+
+	vec2 uv = gl_FragCoord.xy / resolution.xy;
+
+	gl_FragColor = texture2D( passThruTexture, uv );
+
+}
+`,d),p=new o(f);this.setDataType=function(e){return u=e,this},this.addVariable=function(e,t,n){let i={name:e,initialValueTexture:n,material:this.createShaderMaterial(t),dependencies:null,renderTargets:[],wrapS:null,wrapT:null,minFilter:r,magFilter:r};return this.variables.push(i),i},this.setVariableDependencies=function(e,t){e.dependencies=t},this.init=function(){if(l.capabilities.maxVertexTextures===0)return`No support for vertex shader textures.`;for(let e=0;e<this.variables.length;e++){let t=this.variables[e];t.renderTargets[0]=this.createRenderTarget(s,c,t.wrapS,t.wrapT,t.minFilter,t.magFilter),t.renderTargets[1]=this.createRenderTarget(s,c,t.wrapS,t.wrapT,t.minFilter,t.magFilter),this.renderTexture(t.initialValueTexture,t.renderTargets[0]),this.renderTexture(t.initialValueTexture,t.renderTargets[1]);let n=t.material,r=n.uniforms;if(t.dependencies!==null)for(let e=0;e<t.dependencies.length;e++){let i=t.dependencies[e];if(i.name!==t.name){let e=!1;for(let t=0;t<this.variables.length;t++)if(i.name===this.variables[t].name){e=!0;break}if(!e)return`Variable dependency not found. Variable=`+t.name+`, dependency=`+i.name}r[i.name]={value:null},n.fragmentShader=`
+uniform sampler2D `+i.name+`;
+`+n.fragmentShader}}return this.currentTextureIndex=0,null},this.compute=function(){let e=this.currentTextureIndex,t=+(this.currentTextureIndex===0);for(let n=0,r=this.variables.length;n<r;n++){let r=this.variables[n];if(r.dependencies!==null){let t=r.material.uniforms;for(let n=0,i=r.dependencies.length;n<i;n++){let i=r.dependencies[n];t[i.name].value=i.renderTargets[e].texture}}this.doRenderTarget(r.material,r.renderTargets[t])}this.currentTextureIndex=t},this.getCurrentRenderTarget=function(e){return e.renderTargets[this.currentTextureIndex]},this.getAlternateRenderTarget=function(e){return e.renderTargets[+(this.currentTextureIndex===0)]},this.dispose=function(){p.dispose();let e=this.variables;for(let t=0;t<e.length;t++){let n=e[t];n.initialValueTexture&&n.initialValueTexture.dispose();let r=n.renderTargets;for(let e=0;e<r.length;e++)r[e].dispose();n.material.dispose()}};function m(e){e.defines.resolution=`vec2( `+s.toFixed(1)+`, `+c.toFixed(1)+` )`}this.addResolutionDefine=m;function h(e,t){t||={};let n=new a({name:`GPUComputationShader`,uniforms:t,vertexShader:`void main()	{
+
+	gl_Position = vec4( position, 1.0 );
+
+}
+`,fragmentShader:e});return m(n),n}this.createShaderMaterial=h,this.createRenderTarget=function(e,r,i,a,o,l){return e||=s,r||=c,i||=1001,a||=1001,o||=1003,l||=1003,new n(e,r,{wrapS:i,wrapT:a,minFilter:o,magFilter:l,format:t,type:u,depthBuffer:!1})},this.createTexture=function(){let n=new Float32Array(s*c*4),r=new e(n,s,c,t,i);return r.needsUpdate=!0,r},this.renderTexture=function(e,t){d.passThruTexture.value=e,this.doRenderTarget(f,t),d.passThruTexture.value=null},this.doRenderTarget=function(e,t){let n=l.getRenderTarget(),r=l.xr.enabled,i=l.shadowMap.autoUpdate;l.xr.enabled=!1,l.shadowMap.autoUpdate=!1,p.material=e,l.setRenderTarget(t),p.render(l),p.material=f,l.xr.enabled=r,l.shadowMap.autoUpdate=i,l.setRenderTarget(n)}}};export{s as GPUComputationRenderer};

@@ -102,7 +102,7 @@
   <div role="group" aria-labelledby="approvalTitle">
     <button data-policy-mode="ask" aria-pressed="false"><span data-icon="hand"></span><span>Ask for approval<small>Confirm every tool call, including file reads.</small></span></button>
     <button data-policy-mode="auto" aria-pressed="true"><span data-icon="code"></span><span>Approve for me<small>Run allowed workspace reads. Ask before web requests.</small></span></button>
-    <button data-policy-mode="full" aria-pressed="false"><span data-icon="shield"></span><span>Full access<small>Run workspace reads and web requests set to Always allow.</small></span></button>
+    <button data-policy-mode="full" aria-pressed="false"><span data-icon="shield"></span><span>Full access<small>Run every tool set to Always allow without asking, including file changes, commands and MCP tools.</small></span></button>
   </div>
   <p id="approvalNote">Disabled tools and Ask first still apply. File changes, Python and MCP always require confirmation.</p>
 </div>
@@ -248,7 +248,7 @@
     </div>
     <div class="settingsPage" id="pageGeneration" role="tabpanel" aria-labelledby="tabGeneration" hidden>
   <h2>Sampling</h2>
-  <label>Max output<input id="maxOutput" type="number" min="1" max="32768" step="1"></label>
+  <label>Max output<input id="maxOutput" type="number" min="1" step="1"></label>
   <label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.01"></label>
   <label>Top P<input id="topP" type="number" min="0" max="1" step="0.01"></label>
   <label>Top K<input id="topK" type="number" min="0" max="1000" step="1"></label>

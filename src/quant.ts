@@ -30,7 +30,7 @@ export const fits:Record<Fit,[string,string]>={
   gpu:['Fits GPU','The whole model should fit in your graphics card’s memory, which is the fastest way to run it. '+room],
   hybrid:['Hybrid GPU + RAM','Too big for the graphics card alone, so part of it runs from normal memory. It works, but replies are slower. '+room+' A quarter of your RAM is left for Windows.'],
   large:['Too Large','Needs more than your graphics card and free RAM can hold together. Pick a smaller file. '+room],
-  unknown:['Fit unknown','Pumice could not read your graphics card’s memory. Only NVIDIA cards report it here.']
+  unknown:['Fit unknown','Pumice could not read your graphics card’s memory.']
 }
 const guess=' This is an estimate for a version at about 4 bits per weight, and real speed depends on your engine. Open the model to check each file.'
 export type Speed='fast'|'good'|'slow'|'large'|'unknown'

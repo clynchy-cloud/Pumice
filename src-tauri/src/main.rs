@@ -22,6 +22,7 @@ mod scan;
 #[cfg(windows)]
 mod strata_weights;
 mod preview;
+mod three_files;
 mod recovery;
 mod speech;
 mod storage;
@@ -45,11 +46,17 @@ fn backups() -> &'static Path {
     &PATH
 }
 static LOCK: Mutex<()> = Mutex::new(());
-// A portable.txt beside the exe keeps every file in that folder.
+// A portable.txt beside the exe keeps every file in that folder. So does a data folder,
+// except the default one, which sits beside the exe in a normal installation.
+fn portable_data(dir: &Path, default: &Path) -> Option<PathBuf> {
+    let data = dir.join("data");
+    let installed = || matches!((data.canonicalize(), default.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    (dir.join("portable.txt").is_file() || (data.is_dir() && !installed())).then_some(data)
+}
 static PORTABLE: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     let dir = std::env::current_exe().ok()?.parent()?.to_owned();
-    if dir.join("portable.txt").is_file() || dir.join("data").is_dir() {
-        return Some(dir.join("data"));
+    if let Some(data) = portable_data(&dir, &DEFAULT_DATA) {
+        return Some(data);
     }
     let project = dir.ancestors().nth(3)?;
     (project.join("src-tauri/Cargo.toml").is_file() && project.join("data").is_dir())
@@ -62,23 +69,23 @@ fn portable_id() -> Option<String> {
     PORTABLE.as_deref()?.hash(&mut hash);
     Some(format!("portable-{:x}", hash.finish()))
 }
-fn data() -> &'static Path {
-    static DEFAULT: LazyLock<PathBuf> = LazyLock::new(|| {
-        if cfg!(test) {
-            return std::env::temp_dir().join(format!("pumice-test-{}", std::process::id()));
-        }
-        std::env::var_os("LOCALAPPDATA")
-            .or_else(|| std::env::var_os("XDG_DATA_HOME"))
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|v| PathBuf::from(v).join(".local/share")))
-            .expect("No user data directory")
-            .join("Pumice")
-            .join("data")
-    });
+static DEFAULT_DATA: LazyLock<PathBuf> = LazyLock::new(|| {
     if cfg!(test) {
-        return &DEFAULT;
+        return std::env::temp_dir().join(format!("pumice-test-{}", std::process::id()));
     }
-    PORTABLE.as_deref().unwrap_or(&DEFAULT)
+    std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|v| PathBuf::from(v).join(".local/share")))
+        .expect("No user data directory")
+        .join("Pumice")
+        .join("data")
+});
+fn data() -> &'static Path {
+    if cfg!(test) {
+        return &DEFAULT_DATA;
+    }
+    PORTABLE.as_deref().unwrap_or(&DEFAULT_DATA)
 }
 
 fn utc_stamps() -> (String, String) {
@@ -555,6 +562,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn installed_copies_are_not_portable() {
+        let dir = std::env::temp_dir().join(format!("pumice-portable-test-{}", std::process::id()));
+        let (app, other) = (dir.join("Pumice"), dir.join("Other"));
+        let default = app.join("data");
+        for path in [&default, &other] {
+            fs::create_dir_all(path).unwrap();
+        }
+        // The installer's folder also holds the default data folder.
+        assert_eq!(portable_data(&app, &default), None);
+        assert_eq!(portable_data(&other, &default), None);
+        fs::create_dir(other.join("data")).unwrap();
+        assert_eq!(portable_data(&other, &default), Some(other.join("data")));
+        fs::write(app.join("portable.txt"), "").unwrap();
+        assert_eq!(portable_data(&app, &default), Some(default.clone()));
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn workspace_and_backup() {
         let dir = std::env::temp_dir().join(format!("pumice-backup-test-{}", std::process::id()));

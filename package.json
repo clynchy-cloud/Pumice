@@ -2,7 +2,7 @@
   "name": "pumice",
   "private": true,
   "version": "0.1.0",
-  "repository": "github:clynchy-cloud/pumice",
+  "repository": "github:clynchy-cloud/Pumice",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
@@ -25,6 +25,7 @@
     "@tauri-apps/cli": "^2",
     "@types/markdown-it": "^14.2.0",
     "jsdom": "^31.3.0",
+    "three": "^0.187.0",
     "typescript": "^5.9",
     "vite": "^8"
   }

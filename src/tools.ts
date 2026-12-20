@@ -63,9 +63,11 @@ export function evaluatePermission(
   const mcp=key==='mcp_read'||key==='mcp_write'
   const mode=(mcp?server?.permissions?.[key]:undefined)??perms[key]??'ask'
   if(mode==='disabled'||(perms.readOnly&&isDestructiveTool(key)))return 'blocked'
-  if(mode!=='allow'||destructive||isDestructiveTool(key)||mcp)return 'approve'
+  if(mode!=='allow')return 'approve'
   const policy=perms.approvalMode??'auto'
-  if(policy==='ask'||(policy==='auto'&&(key==='web_search'||key==='web_fetch')))return 'approve'
+  // Full access runs every tool set to Always allow without asking, MCP and commands included.
+  if(policy==='full')return 'run'
+  if(destructive||isDestructiveTool(key)||mcp||policy==='ask'||(policy==='auto'&&(key==='web_search'||key==='web_fetch')))return 'approve'
   return 'run'
 }
 

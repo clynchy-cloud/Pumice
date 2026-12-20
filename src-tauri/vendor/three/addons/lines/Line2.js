@@ -1,0 +1,1 @@
+import{LineSegments2 as e}from"./LineSegments2.js";import{LineGeometry as t}from"./LineGeometry.js";import{LineMaterial as n}from"./LineMaterial.js";var r=class extends e{constructor(e=new t,r=new n({color:Math.random()*0xffffff})){super(e,r),this.isLine2=!0,this.type=`Line2`}};export{r as Line2};

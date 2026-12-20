@@ -3,7 +3,7 @@ name = "pumice"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/clynchy-cloud/pumice"
+repository = "https://github.com/clynchy-cloud/Pumice"
 publish = false
 
 [build-dependencies]

@@ -16,6 +16,8 @@ See [the license inventory](src-tauri/THIRD_PARTY_LICENSES.txt) in the source tr
 
 Unmodified Mozilla Public License components include cssparser, cssparser-macros, dtoa-short, option-ext and selectors. Obtain corresponding source from the version-specific crates.io download links in the inventory. See [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). The distribution uses the system [WebView2 runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
 
+The preview includes a minified copy of [three.js](https://threejs.org) 0.187.0 and some of its add-ons, under the MIT License. Its license text is in the inventory.
+
 Pumice can download llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata from their official GitHub releases when you ask it to. Each is under the MIT License and belongs to its authors. License files in those downloads stay in the engine folder, and Pumice links to each license on GitHub.
 
 No weights, inference engines, GPU runtime packages or development kits are distributed. Obtain these separately under their respective terms. Recheck the inventory when dependencies or installer tools change.

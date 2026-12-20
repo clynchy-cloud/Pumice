@@ -215,7 +215,7 @@ fn suits(id: &str, gpu: &Gpu) -> &'static str {
     };
     if good { "yes" } else { "no" }
 }
-fn gpu() -> &'static Gpu {
+pub fn gpu() -> &'static Gpu {
     static FOUND: OnceLock<Gpu> = OnceLock::new();
     FOUND.get_or_init(|| {
         engine::graphics().unwrap_or(Gpu {

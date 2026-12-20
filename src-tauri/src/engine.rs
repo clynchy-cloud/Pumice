@@ -397,7 +397,8 @@ pub fn uninstall_entry(app: &str) -> Option<(std::path::PathBuf, Option<String>)
     Some((text("InstallLocation")?.into(), text("DisplayVersion")))
 }
 pub fn capacity() -> (u64, u64) {
-    let gpu = total().unwrap_or(0) * MIB;
+    // NVML covers NVIDIA only. Windows reports the size of other cards.
+    let gpu = total().unwrap_or_else(|| crate::engine_installer::gpu().vram) * MIB;
     // GlobalMemoryStatusEx writes a structure of the supplied size.
     let ram = unsafe {
         let mut info: MEMORYSTATUSEX = mem::zeroed();

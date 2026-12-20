@@ -152,13 +152,15 @@ fn authorize(perms: &Value, key: &str, server: &Value, approved: bool) -> Result
     if mode == "disabled" {
         return Err(format!("Tool '{key}' is disabled in permissions."));
     }
-    // MCP starts an external process. Keep its explicit approval even under allow.
+    // Outside Full access, MCP keeps its explicit approval even under allow, because it starts an external process.
     let ask = match perms["approvalMode"].as_str() {
         Some("full") => false,
         Some("auto") => matches!(key, "web_fetch" | "web_search"),
         _ => true,
     };
-    if (ask || mode == "ask" || destructive || key == "mcp_read") && !approved {
+    // Full access runs a tool set to Always allow without asking, MCP included.
+    let full = perms["approvalMode"] == "full" && mode == "allow";
+    if !full && (ask || mode == "ask" || destructive || key == "mcp_read") && !approved {
         return Err(format!("Explicit approval required for '{key}'."));
     }
     Ok(())
@@ -1270,6 +1272,19 @@ mod tests {
                 authorize(&p, key, &Value::Null, true).unwrap();
             }
         }
+        let mut allowed = permissions_get_in(&base);
+        for key in ["fs_write", "run_command", "mcp_write"] {
+            allowed[key] = json!("allow");
+        }
+        allowed["approvalMode"] = json!("auto");
+        assert!(authorize(&allowed, "fs_write", &Value::Null, false).is_err());
+        allowed["approvalMode"] = json!("full");
+        authorize(&allowed, "fs_write", &Value::Null, false).unwrap();
+        authorize(&allowed, "run_command", &Value::Null, false).unwrap();
+        authorize(&allowed, "mcp_write", &Value::Null, false).unwrap();
+        assert!(authorize(&allowed, "fs_delete", &Value::Null, false).is_err());
+        allowed["readOnly"] = json!(true);
+        assert!(authorize(&allowed, "fs_write", &Value::Null, false).is_err());
         assert!(permissions_save_in(&base, &json!({"approvalMode":"allow"})).is_err());
         fs::remove_dir_all(base).unwrap();
     }
