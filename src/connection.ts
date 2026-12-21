@@ -220,26 +220,78 @@ function wireTuning(info:Connection){
           sync()
           return sync
         }
+        // Recommended clears the setting so the engine or profile decides. Presets cover common values, and the box takes any other.
+        const pick=(key:string,title:string,help:string,range:[number,number],presets:[string,number][],unit='')=>{
+          section(title)
+          const grid=document.createElement('div')
+          grid.className='choiceGrid'
+          grid.setAttribute('role','group')
+          grid.setAttribute('aria-label',title)
+          row.append(grid)
+          const line=document.createElement('label')
+          const input=document.createElement('input')
+          input.type='number'
+          input.dataset.tune=key
+          input.min=String(range[0])
+          input.max=String(range[1])
+          input.placeholder='Any value'
+          input.value=String(profile[key]??'')
+          input.oninvalid=()=>{panel.open=true;row.open=true}
+          explainText(input,help)
+          const pressed=()=>{
+            for(const btn of grid.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===String(profile[key]??'')))
+          }
+          for(const [label,value] of [['Recommended',NaN] as [string,number],...presets]){
+            const btn=document.createElement('button')
+            btn.type='button'
+            btn.value=Number.isNaN(value)?'':String(value)
+            btn.textContent=label
+            explainText(btn,Number.isNaN(value)?'Use the value the engine or profile picks for this model.':help)
+            btn.onclick=()=>{
+              if(Number.isNaN(value))delete profile[key]
+              else profile[key]=value
+              input.value=String(profile[key]??'')
+              update()
+              pressed()
+            }
+            grid.append(btn)
+          }
+          input.oninput=()=>{
+            if(input.value)profile[key]=Number(input.value)
+            else delete profile[key]
+            update()
+            pressed()
+          }
+          line.append(unit?`Custom (${unit})`:'Custom',input)
+          row.append(line)
+          pressed()
+          return {input,grid}
+        }
+        const K=(n:number):[string,number]=>[`${n/1024}K`,n]
+        const contexts=[K(8192),K(16384),K(32768),K(65536),K(131072)]
         if(kind==='llamaTuning'){
-          section('Multi-token prediction')
-          control('draft','MTP draft tokens','Only for models with built-in MTP heads. Try 3 tokens. Leave blank to disable.',[1,16],'Off')
+          pick('draft','MTP draft tokens','Only for models with built-in MTP heads. Recommended leaves it off. Try 3 on supported models.',[1,16],[['2',2],['3',3],['4',4]])
           const note=document.createElement('small')
-          note.textContent='Requires built-in MTP weights. Start with 3. Unsupported models may fail to load.'
+          note.textContent='Requires built-in MTP weights. Unsupported models may fail to load.'
           row.append(note)
           section('Mixture of experts')
           const all=control('allExperts','All experts on CPU','Moves all expert weights to system RAM. Saves VRAM but may slow decoding.')
-          const experts=control('experts','First layers on CPU','Move expert weights for the first N layers to RAM. Only affects MoE models.',[1,1024])
-          experts.disabled=all.checked
-          all.onchange=()=>{
-            experts.disabled=all.checked
-            if(all.checked){experts.value='';delete profile.experts;update()}
+          const experts=pick('experts','Expert layers on CPU','Move expert weights for the first N layers to RAM. Only affects MoE models.',[1,1024],[['8',8],['16',16],['24',24],['32',32]])
+          const lock=()=>{
+            experts.input.disabled=all.checked
+            for(const btn of experts.grid.querySelectorAll('button'))btn.disabled=all.checked
           }
-          section('Memory and compute')
-          control('context','Context tokens','Longer contexts use more memory. Start with 16384.',[256,16777216],'Default')
-          control('layers','GPU layers','Limit how many layers use VRAM. Use 0 for CPU only or leave blank for automatic placement.',[0,1024])
-          control('threads','CPU threads','Threads for decoding. Leave blank for automatic selection.',[1,512])
+          lock()
+          all.onchange=()=>{
+            lock()
+            if(all.checked){experts.input.value='';delete profile.experts;update()}
+          }
+          pick('context','Context tokens','Longer contexts use more memory. Recommended uses Pumice\'s default context.',[256,16777216],contexts)
+          pick('layers','GPU layers','How many layers use VRAM. Recommended places them automatically.',[0,1024],[['CPU only',0]])
+          pick('threads','CPU threads','Threads for decoding. Recommended picks automatically.',[1,512],[['4',4],['8',8],['16',16]])
+          section('Other')
           const flash=control('flash','Force Flash Attention','Use supported hardware to reduce attention memory. Leave off for automatic selection.')
-          const sync=choices('cache','KV cache precision',[['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q5_1','Q5_1','Smaller than Q8 with little quality loss. Enables Flash Attention.'],['q5_0','Q5','Slightly smaller than Q5_1. Enables Flash Attention.'],['q4_1','Q4_1','Slightly more accurate than Q4. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']],
+          const sync=choices('cache','KV cache precision',[['','Recommended','Let llama.cpp choose. Best for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q5_1','Q5_1','Smaller than Q8 with little quality loss. Enables Flash Attention.'],['q5_0','Q5','Slightly smaller than Q5_1. Enables Flash Attention.'],['q4_1','Q4_1','Slightly more accurate than Q4. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']],
             value=>{if(value){profile.flash=true;flash.checked=true}})
           flash.onchange=()=>{if(!flash.checked){delete profile.cache;update();sync()}}
         }else{
@@ -249,18 +301,18 @@ function wireTuning(info:Connection){
             ?'Applied to a copy of this Strata profile when Pumice starts it. Strata\'s own profile is not changed.'
             :'Applied to a copy of the Basalt config when Pumice starts the model. Your basalt_config.json is not changed.'
           row.append(note)
-          section('Memory and context')
-          control('context','Context tokens','The longest conversation the model can hold. Longer contexts use more memory for the KV cache.',[256,16777216],'Default')
-          control('vramReserve','VRAM to keep free (MiB)','Graphics memory the engine leaves unused, for other apps and its own working space. Raise it if loading runs out of memory.',[0,262144])
-          if(strata)control('ramKeep','RAM to keep free (GiB)','System memory Strata leaves for the rest of your PC.',[0,4096])
-          else control('ramReserve','RAM to keep free (MiB)','System memory Basalt leaves for the rest of your PC. 0 keeps none and turns off its memory guard.',[0,4194304])
-          choices('kv','KV cache',[['','Engine default','Use the profile\'s or engine\'s own setting.'],['int8','int8','About half the memory of fp16. Recommended for Qwen4-35B-A3B.'],['nvfp4','nvfp4','4-bit, about half of int8\'s memory.'],['k8v4','k8v4','8-bit keys and 4-bit values.'],['k8v5','k8v5','8-bit keys and 5-bit values.'],['fp16','fp16','Full precision. Uses the most memory.'],['fp8','fp8','8-bit floating point, for models that support it.']])
+          pick('context','Context tokens','The longest conversation the model can hold. Longer contexts use more memory for the KV cache.',[256,16777216],contexts)
+          pick('vramReserve','VRAM to keep free','Graphics memory the engine leaves unused, for other apps and its own working space. Raise it if loading runs out of memory.',[0,262144],[['512 MB',512],['1 GB',1024],['2 GB',2048],['4 GB',4096]],'MiB')
+          if(strata)pick('ramKeep','RAM to keep free','System memory Strata leaves for the rest of your PC.',[0,4096],[['2 GB',2],['4 GB',4],['8 GB',8]],'GiB')
+          else pick('ramReserve','RAM to keep free','System memory Basalt leaves for the rest of your PC. 0 keeps none and turns off its memory guard.',[0,4194304],[['2 GB',2048],['4 GB',4096],['8 GB',8192]],'MiB')
+          choices('kv','KV cache',[['','Recommended','Use the value the engine or profile picks for this model.'],['int8','int8','About half the memory of fp16. Recommended for Qwen4-35B-A3B.'],['nvfp4','nvfp4','4-bit, about half of int8\'s memory.'],['k8v4','k8v4','8-bit keys and 4-bit values.'],['k8v5','k8v5','8-bit keys and 5-bit values.'],['fp16','fp16','Full precision. Uses the most memory.'],['fp8','fp8','8-bit floating point, for models that support it.']])
           const kvNote=document.createElement('small')
-          kvNote.textContent='Not every model accepts every type. If loading fails, the engine log names the types this model accepts.'
+          kvNote.textContent=strata
+            ?'Not every model accepts every type. If loading fails, choose Recommended or check the engine log.'
+            :'Not every model accepts every type. If loading fails, the engine log names the types this model accepts.'
           row.append(kvNote)
-          section('Speculative decoding')
-          control('spec','Draft tokens per step','How many drafted tokens the model checks at once. 0 or 1 turns drafting off.',[0,16],'Default')
-          if(!strata)choices('drafter','Drafter',[['','Engine default','Use the config\'s own drafter.'],['mtp','MTP','The model\'s built-in multi-token prediction heads.'],['dflash2','DFlash 2','A block drafter, for packs that include one.'],['dmtp','MTP + DFlash 2','MTP drafts the first token and DFlash 2 the rest. Not with a layer split.']])
+          pick('spec','Draft tokens per step','How many drafted tokens the model checks at once. Off turns drafting off.',[0,16],[['Off',0],['2',2],['4',4],['8',8]])
+          if(!strata)choices('drafter','Drafter',[['','Recommended','Use the config\'s own drafter.'],['mtp','MTP','The model\'s built-in multi-token prediction heads.'],['dflash2','DFlash 2','A block drafter, for packs that include one.'],['dmtp','MTP + DFlash 2','MTP drafts the first token and DFlash 2 the rest. Not with a layer split.']])
         }
         const reset=document.createElement('button')
         reset.type='button'

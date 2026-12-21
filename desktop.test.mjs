@@ -1064,7 +1064,7 @@ for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/]
   w.close()
 }
 
-// Managed llama.cpp tuning stays per model and resets without touching other profiles.
+// Managed llama.cpp settings stay per model and resets without touching other profiles.
 {
   const app=await boot(base,{
     connection_info:()=>({kind:'managed',llamaTuning:{'b.gguf':{threads:4}}}),
@@ -1121,12 +1121,16 @@ for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/]
     field(k).value=String(v)
     field(k).dispatchEvent(new w.Event('input'))
   }
+  click('#tuningModels [aria-label="Context tokens"] button[value="32768"]')
+  assert.equal(field('context').value,'32768')
+  click('#tuningModels [aria-label="VRAM to keep free"] button[value="2048"]')
+  click('#tuningModels [aria-label="VRAM to keep free"] button[value=""]')
   click('#tuningModels button[value=nvfp4]')
   click('#tuningModels button[value=dflash2]')
   click('#saveConnection')
   await wait(15)
   const sent=app.sent('configure').at(-1).config
-  assert.deepEqual(sent.basaltTuning,{'qwen.basalt':{context:65536,spec:4,kv:'nvfp4',drafter:'dflash2'}})
+  assert.deepEqual(sent.basaltTuning,{'qwen.basalt':{context:32768,spec:4,kv:'nvfp4',drafter:'dflash2'}})
   assert.deepEqual(sent.strataTuning,{'launch/q.json':{ramKeep:5}})
   assert.deepEqual(sent.llamaTuning,{})
   app.w.close()

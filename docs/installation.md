@@ -73,7 +73,7 @@ Managed engines share port 8080. Closing Pumice with a model loaded lets you unl
 | --- | --- |
 | Blank window or startup failure | Check WebView2. For portable copies, extract all files before launching and confirm the directory is writable. |
 | No models listed | Use **Rescan** after adding or moving files. Check **Advanced paths** and ensure every shard of a split model is present. |
-| A model fails to load | Reset model tuning, reduce context or try a smaller quantization. For a missing DLL, check the engine's runtime requirements and the local `data\engine.log`. |
+| A model fails to load | Select **Reset model settings** in **Settings › Engine › Model settings**, reduce context or try a smaller quantization. For a missing DLL, check the engine's runtime requirements and the local `data\engine.log`. |
 | Port 8080 is busy | Identify the server. Connect to it if intended, or close it through its own controls before switching engines. |
 | A reply says “saved” but the file is unchanged | Choose the correct workspace and enable **Agent**. Check **Tools & MCP › Perms**, the read-only lock and each approval. Look for a successful write card and **Verified on disk**. A text reply alone does not change a file. |
 | GPU memory stays in use | Check the tray. Reopen Pumice and select **Free GPU**. External servers may need to be stopped separately. |

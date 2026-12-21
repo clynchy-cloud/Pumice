@@ -32,7 +32,7 @@ An install is unpacked into a temporary folder and replaces the old version only
 
 ## Model settings
 
-In **Settings › Engine › Model settings**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Use **Reset model settings** to clear its overrides. Every engine Pumice can install has settings here.
+In **Settings › Engine › Model settings**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Each setting starts on **Recommended**, which leaves the choice to the engine. Pick a preset or type any value in **Custom**. Use **Reset model settings** to put everything back on Recommended. Every engine Pumice can install has settings here.
 
 ### llama.cpp
 
@@ -54,13 +54,13 @@ These engines keep their settings in their own files: `basalt_config.json` in th
 | Setting | Basalt | Strata | What it does |
 | --- | --- | --- | --- |
 | Context tokens | `max-context` | `--max-context` | The longest conversation the model can hold. |
-| KV cache | `kv` | `--kv` | `int8`, `nvfp4`, `k8v4`, `k8v5`, `fp16` or `fp8`. Each model accepts only some of these. If loading fails, the engine log names the accepted types. |
+| KV cache | `kv` | `--kv` | `int8`, `nvfp4`, `k8v4`, `k8v5`, `fp16` or `fp8`. Each model accepts only some of these. If loading fails, check the engine log. Basalt names the types the model accepts. |
 | Draft tokens per step | `spec` | `--spec` | How many drafted tokens are checked at once. 0 or 1 turns drafting off. |
 | Drafter | `drafter` | none | `mtp`, `dflash2` or `dmtp`, for packs that include them. |
 | VRAM to keep free | `vram-reserve-mib` | `--vram-reserve-mib` | Graphics memory left unused, in MiB. |
 | RAM to keep free | `ram-reserve-mib` (MiB) | `--ram-keep-gib` (GiB) | System memory left for the rest of the PC. |
 
-Basalt-Ada's `basalt config check` accepted a config with every setting applied, and Strata's `serve --plan` showed the changed values in its launch with every other flag unchanged. Neither engine has been started with custom settings from Pumice yet, and Basalt-Ampere and upstream Basalt were not checked.
+Basalt-Ada's `basalt config check` accepted a config with every setting applied, and Strata's `serve --plan` showed a changed context size and KV cache type in its launch, with every other flag unchanged. Neither engine has been started with custom settings from Pumice yet, and Basalt-Ampere and upstream Basalt were not checked.
 
 ## Memory readings
 

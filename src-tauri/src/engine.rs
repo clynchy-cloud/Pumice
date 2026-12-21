@@ -551,7 +551,7 @@ fn llama_context(context: &Value) -> u64 {
 fn check_tuning(args: &[String], help: &str) -> Result<(), String> {
     for arg in args.iter().filter(|s| s.starts_with("--") || *s == "draft-mtp") {
         if !help.split(|c: char| c.is_whitespace() || ",[]|".contains(c)).any(|s| s == arg) {
-            return Err(format!("Cannot confirm {arg} in this llama.cpp build. Update llama.cpp or reset model tuning in Settings > Engine."));
+            return Err(format!("Cannot confirm {arg} in this llama.cpp build. Update llama.cpp or reset this model's settings in Settings > Engine > Model settings."));
         }
     }
     Ok(())
