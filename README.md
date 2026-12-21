@@ -120,18 +120,18 @@ The Basalt engines use their own `.basalt` model files, not GGUF. [Full test res
 
 **Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
 
-It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. Pumice has no update feed yet, so check GitHub Releases for new versions. If you connect to a server on another machine, that server receives what you send it.
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. From v0.1.4, **Check now** in Settings looks for a new release on GitHub, and Pumice installs it only if it carries the project's signature. Turn on **Check for updates** to check at startup, at most once a day. Earlier versions can't update themselves, so download v0.1.4 once. If you connect to a server on another machine, that server receives what you send it.
 
 **The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
 <details>
 <summary><strong>Download sizes and memory use</strong></summary>
 
-| Windows x64 · v0.1.2 | Size |
+| Windows x64 · v0.1.4 | Size |
 | --- | ---: |
-| Installer | 4.11 MB |
+| Installer | 4.12 MB |
 | Portable ZIP | 3.80 MB |
-| `pumice.exe` alone | 7.76 MB |
+| `pumice.exe` alone | 7.77 MB |
 
 With the window open and no model loaded, Pumice used about 119 MB of RAM. That includes the WebView2 processes that draw the window. Engines and models use their own memory, and the WebView2 runtime is not part of the download. [How these were measured](docs/benchmarks.md)
 
