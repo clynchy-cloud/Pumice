@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+See [release notes](docs/releases/v0.1.4.md).
+
+- **Settings › Engine › Model settings** now covers every engine Pumice can install, not just llama.cpp. For Basalt, Basalt-Ada, Basalt-Ampere and Strata models you can set context size, KV cache type, speculative drafting and how much VRAM and RAM to keep free. Pumice applies them to a copy when it starts the model, so the engine's own config files stay unchanged.
+
 ## 0.1.3
 
 See [release notes](docs/releases/v0.1.3.md).

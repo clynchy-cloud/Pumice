@@ -557,6 +557,11 @@ fn check_tuning(args: &[String], help: &str) -> Result<(), String> {
     Ok(())
 }
 
+// The saved per-model settings for one engine, or none.
+fn tuning_for(engine: &str, file: &str) -> Value {
+    let config = read_json(&data().join("connections.json")).unwrap_or_default();
+    config[engine].get(file).cloned().unwrap_or_else(|| json!({}))
+}
 fn command(file: &str) -> Result<Command, String> {
     let port = u64::from(crate::connection::port());
     let (model, scanned) = if file.starts_with("scan/") {
@@ -596,10 +601,10 @@ fn command(file: &str) -> Result<Command, String> {
         return Ok(cmd);
     }
     if model["engine"] == "Strata" {
-        let profile = required("profiles")?.join(file);
-        let data = read_json(&profile).ok_or("Unreadable Strata profile")?;
-        if data["port"].as_u64().unwrap_or(port) != port
-            || data["host"]
+        let mut profile = required("profiles")?.join(file);
+        let mut launch = read_json(&profile).ok_or("Unreadable Strata profile")?;
+        if launch["port"].as_u64().unwrap_or(port) != port
+            || launch["host"]
                 .as_str()
                 .is_some_and(|h| h != "127.0.0.1" && h != "localhost")
         {
@@ -607,6 +612,20 @@ fn command(file: &str) -> Result<Command, String> {
         }
         if file.contains(['%', '!', '"', '&', '|', '^', '<', '>', '\r', '\n']) {
             return Err("Unsupported profile filename".into());
+        }
+        // Settings go into a copy, so Strata's own profile stays as Strata wrote it.
+        let tuning = crate::connection::engine_tuning(&tuning_for("strataTuning", file), true)?;
+        if !tuning.is_empty() {
+            let args = launch["args"].as_array_mut().ok_or("This Strata profile has no launch arguments")?;
+            for (flag, value) in tuning {
+                let (flag, value) = (format!("--{flag}"), json!(value.as_str().map_or_else(|| value.to_string(), String::from)));
+                match args.iter().position(|a| a == flag.as_str()) {
+                    Some(i) if i + 1 < args.len() => args[i + 1] = value,
+                    _ => args.extend([json!(flag), value]),
+                }
+            }
+            profile = data().join("selected-strata.json");
+            fs::write(&profile, launch.to_string()).map_err(|e| e.to_string())?;
         }
         let launcher = required("strata")?;
         let dir = required("strataData")?;
@@ -659,11 +678,15 @@ fn command(file: &str) -> Result<Command, String> {
                 .is_some_and(|s| Path::new(s).file_name() == weights.file_name())
         })
     });
-    if chosen.is_none() || rows.unwrap().len() != 1 {
+    let tuning = crate::connection::engine_tuning(&tuning_for("basaltTuning", file), false)?;
+    if chosen.is_none() || rows.unwrap().len() != 1 || !tuning.is_empty() {
         let mut row = chosen
             .cloned()
             .unwrap_or_else(|| json!({"max-context":131072}));
         row["model"] = json!(weights);
+        for (flag, value) in tuning {
+            row[flag] = value;
+        }
         config["models"] = json!([row]);
         // The copy lives in another folder, so relative paths need their original base.
         for section in ["/server", "/engine", "/models/0"] {

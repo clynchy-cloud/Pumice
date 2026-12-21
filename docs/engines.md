@@ -30,9 +30,13 @@ llama.cpp keeps its Windows files in a build release that the latest release poi
 
 An install is unpacked into a temporary folder and replaces the old version only after the engine starts, apart from the Basalt-Ampere case above. Cancelling or failing leaves the old version in place. **Uninstall** deletes the managed copy. Remove Strata through Windows Settings, because its own installer manages it.
 
-## Tuning a local GGUF
+## Model settings
 
-In **Settings › Engine › Advanced llama.cpp tuning**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Use **Reset model tuning** to clear its overrides. Pumice launches managed llama.cpp with one slot and a default context of 16,384 tokens unless configured otherwise.
+In **Settings › Engine › Model settings**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Use **Reset model settings** to clear its overrides. Every engine Pumice can install has settings here.
+
+### llama.cpp
+
+ Pumice launches managed llama.cpp with one slot and a default context of 16,384 tokens unless configured otherwise.
 
 | Setting | What to try |
 | --- | --- |
@@ -42,6 +46,21 @@ In **Settings › Engine › Advanced llama.cpp tuning**, choose a model, change
 | GPU layers and CPU threads | Leave blank for automatic selection. Set GPU layers to 0 for CPU inference. |
 
 The installed server accepted the tuning flags in a command-line check. Model-specific speedups and compatibility remain unverified. For other launch flags, start your own server and connect over HTTP.
+
+### Basalt, Basalt-Ada, Basalt-Ampere and Strata
+
+These engines keep their settings in their own files: `basalt_config.json` in the Basalt model folder, and a launch profile per model for Strata. Pumice never edits those files. When it starts a model with custom settings, it writes a copy with your settings applied (`selected-basalt.json` or `selected-strata.json` in the data folder) and starts the engine from that copy.
+
+| Setting | Basalt | Strata | What it does |
+| --- | --- | --- | --- |
+| Context tokens | `max-context` | `--max-context` | The longest conversation the model can hold. |
+| KV cache | `kv` | `--kv` | `int8`, `nvfp4`, `k8v4`, `k8v5`, `fp16` or `fp8`. Each model accepts only some of these. If loading fails, the engine log names the accepted types. |
+| Draft tokens per step | `spec` | `--spec` | How many drafted tokens are checked at once. 0 or 1 turns drafting off. |
+| Drafter | `drafter` | none | `mtp`, `dflash2` or `dmtp`, for packs that include them. |
+| VRAM to keep free | `vram-reserve-mib` | `--vram-reserve-mib` | Graphics memory left unused, in MiB. |
+| RAM to keep free | `ram-reserve-mib` (MiB) | `--ram-keep-gib` (GiB) | System memory left for the rest of the PC. |
+
+Basalt-Ada's `basalt config check` accepted a config with every setting applied, and Strata's `serve --plan` showed the changed values in its launch with every other flag unchanged. Neither engine has been started with custom settings from Pumice yet, and Basalt-Ampere and upstream Basalt were not checked.
 
 ## Memory readings
 

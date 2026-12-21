@@ -11,7 +11,7 @@ let pc:Machine|null=null
 void speedInputs().then(m=>pc=m)
 let rows:Row[]=[]
 export function tunableModels(){
-  return rows.map(r=>r.model).filter(m=>m.engine==='llama.cpp'&&!problem(m)&&!/^(attached|endpoint)\//.test(m.file))
+  return rows.map(r=>r.model).filter(m=>/^(llama\.cpp|Strata|Basalt.*)$/.test(m.engine)&&!problem(m)&&!/^(attached|endpoint)\//.test(m.file))
 }
 let visible:Row[]=[]
 let cursor=-1

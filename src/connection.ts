@@ -8,7 +8,7 @@ import {modelLabel} from './protocol'
 import {welcomeIfNew} from './engines'
 
 type Profile=Record<string,number|string|boolean>
-type Connection={llamaTuning?:Record<string,Profile>,kind:string,url:string,first?:boolean,backup?:string,gguf?:string,context?:number|null}
+type Connection={llamaTuning?:Record<string,Profile>,basaltTuning?:Record<string,Profile>,strataTuning?:Record<string,Profile>,kind:string,url:string,first?:boolean,backup?:string,gguf?:string,context?:number|null}
 const defaults:Record<string,string>={studio:'http://127.0.0.1:1234',ollama:'http://127.0.0.1:11434'}
 export async function wireConnection(){
   const folderStatus=get('folderStatus')
@@ -19,7 +19,7 @@ export async function wireConnection(){
   const info=await invoke<Connection>('connection_info')
   if(!info)return
   let saved:Connection={...info}
-  const tuning=wireTuning(info.llamaTuning)
+  const tuning=wireTuning(info)
   for(const [name,title,folder] of [
     ['basalt','Basalt binary',false],['models','Basalt models',true],
     ['strata','Strata launcher',false],['strataData','Strata data',true],
@@ -108,7 +108,7 @@ export async function wireConnection(){
     const status=folderOnly?folderStatus:feedback
     folderButton.disabled=submit.disabled=true
     const config=folderOnly?{...saved,backup:backup.value.trim()}:{
-      ...saved,...Object.fromEntries(new FormData(form)),llamaTuning:tuning(),context:Number(field('context').value)||null
+      ...saved,...Object.fromEntries(new FormData(form)),...tuning(),context:Number(field('context').value)||null
     }
     const credentials=!folderOnly&&config.kind!=='managed'
     try{
@@ -132,23 +132,28 @@ export async function wireConnection(){
   }
 }
 
-function wireTuning(saved:Record<string,Profile>={}){
-  const profiles=new Map(Object.entries(saved))
+type Group='llamaTuning'|'basaltTuning'|'strataTuning'
+const group=(engine:string):Group=>engine==='llama.cpp'?'llamaTuning':engine==='Strata'?'strataTuning':'basaltTuning'
+
+function wireTuning(info:Connection){
+  const profiles={llamaTuning:new Map(Object.entries(info.llamaTuning??{})),basaltTuning:new Map(Object.entries(info.basaltTuning??{})),strataTuning:new Map(Object.entries(info.strataTuning??{}))}
   const panel=get<HTMLDetailsElement>('llamaTuning')
   const host=get('tuningModels')
-  explainText(get('tuningHelp'),'Tune individual GGUF models launched by Pumice. Defaults are recommended unless you know the model and hardware limits.')
+  explainText(get('tuningHelp'),'Change how each model is started: context size, KV cache, drafting and memory limits. Pumice applies these when it starts the model and leaves the engine\'s own files unchanged. Defaults are recommended unless you know the model and hardware limits.')
   function render(){
     if(!panel.open){host.replaceChildren();return}
     host.replaceChildren()
     for(const model of tunableModels()){
+      const kind=group(model.engine)
+      const saved=profiles[kind]
       const row=document.createElement('details')
       const label=document.createElement('summary')
-      const profile={...profiles.get(model.file)}
+      const profile={...saved.get(model.file)}
       const update=()=>{
         const tuned=Object.keys(profile).length>0
-        if(tuned)profiles.set(model.file,profile)
-        else profiles.delete(model.file)
-        label.textContent=modelLabel(model.name)+(tuned?' \u00b7 Custom':'')
+        if(tuned)saved.set(model.file,profile)
+        else saved.delete(model.file)
+        label.textContent=modelLabel(model.name)+' \u00b7 '+model.engine+(tuned?' \u00b7 Custom':'')
       }
       update()
       row.append(label)
@@ -186,55 +191,83 @@ function wireTuning(saved:Record<string,Profile>={}){
           row.append(line)
           return input
         }
-        section('Multi-token prediction')
-        control('draft','MTP draft tokens','Only for models with built-in MTP heads. Try 3 tokens. Leave blank to disable.',[1,16],'Off')
-        const note=document.createElement('small')
-        note.textContent='Requires built-in MTP weights. Start with 3. Unsupported models may fail to load.'
-        row.append(note)
-        section('Mixture of experts')
-        const all=control('allExperts','All experts on CPU','Moves all expert weights to system RAM. Saves VRAM but may slow decoding.')
-        const experts=control('experts','First layers on CPU','Move expert weights for the first N layers to RAM. Only affects MoE models.',[1,1024])
-        experts.disabled=all.checked
-        all.onchange=()=>{
-          experts.disabled=all.checked
-          if(all.checked){experts.value='';delete profile.experts;update()}
-        }
-        section('Memory and compute')
-        control('context','Context tokens','Longer contexts use more memory. Start with 16384.',[256,16777216],'Default')
-        control('layers','GPU layers','Limit how many layers use VRAM. Use 0 for CPU only or leave blank for automatic placement.',[0,1024])
-        control('threads','CPU threads','Threads for decoding. Leave blank for automatic selection.',[1,512])
-        const flash=control('flash','Force Flash Attention','Use supported hardware to reduce attention memory. Leave off for automatic selection.')
-        const cache=document.createElement('div')
-        cache.className='choiceGrid'
-        cache.setAttribute('role','group')
-        cache.setAttribute('aria-label','KV cache precision')
-        section('KV cache precision')
-        row.append(cache)
-        const sync=()=>{
-          for(const btn of cache.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===(profile.cache??'')))
-        }
-        for(const [value,title,help] of [['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q5_1','Q5_1','Smaller than Q8 with little quality loss. Enables Flash Attention.'],['q5_0','Q5','Slightly smaller than Q5_1. Enables Flash Attention.'],['q4_1','Q4_1','Slightly more accurate than Q4. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']]){
-          const btn=document.createElement('button')
-          btn.type='button'
-          btn.value=value
-          btn.textContent=title
-          explainText(btn,help)
-          btn.onclick=()=>{
-            if(value){profile.cache=value;profile.flash=true;flash.checked=true}
-            else delete profile.cache
-            update()
-            sync()
+        // One row of buttons for a setting with named values. The first button clears it.
+        const choices=(key:string,name:string,options:string[][],onPick?:(value:string)=>void)=>{
+          const box=document.createElement('div')
+          box.className='choiceGrid'
+          box.setAttribute('role','group')
+          box.setAttribute('aria-label',name)
+          section(name)
+          row.append(box)
+          const sync=()=>{
+            for(const btn of box.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===(profile[key]??'')))
           }
-          cache.append(btn)
+          for(const [value,title,help] of options){
+            const btn=document.createElement('button')
+            btn.type='button'
+            btn.value=value
+            btn.textContent=title
+            explainText(btn,help)
+            btn.onclick=()=>{
+              if(value)profile[key]=value
+              else delete profile[key]
+              onPick?.(value)
+              update()
+              sync()
+            }
+            box.append(btn)
+          }
+          sync()
+          return sync
         }
-        flash.onchange=()=>{if(!flash.checked){delete profile.cache;update();sync()}}
-        sync()
+        if(kind==='llamaTuning'){
+          section('Multi-token prediction')
+          control('draft','MTP draft tokens','Only for models with built-in MTP heads. Try 3 tokens. Leave blank to disable.',[1,16],'Off')
+          const note=document.createElement('small')
+          note.textContent='Requires built-in MTP weights. Start with 3. Unsupported models may fail to load.'
+          row.append(note)
+          section('Mixture of experts')
+          const all=control('allExperts','All experts on CPU','Moves all expert weights to system RAM. Saves VRAM but may slow decoding.')
+          const experts=control('experts','First layers on CPU','Move expert weights for the first N layers to RAM. Only affects MoE models.',[1,1024])
+          experts.disabled=all.checked
+          all.onchange=()=>{
+            experts.disabled=all.checked
+            if(all.checked){experts.value='';delete profile.experts;update()}
+          }
+          section('Memory and compute')
+          control('context','Context tokens','Longer contexts use more memory. Start with 16384.',[256,16777216],'Default')
+          control('layers','GPU layers','Limit how many layers use VRAM. Use 0 for CPU only or leave blank for automatic placement.',[0,1024])
+          control('threads','CPU threads','Threads for decoding. Leave blank for automatic selection.',[1,512])
+          const flash=control('flash','Force Flash Attention','Use supported hardware to reduce attention memory. Leave off for automatic selection.')
+          const sync=choices('cache','KV cache precision',[['','Engine default','Recommended for compatibility.'],['q8_0','Q8','Save memory with 8-bit keys and values. Enables Flash Attention.'],['q5_1','Q5_1','Smaller than Q8 with little quality loss. Enables Flash Attention.'],['q5_0','Q5','Slightly smaller than Q5_1. Enables Flash Attention.'],['q4_1','Q4_1','Slightly more accurate than Q4. Enables Flash Attention.'],['q4_0','Q4','Smallest cache. May reduce answer quality. Enables Flash Attention.']],
+            value=>{if(value){profile.flash=true;flash.checked=true}})
+          flash.onchange=()=>{if(!flash.checked){delete profile.cache;update();sync()}}
+        }else{
+          const strata=kind==='strataTuning'
+          const note=document.createElement('small')
+          note.textContent=strata
+            ?'Applied to a copy of this Strata profile when Pumice starts it. Strata\'s own profile is not changed.'
+            :'Applied to a copy of the Basalt config when Pumice starts the model. Your basalt_config.json is not changed.'
+          row.append(note)
+          section('Memory and context')
+          control('context','Context tokens','The longest conversation the model can hold. Longer contexts use more memory for the KV cache.',[256,16777216],'Default')
+          control('vramReserve','VRAM to keep free (MiB)','Graphics memory the engine leaves unused, for other apps and its own working space. Raise it if loading runs out of memory.',[0,262144])
+          if(strata)control('ramKeep','RAM to keep free (GiB)','System memory Strata leaves for the rest of your PC.',[0,4096])
+          else control('ramReserve','RAM to keep free (MiB)','System memory Basalt leaves for the rest of your PC. 0 keeps none and turns off its memory guard.',[0,4194304])
+          choices('kv','KV cache',[['','Engine default','Use the profile\'s or engine\'s own setting.'],['int8','int8','About half the memory of fp16. Recommended for Qwen4-35B-A3B.'],['nvfp4','nvfp4','4-bit, about half of int8\'s memory.'],['k8v4','k8v4','8-bit keys and 4-bit values.'],['k8v5','k8v5','8-bit keys and 5-bit values.'],['fp16','fp16','Full precision. Uses the most memory.'],['fp8','fp8','8-bit floating point, for models that support it.']])
+          const kvNote=document.createElement('small')
+          kvNote.textContent='Not every model accepts every type. If loading fails, the engine log names the types this model accepts.'
+          row.append(kvNote)
+          section('Speculative decoding')
+          control('spec','Draft tokens per step','How many drafted tokens the model checks at once. 0 or 1 turns drafting off.',[0,16],'Default')
+          if(!strata)choices('drafter','Drafter',[['','Engine default','Use the config\'s own drafter.'],['mtp','MTP','The model\'s built-in multi-token prediction heads.'],['dflash2','DFlash 2','A block drafter, for packs that include one.'],['dmtp','MTP + DFlash 2','MTP drafts the first token and DFlash 2 the rest. Not with a layer split.']])
+        }
         const reset=document.createElement('button')
         reset.type='button'
-        reset.textContent='Reset model tuning'
-        explainText(reset,'Clear overrides for this model. Save connection to apply the reset.')
+        reset.textContent='Reset model settings'
+        explainText(reset,'Clear the settings for this model. Save connection to apply the reset.')
         reset.onclick=()=>{
-          profiles.delete(model.file)
+          saved.delete(model.file)
           const index=Array.from(host.children).indexOf(row)
           render()
           const fresh=host.children[index] as HTMLDetailsElement
@@ -244,9 +277,9 @@ function wireTuning(saved:Record<string,Profile>={}){
         row.append(reset)
       }
     }
-    if(!host.childElementCount)host.textContent='No local GGUF models. Download one in Discover or rescan your model folders.'
+    if(!host.childElementCount)host.textContent='No local models. Download one in Discover or rescan your model folders.'
   }
   panel.ontoggle=render
   document.addEventListener('catalogupdated',render)
-  return ()=>Object.fromEntries(profiles)
+  return ()=>({llamaTuning:Object.fromEntries(profiles.llamaTuning),basaltTuning:Object.fromEntries(profiles.basaltTuning),strataTuning:Object.fromEntries(profiles.strataTuning)})
 }

@@ -244,6 +244,30 @@ pub fn tuning_args(profile: &Value) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
+// Only these typed settings reach a Basalt config or a Strata launch profile. Both engines use these flag names.
+pub fn engine_tuning(profile: &Value, strata: bool) -> Result<Vec<(&'static str, Value)>, String> {
+    let mut settings = Vec::new();
+    for (key, value) in profile.as_object().ok_or("Invalid engine settings")? {
+        let (flag, range) = match key.as_str() {
+            "context" => ("max-context", Some((256, 16_777_216))),
+            "spec" => ("spec", Some((0, 16))),
+            "vramReserve" => ("vram-reserve-mib", Some((0, 262_144))),
+            "ramReserve" if !strata => ("ram-reserve-mib", Some((0, 4_194_304))),
+            "ramKeep" if strata => ("ram-keep-gib", Some((0, 4096))),
+            "kv" if matches!(value.as_str(), Some("fp16" | "int8" | "nvfp4" | "k8v4" | "k8v5" | "fp8")) => ("kv", None),
+            "drafter" if !strata && matches!(value.as_str(), Some("mtp" | "dflash2" | "dmtp")) => ("drafter", None),
+            _ => return Err(format!("Invalid model setting: {key}. Reset this model's settings.")),
+        };
+        let value = match range {
+            Some((min, max)) => json!(value.as_u64().filter(|n| (min..=max).contains(n))
+                .ok_or_else(|| format!("{key} must be a whole number from {min} to {max}."))?),
+            None => value.clone(),
+        };
+        settings.push((flag, value));
+    }
+    Ok(settings)
+}
+
 #[tauri::command]
 pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(), String> {
     let kind = config["kind"].as_str().ok_or("Choose an engine")?;
@@ -259,6 +283,14 @@ pub fn configure(config: Value, secret: Option<String>, clear: bool) -> Result<(
             tuning_args(profile)?;
         }
         clean["llamaTuning"] = profiles.clone();
+    }
+    for (key, strata) in [("basaltTuning", false), ("strataTuning", true)] {
+        if let Some(profiles) = config.get(key) {
+            for profile in profiles.as_object().ok_or("Invalid model settings")?.values() {
+                engine_tuning(profile, strata)?;
+            }
+            clean[key] = profiles.clone();
+        }
     }
     if kind != "managed" {
         let url = config["url"].as_str().ok_or("Server URL required")?.trim();
@@ -313,6 +345,16 @@ pub fn port() -> u16 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn engine_tuning_is_typed_per_engine() {
+        let basalt = engine_tuning(&json!({"context":65536,"kv":"int8","spec":8,"drafter":"dflash2","vramReserve":1664,"ramReserve":6144}), false).unwrap();
+        assert!(basalt.contains(&("max-context", json!(65536))) && basalt.contains(&("drafter", json!("dflash2"))));
+        assert!(engine_tuning(&json!({"ramKeep":5,"kv":"nvfp4","spec":0}), true).unwrap().contains(&("ram-keep-gib", json!(5))));
+        for (bad, strata) in [(json!({"context":1}), false), (json!({"kv":"q4_0"}), true), (json!({"drafter":"mtp"}), true),
+            (json!({"ramKeep":5}), false), (json!({"ramReserve":5}), true), (json!({"spec":17}), false), (json!({"--host":"x"}), false)] {
+            assert!(engine_tuning(&bad, strata).is_err(), "{bad}");
+        }
+    }
     #[test]
     fn llama_tuning_is_opt_in_and_bounded() {
         assert!(tuning_args(&json!({})).unwrap().is_empty());

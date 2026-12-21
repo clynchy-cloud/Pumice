@@ -31,7 +31,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 ### Already run local models?
 
 - **Bring your own server.** Pumice works with llama.cpp, LM Studio, Ollama or any OpenAI-compatible endpoint.
-- **Tune each model.** Set context size, KV cache precision (Q8, Q5 or Q4), GPU layers and MoE offload per llama.cpp model, and Pumice remembers them.
+- **Tune each model.** Set context size, KV cache type and memory limits for every model Pumice runs, on llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata. llama.cpp models also get GPU layers and MoE offload, and Basalt and Strata get speculative drafting. Pumice remembers each model's settings and leaves the engine's own files unchanged.
 - **Let the model do real work.** Give it files, commands and MCP tools. Every change waits for your approval unless you switch to **Full access**.
 - **See what it builds.** HTML pages open in a sandboxed preview with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
 - **Watch the numbers live.** tok/s, time to first token, context use, VRAM and RAM update as you chat.
@@ -138,12 +138,12 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.3</strong></summary>
+<summary><strong>Known limits in v0.1.4</strong></summary>
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
 
-[Release notes](docs/releases/v0.1.3.md)
+[Release notes](docs/releases/v0.1.4.md)
 
 </details>
 

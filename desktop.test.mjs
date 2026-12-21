@@ -1101,6 +1101,37 @@ for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/]
   app.w.close()
 }
 
+// Basalt and Strata models get their own settings, saved apart from llama.cpp's.
+{
+  const app=await boot(base,{
+    connection_info:()=>({kind:'managed',strataTuning:{'launch/q.json':{ramKeep:5}}}),
+    models:()=>[{engine:'Basalt-Ada',name:'qwen.basalt',file:'qwen.basalt',local:true},{engine:'Strata',name:'Qwen',file:'launch/q.json',local:true}],
+    configure:()=>{}
+  })
+  const {click,el,w}=app
+  click('#settings')
+  click('#tabEngine')
+  click('#tuningHelp')
+  await wait(20)
+  click('#tuningModels summary')
+  await wait(20)
+  const field=k=>el('[data-tune="'+k+'"]')
+  assert.equal(field('ramKeep'),null)
+  for(const [k,v] of [['context',65536],['spec',4]]){
+    field(k).value=String(v)
+    field(k).dispatchEvent(new w.Event('input'))
+  }
+  click('#tuningModels button[value=nvfp4]')
+  click('#tuningModels button[value=dflash2]')
+  click('#saveConnection')
+  await wait(15)
+  const sent=app.sent('configure').at(-1).config
+  assert.deepEqual(sent.basaltTuning,{'qwen.basalt':{context:65536,spec:4,kv:'nvfp4',drafter:'dflash2'}})
+  assert.deepEqual(sent.strataTuning,{'launch/q.json':{ramKeep:5}})
+  assert.deepEqual(sent.llamaTuning,{})
+  app.w.close()
+}
+
 // Docked settings keep the last tab and never submit a different tab's draft.
 {
   const app=await boot({...base,shortcut:'Alt+F8'},{

@@ -68,7 +68,7 @@ Open **Settings › Generation**. Pumice keeps separate settings for thinking on
 
 If a model's page on Hugging Face lists recommended settings, use those. **Reset** puts Max output and sampling back to the defaults and keeps your system prompt.
 
-How much text the model can remember at once is called its **context**. For GGUF models that Pumice runs itself, set it per model in **Settings › Engine › Advanced llama.cpp tuning**. The default is 16,384 tokens. A bigger context uses more graphics memory.
+How much text the model can remember at once is called its **context**. For models that Pumice runs itself, set it per model in **Settings › Engine › Model settings**. The default for GGUF models is 16,384 tokens. A bigger context uses more graphics memory.
 
 ## The meters under the chat
 
