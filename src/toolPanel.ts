@@ -16,6 +16,13 @@ import {insertIntoDraft} from './library'
 import {explain, explainText, settingHelp} from './help'
 
 // --- Milestone 9a: Tools, MCP, Permissions & Approval ---
+// Discovered tool lists survive restarts. The backend still checks each call against the live server.
+const MCP_CACHE='pumice.mcpTools'
+const mcpSignature=(s?:McpServerConfig)=>s&&JSON.stringify([s.command,s.args])
+function saveMcpCache(){
+  const entries=[...mcpDiscovered].map(([id,tools])=>[id,mcpSignature(ui.mcpConfig.servers.find(s=>s.id===id)),tools])
+  try{localStorage.setItem(MCP_CACHE,JSON.stringify(entries))}catch{}
+}
 export async function loadToolsState(){
   try{
     const p=await invoke<ToolPermissions>('tool_permissions_get')
@@ -25,6 +32,11 @@ export async function loadToolsState(){
     const c=await invoke<McpConfig>('mcp_config_get')
     ui.mcpConfig=Array.isArray(c?.servers)?c:{servers:[]}
   }catch{ui.mcpConfig={servers:[]}}
+  try{
+    for(const [id,signature,tools] of JSON.parse(localStorage.getItem(MCP_CACHE)??'[]')){
+      if(Array.isArray(tools)&&signature===mcpSignature(ui.mcpConfig.servers.find(s=>s.id===id)))mcpDiscovered.set(id,tools)
+    }
+  }catch{}
   try{
     const w=await invoke<{workflows?:AgentWorkflow[]}>('workflows_get')
     ui.workflows=Array.isArray(w?.workflows)?w.workflows:[]
@@ -411,6 +423,7 @@ export function renderMcpList(){
           const res=await invoke<{tools?:McpToolInfo[]}>('mcp_list_tools',{serverId:srv.id,approved:true})
           const list=Array.isArray(res?.tools)?res.tools:[]
           mcpDiscovered.set(srv.id,list)
+          saveMcpCache()
           renderMcpList()
           toast('MCP connected',`${srv.name}: ${list.length} tool(s)`,'ok')
         }catch(e){report(e)}
@@ -418,6 +431,7 @@ export function renderMcpList(){
       button('Remove',async()=>{
         ui.mcpConfig.servers=ui.mcpConfig.servers.filter(s=>s.id!==srv.id)
         mcpDiscovered.delete(srv.id)
+        saveMcpCache()
         try{ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:ui.mcpConfig});renderMcpList()}
         catch(e){report(e)}
       })

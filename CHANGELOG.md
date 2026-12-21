@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- MCP servers keep running between tool calls instead of starting again for each one. A server stops when its settings change, a call fails or Pumice closes.
+- Discovered MCP tool lists are remembered across restarts until the server's command changes.
+- The installer now installs the WebView2 runtime if it is missing.
+
 ## 0.1.0
 
 First public release for Windows x64. See [release notes](docs/releases/v0.1.0.md).

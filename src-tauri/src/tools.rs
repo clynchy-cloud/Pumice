@@ -226,6 +226,7 @@ pub fn mcp_config_save_in(base: &Path, cfg: &Value) -> Result<Value, String> {
     }
     let out = json!({"servers": clean});
     write_atomic(&tools_dir(base).join("mcp.json"), &out)?;
+    mcp_sessions().retain(|(config, _)| clean.contains(config));
     Ok(out)
 }
 
@@ -261,68 +262,101 @@ fn mutating_name(name: &str) -> bool {
         .iter().any(|word| lower.contains(word))
 }
 
-fn mcp_rpc_session(server: &Value, request: Value, cancelled: &AtomicBool, policy: Option<(&Path, &str)>) -> Result<Value, String> {
-    if server["enabled"].as_bool() == Some(false) {
-        return Err("MCP server is disabled.".into());
+struct McpSession {
+    _job: engine::Job,
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    rx: mpsc::Receiver<Result<Value, String>>,
+    next_id: u64,
+}
+
+impl Drop for McpSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
-    let command = server["command"].as_str().ok_or("Missing MCP command")?;
-    let args: Vec<String> = server["args"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-        .unwrap_or_default();
-    let mut cmd = Command::new(command);
-    cmd.args(&args)
-        .env_clear()
-        .envs(MCP_ENV.iter().filter_map(|k| Some((k, std::env::var_os(k)?))))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    if let Some(env) = server["env"].as_object() {
-        for (k, v) in env {
-            if let Some(val) = v.as_str() {
-                cmd.env(k, val);
+}
+
+// One running process per server, reused until its configuration changes, a call fails or Pumice exits.
+static MCP_SESSIONS: Mutex<Vec<(Value, Arc<Mutex<McpSession>>)>> = Mutex::new(Vec::new());
+
+fn mcp_sessions() -> std::sync::MutexGuard<'static, Vec<(Value, Arc<Mutex<McpSession>>)>> {
+    MCP_SESSIONS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl McpSession {
+    fn start(server: &Value) -> Result<Self, String> {
+        let command = server["command"].as_str().ok_or("Missing MCP command")?;
+        let args: Vec<String> = server["args"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        let mut cmd = Command::new(command);
+        cmd.args(&args)
+            .env_clear()
+            .envs(MCP_ENV.iter().filter_map(|k| Some((k, std::env::var_os(k)?))))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if let Some(env) = server["env"].as_object() {
+            for (k, v) in env {
+                if let Some(val) = v.as_str() {
+                    cmd.env(k, val);
+                }
             }
         }
-    }
-    let (job, mut child) = engine::spawn_contained(&mut cmd)
-        .map_err(|e| format!("Failed to start MCP server '{command}': {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("MCP stdin unavailable")?;
-    let stdout = child.stdout.take().ok_or("MCP stdout unavailable")?;
-
-    let (tx, rx) = mpsc::channel::<Result<Value, String>>();
-    thread::spawn(move || {
-        let mut reader = BufReader::new(stdout);
-        loop {
-            let mut line = Vec::new();
-            match reader.by_ref().take(MAX_MCP_LINE as u64 + 1).read_until(b'\n', &mut line) {
-                Ok(0) => break,
-                Ok(n) if n > MAX_MCP_LINE => {
-                    let _ = tx.send(Err("message exceeds 4 MiB limit.".into()));
-                    break;
-                }
-                Ok(_) => {
-                    if let Ok(v) = serde_json::from_slice::<Value>(&line) {
-                        if tx.send(Ok(v)).is_err() {
-                            break;
+        let (job, mut child) = engine::spawn_contained(&mut cmd)
+            .map_err(|e| format!("Failed to start MCP server '{command}': {e}"))?;
+        let stdin = child.stdin.take().ok_or("MCP stdin unavailable")?;
+        let stdout = child.stdout.take().ok_or("MCP stdout unavailable")?;
+        let (tx, rx) = mpsc::channel::<Result<Value, String>>();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = Vec::new();
+                match reader.by_ref().take(MAX_MCP_LINE as u64 + 1).read_until(b'\n', &mut line) {
+                    Ok(0) => break,
+                    Ok(n) if n > MAX_MCP_LINE => {
+                        let _ = tx.send(Err("message exceeds 4 MiB limit.".into()));
+                        break;
+                    }
+                    Ok(_) => {
+                        if let Ok(v) = serde_json::from_slice::<Value>(&line) {
+                            if tx.send(Ok(v)).is_err() {
+                                break;
+                            }
                         }
                     }
-                }
-                Err(e) => {
-                    let _ = tx.send(Err(e.to_string()));
-                    break;
+                    Err(e) => {
+                        let _ = tx.send(Err(e.to_string()));
+                        break;
+                    }
                 }
             }
-        }
-    });
+        });
+        let mut session = Self { _job: job, child, stdin, rx, next_id: 1 };
+        let params = json!({
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {"name": "pumice", "version": env!("CARGO_PKG_VERSION")}
+        });
+        session.request("initialize", params, Duration::from_secs(10), &AtomicBool::new(false))??;
+        session.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
+        Ok(session)
+    }
 
-    let send_msg = |stdin: &mut std::process::ChildStdin, msg: &Value| -> Result<(), String> {
+    fn send(&mut self, msg: &Value) -> Result<(), String> {
         let mut line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
         line.push('\n');
-        stdin.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-        stdin.flush().map_err(|e| e.to_string())
-    };
+        self.stdin.write_all(line.as_bytes()).map_err(|e| format!("MCP server stopped: {e}"))?;
+        self.stdin.flush().map_err(|e| format!("MCP server stopped: {e}"))
+    }
 
-    let wait_id = |target_id: u64, timeout: Duration| -> Result<Value, String> {
+    // The outer error means the process can't be trusted any more; the inner one is the server's own reply.
+    fn request(&mut self, method: &str, params: Value, timeout: Duration, cancelled: &AtomicBool) -> Result<Result<Value, String>, String> {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
         let deadline = Instant::now() + timeout;
         loop {
             if cancelled.load(Ordering::SeqCst) {
@@ -332,88 +366,82 @@ fn mcp_rpc_session(server: &Value, request: Value, cancelled: &AtomicBool, polic
             if rem.is_zero() {
                 return Err("MCP server timed out.".into());
             }
-            match rx.recv_timeout(rem.min(Duration::from_millis(80))) {
-                Ok(Ok(msg)) => {
-                    if msg["id"].as_u64() == Some(target_id) {
-                        if !msg["error"].is_null() {
-                            let err_msg = msg["error"]["message"]
-                                .as_str()
-                                .unwrap_or("MCP error");
-                            return Err(format!("MCP error: {err_msg}"));
-                        }
-                        return Ok(msg["result"].clone());
+            match self.rx.recv_timeout(rem.min(Duration::from_millis(80))) {
+                Ok(Ok(msg)) if msg["id"].as_u64() == Some(id) => {
+                    if !msg["error"].is_null() {
+                        let err_msg = msg["error"]["message"].as_str().unwrap_or("MCP error");
+                        return Ok(Err(format!("MCP error: {err_msg}")));
                     }
+                    return Ok(Ok(msg["result"].clone()));
                 }
+                Ok(Ok(_)) | Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Ok(Err(e)) => return Err(format!("MCP read failed: {e}")),
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
                     return Err("MCP server closed before responding.".into())
                 }
             }
         }
-    };
+    }
+}
 
-    let outcome = (|| -> Result<Value, String> {
-        send_msg(
-            &mut stdin,
-            &json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "pumice", "version": env!("CARGO_PKG_VERSION")}
-                }
-            }),
-        )?;
-        let _ = wait_id(1, Duration::from_secs(10))?;
-        send_msg(
-            &mut stdin,
-            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-        )?;
-        if let Some((base,key)) = policy {
+fn mcp_rpc_session(server: &Value, request: Value, cancelled: &AtomicBool, policy: Option<(&Path, &str)>) -> Result<Value, String> {
+    if server["enabled"].as_bool() == Some(false) {
+        return Err("MCP server is disabled.".into());
+    }
+    let session = {
+        let mut all = mcp_sessions();
+        match all.iter().find(|(config, _)| config == server) {
+            Some((_, s)) => Arc::clone(s),
+            None => {
+                all.retain(|(config, _)| config["id"] != server["id"]);
+                let s = Arc::new(Mutex::new(McpSession::start(server)?));
+                all.push((server.clone(), Arc::clone(&s)));
+                s
+            }
+        }
+    };
+    let mut s = session.lock().unwrap_or_else(|e| e.into_inner());
+    let method = request["method"].as_str().unwrap_or_default();
+    let outcome = (|| -> Result<Result<Value, String>, String> {
+        if let Some((base, key)) = policy {
             let mut unverified = false;
-            if key == "mcp_read" && request["method"] == "tools/call" {
-                // Inspect the declaration from this process before sending any tool arguments.
-                send_msg(&mut stdin, &json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}))?;
-                let list = wait_id(3, Duration::from_secs(10))?;
+            if key == "mcp_read" && method == "tools/call" {
+                // Check the server's current declaration before sending any tool arguments.
+                let list = match s.request("tools/list", json!({}), Duration::from_secs(10), cancelled)? {
+                    Ok(list) => list,
+                    Err(e) => return Ok(Err(e)),
+                };
                 let name = &request["params"]["name"];
-                let tool = list["tools"].as_array().and_then(|tools| tools.iter().find(|t| t["name"] == *name))
-                    .ok_or("MCP tool not found. Discover tools again.")?;
+                let Some(tool) = list["tools"].as_array().and_then(|tools| tools.iter().find(|t| t["name"] == *name)) else {
+                    return Ok(Err("MCP tool not found. Discover tools again.".into()));
+                };
                 let hints = &tool["annotations"];
                 unverified = hints["readOnlyHint"] != true;
                 if hints["readOnlyHint"] == false || hints["destructiveHint"] == true
                     || (unverified && !read_name(name.as_str().unwrap_or_default())) {
-                    return Err("MCP tool denied. A verified read-only declaration is required.".into());
+                    return Ok(Err("MCP tool denied. A verified read-only declaration is required.".into()));
                 }
             }
-            let current = find_mcp_server(base, server["id"].as_str().ok_or("Missing server ID")?)?;
-            if current != *server { return Err("MCP configuration changed. Try again.".into()); }
-            let perms = permissions_get_in(base);
-            if unverified && perms["readOnly"] == true {
-                return Err("Read-only lock requires an explicit MCP readOnlyHint.".into());
+            let check = || -> Result<(), String> {
+                let current = find_mcp_server(base, server["id"].as_str().ok_or("Missing server ID")?)?;
+                if current != *server { return Err("MCP configuration changed. Try again.".into()); }
+                let perms = permissions_get_in(base);
+                if unverified && perms["readOnly"] == true {
+                    return Err("Read-only lock requires an explicit MCP readOnlyHint.".into());
+                }
+                authorize(&perms, key, server, true)
+            };
+            if let Err(e) = check() {
+                return Ok(Err(e));
             }
-            authorize(&perms, key, server, true)?;
         }
-        send_msg(&mut stdin, &request)?;
-        let req_id = request["id"].as_u64().unwrap_or(2);
-        wait_id(req_id, Duration::from_secs(MCP_TIMEOUT_SECS))
+        s.request(method, request["params"].clone(), Duration::from_secs(MCP_TIMEOUT_SECS), cancelled)
     })();
-
-    // Clean shutdown: drop stdin, wait briefly, terminate child so no orphan remains.
-    drop(stdin);
-    let wait_end = Instant::now() + Duration::from_millis(250);
-    while Instant::now() < wait_end {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(25));
-    }
-    let _ = child.kill();
-    drop(job);
-    let _ = child.wait();
-    outcome
+    outcome.unwrap_or_else(|e| {
+        drop(s);
+        mcp_sessions().retain(|(_, x)| !Arc::ptr_eq(x, &session));
+        Err(e)
+    })
 }
 
 pub fn mcp_list_tools_in(base: &Path, server_id: &str, approved: bool) -> Result<Value, String> {
@@ -1414,7 +1442,7 @@ mod tests {
         let mock_mcp = base.join("mock_mcp.py");
         fs::write(
             &mock_mcp,
-            r#"import sys, json
+            r#"import sys, json, os
 for line in sys.stdin:
     msg = json.loads(line)
     m = msg.get("method")
@@ -1425,7 +1453,7 @@ for line in sys.stdin:
         print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"echo","annotations":{"readOnlyHint":True},"description":"Echo text","inputSchema":{"type":"object"}},{"name":"ping"}]}}), flush=True)
     elif m == "tools/call":
         txt = msg["params"]["arguments"].get("text","")
-        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":"ECHO:"+txt}]}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":"ECHO:"+txt}],"pid":os.getpid()}}), flush=True)
 "#,
         )
         .unwrap();
@@ -1439,10 +1467,15 @@ for line in sys.stdin:
         assert!(mcp_call_tool_in(&data, "mock", "echo", json!({"text":"hi"}), true, false, &no_cancel).is_err());
         let called = mcp_call_tool_in(&data, "mock", "echo", json!({"text":"hi"}), true, true, &no_cancel).unwrap();
         assert_eq!(called["content"][0]["text"], "ECHO:hi");
+        let again = mcp_call_tool_in(&data, "mock", "echo", json!({}), true, true, &no_cancel).unwrap();
+        assert_eq!(again["pid"], called["pid"], "the server should stay running between calls");
         permissions_save_in(&data, &json!({"readOnly":true})).unwrap();
         mcp_call_tool_in(&data, "mock", "echo", json!({}), false, true, &no_cancel).unwrap();
         assert!(mcp_call_tool_in(&data, "mock", "ping", json!({}), false, true, &no_cancel)
             .unwrap_err().contains("readOnlyHint"));
+        // Saving a configuration without the server stops it.
+        mcp_config_save_in(&data, &json!({"servers":[]})).unwrap();
+        assert!(!mcp_sessions().iter().any(|(config, _)| config["id"] == "mock"));
 
         fs::remove_dir_all(base).unwrap();
     }
