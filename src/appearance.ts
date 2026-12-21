@@ -1,7 +1,7 @@
 export type Appearance={theme:string,accent:string,font:string,size:number,width:number}
 type Palette={label:string,page:string,rail:string,surface:string,hover:string,accent:string}
 export const themes:Record<string,Palette>={
-  ember:{label:'V2 · Ember Pro',page:'#0c0c0e',rail:'#08080a',surface:'#17171b',hover:'#212127',accent:'#ffa472'},
+  ember:{label:'Ember',page:'#0c0c0e',rail:'#08080a',surface:'#17171b',hover:'#212127',accent:'#ffa472'},
   graphite:{label:'Graphite',page:'#121316',rail:'#0d0e10',surface:'#1c1e22',hover:'#272a30',accent:'#9db8ff'},
   black:{label:'True black',page:'#000000',rail:'#000000',surface:'#111113',hover:'#1c1c20',accent:'#f4c06a'},
   pine:{label:'Pine',page:'#0b0f0d',rail:'#070a09',surface:'#151c19',hover:'#1f2924',accent:'#7ed9a7'},

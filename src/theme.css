@@ -222,6 +222,10 @@ details>div{max-height:36vh;overflow:auto;border-left:1px solid var(--edge);padd
 #chooseWorkspace:hover,.step-card .choose-workspace:hover{background:rgb(from var(--accent) r g b/.16)}
 .step-card .choose-workspace{margin-top:8px}
 .controls{flex-wrap:wrap}
+.controls>*{flex-shrink:0}
+/* The status text takes no fixed width, so it never pushes Send onto a new row; a wrapped Send stays on the right. */
+.controls #saved{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.controls #send{margin-left:auto}
 .controls #approvalsBtn{width:auto;height:32px;padding:0 9px;gap:5px;white-space:nowrap;border-radius:16px;font-size:12px;border:1px solid var(--edge);color:var(--soft)}
 #approvalsBtn [data-icon] svg{width:15px;height:15px}
 #approvalsBtn[data-mode=full],#approvalsBtn[data-locked=true]{color:var(--accent);border-color:rgb(from var(--accent) r g b/.45)}
@@ -237,7 +241,10 @@ details>div{max-height:36vh;overflow:auto;border-left:1px solid var(--edge);padd
 @container (max-width:710px){
   #approvalsBtn #approvalLabel,#approvalsBtn [data-icon=down]{display:none}
   .controls #approvalsBtn{width:32px;padding:0}
+  .controls{gap:6px}
 }
+/* Too narrow to read the status beside the controls; screen readers still hear it. */
+@container (max-width:760px){.controls #saved{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}
 @container (max-width:640px){
   #chooseWorkspace{width:32px;padding:0;justify-content:center}
   #chooseWorkspace span:last-child{display:none}

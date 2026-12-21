@@ -832,7 +832,11 @@ impl Manager {
             }
             if gone {
                 state.set(None);
-                return Err(r"Engine exited or disconnected. See data\engine.log.".into());
+                let log = fs::read_to_string(data().join("engine.log")).unwrap_or_default();
+                return Err(match failure(&log) {
+                    Some(line) => format!(r"Engine exited: {}. See data\engine.log.", line.trim_end_matches('.')),
+                    None => r"Engine exited or disconnected. See data\engine.log.".into(),
+                });
             }
             (state.report(pid), state.epoch)
         };
@@ -1076,8 +1080,23 @@ pub fn snapshot() -> Result<Value, String> {
     MANAGER.status()
 }
 
+// The engine's own last error, such as a corrupt model, says more than "exited".
+fn failure(log: &str) -> Option<String> {
+    let line = log.lines().rev().map(str::trim).find(|l| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("failed")
+    })?;
+    Some(line.chars().take(240).collect())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exit_names_the_engine_error() {
+        let log = "load_tensors: loading\ngguf_init_from_file_impl: failed to read magic\nllama_model_load: error loading model: bad file\nmain: exiting";
+        assert_eq!(super::failure(log).unwrap(), "llama_model_load: error loading model: bad file");
+        assert_eq!(super::failure("all good"), None);
+    }
     use super::*;
     #[test]
     fn smbios_ram_counts_filled_slots() {

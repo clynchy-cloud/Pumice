@@ -8,6 +8,7 @@ import {button} from './view'
 import {openFormModal, openDrawer, ask, showCitation} from './dialogs'
 import {ensureChat} from './composer'
 import {toast} from './notify'
+const count=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
 import {loadEmbeddings,renderEmbeddings,wireEmbeddings} from './embeddings'
 
 export async function loadKnowledge(){
@@ -125,7 +126,7 @@ export function renderKnowledge(){
     for(const p of ui.projects){
       const opt=document.createElement('option')
       opt.value=p.id
-      opt.textContent=`${p.name} (${p.docs.length} docs)`
+      opt.textContent=`${p.name} (${count(p.docs.length,'doc')})`
       sel.append(opt)
     }
     sel.value=ui.selectedKbId
@@ -141,7 +142,7 @@ export function renderKnowledge(){
   get<HTMLButtonElement>('kbPathBtn').disabled=!cur
   get('kbMeta').textContent=cur?.instructions||''
   get('kbStatus').textContent=cur
-    ?`${cur.totalChunks??0} chunks · ${formatBytes(cur.indexBytes??0)}`
+    ?`${count(cur.totalChunks??0,'chunk')} · ${formatBytes(cur.indexBytes??0)}`
     :'Select a project to search or index documents.'
   const docsHost=get('kbDocs')
   docsHost.replaceChildren()
@@ -290,7 +291,7 @@ export function wireKnowledge(){
       }
       renderKnowledge()
       if(warning)get('kbStatus').textContent=warning
-      toast('Documents indexed',`${totalChunks} chunks`,'ok')
+      toast('Documents indexed',count(totalChunks,'chunk'),'ok')
     }catch(e){get('kbStatus').textContent=String(e);report(e)}
   }
   get('kbPathBtn').onclick=async()=>{
@@ -304,9 +305,9 @@ export function wireKnowledge(){
       const idx=ui.projects.findIndex(p=>p.id===cur.id)
       if(idx>=0)ui.projects[idx]=res.project
       renderKnowledge()
-      get('kbStatus').textContent=`${res.totalChunks} chunks · ${formatBytes(res.indexBytes)} · ${res.indexedDocs} updated, ${res.unchangedDocs??0} unchanged (${res.elapsedMs??0} ms)`
+      get('kbStatus').textContent=`${count(res.totalChunks,'chunk')} · ${formatBytes(res.indexBytes)} · ${res.indexedDocs} updated, ${res.unchangedDocs??0} unchanged (${res.elapsedMs??0} ms)`
       if(res.warning)get('kbStatus').textContent+=' · '+res.warning
-      toast('Indexed path',`${res.indexedDocs} updated · ${res.totalChunks} chunks`,'ok')
+      toast('Indexed path',`${res.indexedDocs} updated · ${count(res.totalChunks,'chunk')}`,'ok')
     }catch(e){get('kbStatus').textContent=String(e);report(e)}
   }
   async function runKbSearch(){
@@ -318,7 +319,7 @@ export function wireKnowledge(){
     try{
       const res=await invoke<KbSearchResult>('kb_search',{kbId:cur.id,query:q,topK:6})
       if(ui.selectedKbId!==cur.id||get<HTMLInputElement>('kbQuery').value.trim()!==q)return
-      get('kbStatus').textContent=`${res.chunkCount} chunks · ${formatBytes(res.indexBytes)} · ${res.latencyMs} ms · ${res.warning||(res.hybrid?'Hybrid':'CPU')}`
+      get('kbStatus').textContent=`${count(res.chunkCount,'chunk')} · ${formatBytes(res.indexBytes)} · ${res.latencyMs} ms · ${res.warning||(res.hybrid?'Hybrid':'CPU')}`
       const hits=res.hits??[]
       if(!hits.length){
         const p=document.createElement('p');p.className='branch-empty';p.textContent='No matching chunks above relevance threshold.'

@@ -93,7 +93,13 @@ impl EngineAdapter for Kind {
                 }
             }
             if self == Llama {
-                map.remove("reasoning_effort");
+                // Templates such as gpt-oss read reasoning_effort; Qwen-style ones only obey a thinking budget.
+                match map.get("reasoning_effort").and_then(Value::as_str) {
+                    Some("low") => { map.insert("thinking_budget_tokens".into(), json!(1024)); }
+                    Some("high") => { map.insert("thinking_budget_tokens".into(), json!(8192)); }
+                    Some("none") => { map.remove("reasoning_effort"); }
+                    _ => {}
+                }
                 if map.get("chat_template_kwargs").is_some_and(|v| v["enable_thinking"] == false) {
                     map.insert("reasoning_budget".into(), json!(0));
                 }
@@ -428,7 +434,10 @@ mod tests {
         assert_eq!(off, json!({"chat_template_kwargs":{"enable_thinking":false},"reasoning_budget":0}));
         let mut on = json!({"reasoning_effort":"high"});
         Llama.prepare(&mut on);
-        assert_eq!(on, json!({}));
+        assert_eq!(on, json!({"reasoning_effort":"high","thinking_budget_tokens":8192}));
+        let mut most = json!({"reasoning_effort":"xhigh"});
+        Llama.prepare(&mut most);
+        assert_eq!(most, json!({"reasoning_effort":"xhigh"}));
     }
     #[test]
     fn contracts() {

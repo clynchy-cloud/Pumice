@@ -53,7 +53,7 @@ function display(){
     :active.id?(active.attached
       ?'Attached: Pumice connected to a model that was already running, so nothing had to load.'
       :'Ready: the model is loaded and waiting for your message.')
-    :'No model is using your graphics card. Pick one from the menu on the left.'))
+    :'Pumice has unloaded its model. Pick one from the menu on the left.'))
   const mtp=document.getElementById('mtp')!
   mtp.hidden=typeof active.mtp!=='number'
   if(!mtp.hidden)mtp.textContent='MTP '+Math.round(active.mtp!*100)+'%'

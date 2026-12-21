@@ -22,7 +22,9 @@ type Run={
 let current:Run|null=null
 export const busy=()=>!!current
 export const quickBusy=()=>!!current?.quick
+let shownTotal:number|undefined,shownPrefix=''
 function showUsage(total?:number,prefix=''){
+  shownTotal=total;shownPrefix=prefix
   usage.textContent=prefix+(total?.toLocaleString('en-US')??'—')+' / '+(limit%1024===0?limit/1024+'K':limit.toLocaleString('en-US'))
   gauge(usage,(total??0)/limit)
 }
@@ -101,7 +103,8 @@ export async function generate(
   let begun=false
   let errored=false
   let prefillAt:number|undefined,rate:number|undefined
-  let first=0,thinkStart=0,chunks=0
+  let first=0,thinkStart=0,chunks=0,count=0
+  const shown=[shownTotal,shownPrefix] as const
   let done=false,finished=false,receivedUsage=false
   const baseBody=makeRequest(chat,engine.model,engine.basalt,effort,sampling,extraSystem)
   const loopMessages=[...(baseBody.messages as Record<string,unknown>[])]
@@ -119,7 +122,7 @@ export async function generate(
   }
   try{
     const images=imageReserve(chat)
-    let count=estimate(chat)+Math.ceil((extraSystem?.length??0)/3.5)
+    count=estimate(chat)+Math.ceil((extraSystem?.length??0)/3.5)
     let exact=false
     if(images&&engine.vision===false)throw Error('This model cannot accept images.')
     if(engine.count??engine.basalt){
@@ -202,8 +205,10 @@ export async function generate(
             const reasoning=delta?.reasoning_content||delta?.reasoning||''
             const text=delta?.content||''
             const now=performance.now()
+            // A first step of only tool calls still counts, so approval waits stay out of TTFT.
+            if(turn.ttft===undefined&&(text||reasoning||delta?.tool_calls)){turn.ttft=now-started;if(!hooks.quick)latency.textContent='TTFT '+(turn.ttft/1000).toFixed(2)+'s'}
             if(text||reasoning){
-              if(!first){prefillAt=Date.now();first=now;turn.ttft=now-started;if(!hooks.quick)latency.textContent='TTFT '+(turn.ttft/1000).toFixed(2)+'s'}
+              if(!first){prefillAt=Date.now();first=now}
               chunks++
               const hadText=!!turn.text
               if(stepIdx===1){
@@ -330,12 +335,15 @@ export async function generate(
     else if(run.stopped)turn.notice='Stopped'
     if(begun&&!hooks.quick){
       if(!receivedUsage){
-        turn.total=estimate(chat)
+        // chat holds the prompt only; the reply streams into turn.
+        turn.total=count+chunks
         if(first)turn.speed=Math.max(0,chunks-1)*1000/Math.max(1,performance.now()-first)
       }
       metrics(turn)
       if(!receivedUsage){usage.prepend('~');speed.prepend('~')}
     }
+    // A prompt rejected before the reply began leaves the conversation as it was.
+    if(!begun&&!hooks.quick)showUsage(...shown)
     if(!hooks.quick){
       answer.hidden=stop.hidden=pauseBtn.hidden=true
       get('send').hidden=false

@@ -104,7 +104,7 @@
     <button data-policy-mode="auto" aria-pressed="true"><span data-icon="code"></span><span>Approve for me<small>Run allowed workspace reads. Ask before web requests.</small></span></button>
     <button data-policy-mode="full" aria-pressed="false"><span data-icon="shield"></span><span>Full access<small>Run every tool set to Always allow without asking, including file changes, commands and MCP tools.</small></span></button>
   </div>
-  <p id="approvalNote">Disabled tools and Ask first still apply. File changes, Python and MCP always require confirmation.</p>
+  <p id="approvalNote">Disabled tools and Ask first still apply. Ask for approval and Approve for me always confirm file changes, Python and MCP. Full access does not.</p>
 </div>
 <div id="picker" popover aria-label="Local models">
   <label class="search"><span data-icon="search"></span><input id="modelFilter" type="text" role="combobox" aria-expanded="true" aria-controls="catalog" aria-autocomplete="list" placeholder="Filter local models…" aria-label="Filter local models" autocomplete="off" spellcheck="false"></label>
@@ -533,7 +533,7 @@
     <div class="kb-row">
       <label class="kb-inline">Max agent steps<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
     </div>
-    <small class="hint">Destructive actions and MCP calls always require confirmation. Locked mode allows only MCP reads marked read-only by the server.</small>
+    <small class="hint">Destructive actions and MCP calls ask first unless the approval mode is Full access. Locked mode allows only MCP reads marked read-only by the server.</small>
     <label class="perm-top read-lock"><strong>Read-only lock</strong><input id="readOnlyLock" type="checkbox"></label>
     <div id="permsList"></div>
     <div id="serverPolicies"></div>

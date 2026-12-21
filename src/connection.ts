@@ -124,7 +124,7 @@ export async function wireConnection(){
   }
   folderButton.onclick=()=>void persist(true)
   form.onsubmit=e=>{e.preventDefault();void persist(false)}
-  const welcomed=info.kind==='managed'&&await welcomeIfNew(()=>invoke<Connection[]>('probe')).catch(()=>false)
+  const welcomed=info.kind==='managed'&&await welcomeIfNew(()=>invoke<Connection[]>('probe'),info.first).catch(()=>false)
   if(info.first&&!welcomed){
     showTab('tabEngine',false)
     openDrawer('preferences')

@@ -38,7 +38,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 **For everyone**
 
-- Chats stay on your PC. There is no account and no telemetry.
+- Chats stay on your PC. There is no account, and Pumice itself sends no telemetry. Windows' WebView2 runtime may still contact Microsoft.
 - **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
 - A 4 MB download that stays out of the way: your RAM and VRAM go to the model, not the app.
 
@@ -93,13 +93,13 @@ Qwen4 35B wrote these two pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Ea
 | :---: | :---: |
 | [![Discover lists models with a speed estimate for this PC and marks the recommended file](docs/media/discover.webp)](docs/media/discover.webp) | [![Pumice shows the exact edit to style.css and waits for Deny or Approve](docs/media/approve.webp)](docs/media/approve.webp) |
 | **Ask your own documents** | **Switch engines** |
-| [![A citation opens the source passage from camera-settings.md](docs/media/citation.webp)](docs/media/citation.webp) | [![Engine settings list llama.cpp as recommended for this PC and Basalt as needing an RTX 50-series card](docs/media/engines.webp)](docs/media/engines.webp) |
+| [![A citation opens the source passage from camera-settings.md](docs/media/citation.webp)](docs/media/citation.webp) | [![Engine settings recommend llama.cpp for an RTX 4070 Ti and list its CUDA, Vulkan and CPU downloads](docs/media/engines.webp)](docs/media/engines.webp) |
 
 There's more in [Using Pumice](docs/guide.md): chat branches, Quick Chat, the file agent, skills and plugins.
 
 ## Engines
 
-An engine is the program that runs the model. Pumice can install the first five for you.
+An engine is the program that runs the model. Pumice installs the first four for you and starts Strata's own installer.
 
 It can also connect to LM Studio and Ollama. Any other engine needs an OpenAI-compatible API, which many local engines offer. You can chat through it, but you load and tune models in that engine's own app. Without that API, it won't connect.
 

@@ -406,11 +406,12 @@ async function openEngines(){
 // --- First run
 function closeWelcome(){welcome.close()}
 // Returns whether the setup window was opened. It appears only when there is nothing to run models with.
-export async function welcomeIfNew(servers:()=>Promise<unknown[]>){
+export async function welcomeIfNew(servers:()=>Promise<unknown[]>,first=false){
   const found=await refreshEngines()
   let seen=false
   try{seen=!!localStorage.getItem(dismissed)}catch{}
-  if(found.ready||seen||(await servers()).length||document.querySelector('dialog[open]'))return false
+  // A first run still welcomes people who have another app's engine installed: they have no model in Pumice yet.
+  if((found.ready&&!first)||seen||(await servers()).length||document.querySelector('dialog[open]'))return false
   welcome.showModal()
   lookUp()
   welcome.querySelector<HTMLButtonElement>('.primary')?.focus()

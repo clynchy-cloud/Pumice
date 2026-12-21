@@ -93,7 +93,7 @@ export const settingHelp:Record<string,string>={
   // Main window
   launch:'Loads the model shown on the left into memory so you can chat.',
   unload:'Unloads the model and gives its graphics memory back, for example before a game. Loading it again takes a moment.',
-  effort:'How long the AI thinks before it answers. Off replies straight away. Low, High and XHigh think for longer, which helps with hard problems but takes more time and tokens.',
+  effort:'How long the AI thinks before it answers. Off replies straight away. Low thinks briefly, High for longer and XHigh as long as it needs. Longer thinking helps with hard problems but takes more time and tokens. Some engines and models treat every level the same.',
   chooseWorkspace:'Choose the folder that file tools can access. Pumice remembers it. Existing tool permissions still apply.',
   wsOpenDir:'Choose a folder, or open the path you typed. Press Enter to open a typed path.',
   approvalsBtn:'Choose when Pumice asks before using tools. Applies to all chats and manual tool runs.',
@@ -126,9 +126,9 @@ export const settingHelp:Record<string,string>={
   toolsTabWf:'Saved prompts that can use tools over several steps. Handy for tasks you repeat.',
   toolsTabRun:'Try a single tool yourself, without the AI.',
   agentMaxSteps:'How many rounds of tool use the AI may take for one message before it must answer. 6 suits most tasks. The limit is 16.',
-  destructive:'This tool can change or delete things. It always pauses and shows you exactly what it will do before it runs, even on Always allow.',
+  destructive:'This tool can change or delete things. It pauses and shows you exactly what it will do before it runs, unless you choose Full access.',
   approval:'Nothing runs until you approve it. Check the details below first.',
-  permMode:'Always allow: runs when your approval mode permits. File changes, Python and MCP still require confirmation. Ask first: shows you the request and waits. Disabled: the AI cannot use it.',
+  permMode:'Always allow: runs when your approval mode permits. File changes, Python and MCP still ask first unless the approval mode is Full access. Ask first: shows you the request and waits. Disabled: the AI cannot use it.',
   'perm:fs_list':'Sees the names of files and folders inside your open workspace folder. It does not open them.',
   'perm:fs_read':'Reads text files inside your open workspace folder. It cannot read anything outside that folder.',
   'perm:fs_search':'Looks for words inside the files of your open workspace folder.',
@@ -240,6 +240,15 @@ export function wireHelp(){
   document.addEventListener('focusout',()=>queue(null))
   // A click has done its job, and often removes or covers the row.
   document.addEventListener('click',()=>show(null),true)
+  // The box can cover the composer; a press on it goes to whatever lies underneath.
+  tip.addEventListener('pointerdown',e=>{
+    show(null)
+    const under=document.elementFromPoint(e.clientX,e.clientY)
+    if(!(under instanceof HTMLElement))return
+    e.preventDefault()
+    under.focus()
+    under.click()
+  })
   tip.addEventListener('toggle',e=>{if((e as ToggleEvent).newState==='closed')tip.hidden=true})
   // Tabbing to a control can scroll it into view, so a pending tooltip waits instead of being dropped.
   const moved=(e:Event)=>{

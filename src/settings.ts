@@ -129,6 +129,8 @@ export function wireSettings(){
       if(preferences.hidden&&document.documentElement.classList.contains('mini'))await setMini(false)
       ui.settingsOpener=toggle
       openDrawer(Boolean(preferences.hidden)?'preferences':null)
+      // Keyboard users land in the panel they opened, not behind the rest of the window.
+      if(!preferences.hidden)(preferences.querySelector<HTMLElement>('[role=tab][aria-selected=true]')??get('settingsClose')).focus()
     }
   }
 
