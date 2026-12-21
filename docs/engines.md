@@ -32,7 +32,7 @@ An install is unpacked into a temporary folder and replaces the old version only
 
 ## Model settings
 
-In **Settings › Engine › Model settings**, choose a model, change one setting, select **Save connection**, then unload and reload the model. Each setting starts on **Recommended**, which leaves the choice to the engine. Pick a preset or type any value in **Custom**. Use **Reset model settings** to put everything back on Recommended. Every engine Pumice can install has settings here.
+In **Settings › Engine › Model settings**, choose a model and change as many settings as you like. Then select **Save connection**, and unload and reload the model to apply them. Each setting starts on **Recommended**, which leaves the choice to the engine. Pick a preset or type any value in **Custom**. Use **Reset model settings** to put everything back on Recommended. Every engine Pumice can install has settings here.
 
 ### llama.cpp
 

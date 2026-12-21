@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (unreleased)
+
+- The engine guide no longer suggests you can change only one model setting at a time.
+
 ## 0.1.4
 
 See [release notes](docs/releases/v0.1.4.md).
