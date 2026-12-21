@@ -850,6 +850,8 @@ try{
   await wait(25)
   assert.equal(installedExts.length,1)
   assert.ok(el('#extList').textContent.includes('custom-skill'))
+  // The installed skill is counted in what each message carries.
+  assert.match(el('#extList .ext-budget').textContent,/Sent with every message[\d,]+ \/ [\d,]+ tokens.*Skills[\d,]+ tokens/)
   input('#extUrl','http://localhost/invalid.md')
   click('#extUrlInstall')
   await wait(10)

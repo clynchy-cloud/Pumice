@@ -1,7 +1,9 @@
 import {refreshCacheNotice} from './cacheNotice'
 import {get, ui, draft, state, save} from './state'
 import {invoke} from './ipc'
-import {type InstalledExtension} from './protocol'
+import {type InstalledExtension,limit} from './protocol'
+import {buildAgentOptions} from './toolPanel'
+import {parseMcpToolName} from './agent'
 import {report} from './engine'
 import {button} from './view'
 import {ask, openFormModal} from './dialogs'
@@ -80,10 +82,59 @@ function wireUrlInstall(){
   }
 }
 
+// Enabled add-ons and agent tools ride along with every message, so show what they cost.
+// Same 3.5 characters per token as the prompt estimate in protocol.ts.
+function promptBudget(){
+  const tokens=(text:string)=>Math.ceil(text.length/3.5)
+  const groups=[
+    {label:'Skills',items:[] as [string,number][]},{label:'Plugins',items:[] as [string,number][]},
+    {label:'Agent tools',items:[] as [string,number][]},{label:'MCP tools',items:[] as [string,number][]}]
+  for(const e of ui.extensions)if(e.enabled&&e.instructions?.trim())groups[e.kind==='skill'?0:1].items.push([e.name,tokens(e.instructions)])
+  for(const tool of buildAgentOptions()?.tools??[]){
+    const name=(tool.function as {name:string}).name,mcp=parseMcpToolName(name)
+    groups[mcp?3:2].items.push([mcp?`${mcp.serverId}: ${mcp.toolName}`:name,tokens(JSON.stringify(tool))])
+  }
+  const used=groups.filter(g=>g.items.length).map(g=>({...g,total:g.items.reduce((n,[,t])=>n+t,0)}))
+  const total=used.reduce((n,g)=>n+g.total,0)
+  // A quarter of the context: past that, little room is left for the chat itself.
+  const budget=Math.floor(limit/4)
+  const pct=(n:number)=>(n/budget*100).toFixed(1)+'%'
+  const fmt=(n:number)=>n.toLocaleString('en-US')
+  const el=(tag:string,cls='',text='')=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
+  const box=el('div','ext-budget')
+  box.classList.toggle('warn',total>budget)
+  box.append(el('p','ext-note',`Skills, plugins and agent tools are sent with every message. Keep them under a quarter of the context (${fmt(budget)} tokens) so the chat has room.`))
+  const head=el('div','ext-head')
+  head.append(el('strong','','Sent with every message'),el('span','',`${fmt(total)} / ${fmt(budget)} tokens (${pct(total)})`))
+  const bar=el('div','ext-bar')
+  bar.setAttribute('role','img')
+  bar.setAttribute('aria-label',total?used.map(g=>`${g.label} ${fmt(g.total)} tokens`).join(', '):'Nothing sent')
+  for(const g of used){
+    const seg=el('span')
+    seg.dataset.group=String(groups.indexOf(groups.find(x=>x.label===g.label)!))
+    seg.style.width=Math.min(100,g.total/budget*100)+'%'
+    bar.append(seg)
+  }
+  box.append(head,bar)
+  for(const g of used){
+    const row=el('div','ext-row')
+    const dot=el('i')
+    dot.dataset.group=String(groups.indexOf(groups.find(x=>x.label===g.label)!))
+    const list=el('ul')
+    list.hidden=true
+    for(const [name,t] of g.items.sort((a,b)=>b[1]-a[1]))list.append(el('li','',`${name} · ${fmt(t)} tokens`))
+    const more=el('button','ext-more',`Show ${g.items.length}`) as HTMLButtonElement
+    more.setAttribute('aria-expanded','false')
+    more.onclick=()=>{list.hidden=!list.hidden;more.setAttribute('aria-expanded',String(!list.hidden));more.textContent=`${list.hidden?'Show':'Hide'} ${g.items.length}`}
+    row.append(dot,el('span','ext-label',g.label),el('span','ext-count',`${fmt(g.total)} tokens · ${pct(g.total)}`),more)
+    box.append(row,list)
+  }
+  return box
+}
 export function renderExtensions(){
   refreshCacheNotice()
   const host=get('extList')
-  host.replaceChildren()
+  host.replaceChildren(promptBudget())
   if(!ui.extensions.length){
     const empty=document.createElement('p')
     empty.className='branch-empty'
