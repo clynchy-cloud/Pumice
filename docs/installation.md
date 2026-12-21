@@ -65,7 +65,7 @@ Uninstalling leaves the workspace in %LOCALAPPDATA%\Pumice\data. The NSIS option
 
 **Rescan** looks in common Windows model folders, Downloads and local caches. **Delete model** removes the files listed in the confirmation from their original location, even if another app uses them. Verify the paths before confirming.
 
-Managed engines share port 8080. Closing Pumice with a model loaded lets you unload and quit or keep the app in the tray. The tray menu also offers **Quit (Keep Model Warm)**. After a crash or a warm exit, reopen Pumice and select **Free GPU** to release the model.
+Managed engines share port 8080. Closing Pumice with a model loaded lets you unload and quit or keep the app in the tray. The tray menu also offers **Quit (Keep Model Warm)**. After a warm exit, reopen Pumice and select **Free GPU** to release the model. A crash closes the engine on its own.
 
 ## Troubleshooting
 

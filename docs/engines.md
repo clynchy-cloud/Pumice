@@ -45,11 +45,11 @@ The installed server accepted the tuning flags in a command-line check. Model-sp
 
 ## Memory readings
 
-Pumice reads used and total GPU memory from `/v1/status` when Basalt or Strata reports them. Otherwise it uses NVML, which covers NVIDIA GPUs only. llama.cpp on an AMD or Intel GPU shows "—" for live use, and Discover takes the card's total size from Windows. Basalt also reports KV cache capacity, shown in the VRAM tooltip. No engine reading of current KV use is available. Strata can report AMD memory, but this has not been tested on AMD hardware.
+Pumice reads used and total GPU memory from `/v1/status` when Basalt or Strata reports them. Otherwise it uses NVML on NVIDIA GPUs. On AMD and Intel GPUs it uses the dedicated GPU memory counter Windows keeps, the one Task Manager shows, and takes the card's total size from Windows. On a PC with more than one large GPU, that counter follows the busiest card. Basalt also reports KV cache capacity, shown in the VRAM tooltip. No engine reading of current KV use is available. Strata can report AMD memory, but this has not been tested on AMD hardware.
 
 ## Operating limits
 
-Managed launchers share 127.0.0.1:8080. Select one at a time. Closing the window with a model loaded asks whether to unload it or keep Pumice in the system tray. **Quit (Keep Model Warm)** in the tray menu leaves the model resident across restart. If Pumice crashes, the engine also keeps running, because Pumice does not close it on a crash. **Free GPU** requests release and graceful shutdown of managed processes. For a verified externally launched server, unloading may leave the listener open. Stop it with its own controls before switching. If identity cannot be verified, the client refuses process control.
+Managed launchers share 127.0.0.1:8080. Select one at a time. Closing the window with a model loaded asks whether to unload it or keep Pumice in the system tray. **Quit (Keep Model Warm)** in the tray menu leaves the model resident across restart. If Pumice crashes, Windows closes the engine Pumice started. An engine kept warm on purpose keeps running. **Free GPU** requests release and graceful shutdown of managed processes. For a verified externally launched server, unloading may leave the listener open. Stop it with its own controls before switching. If identity cannot be verified, the client refuses process control.
 
 Endpoint mode accepts loopback HTTP or HTTPS (including remote HTTPS endpoints). Use a server root or OpenAI API base such as http://127.0.0.1:8080/v1. Supply credentials separately. Configure the actual loaded context when automatic detection is unavailable. A model's advertised maximum can exceed the active server limit.
 

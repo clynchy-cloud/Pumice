@@ -478,7 +478,8 @@ fn spawn(cmd: &mut Command) -> io::Result<(Job, Child)> {
         .as_nanos();
     let name = format!(r"Local\Pumice-8080-{}-{nonce}", std::process::id());
     cmd.stdin(Stdio::null());
-    spawn_in_job(cmd, name, cfg!(test))
+    // Kill the engine if Pumice dies. keep() turns this off when the user chooses to keep it running.
+    spawn_in_job(cmd, name, true)
 }
 
 // Closing the job ends the child and its descendants. Unnamed, so nothing else can open it.
@@ -878,14 +879,57 @@ impl Manager {
 // Prefer the engine's own reading: it names the right card and covers AMD under Strata.
 fn hardware(status: &mut Value) {
     if status["vramTotal"].is_null() {
-        let nvml = memory();
-        status["vram"] = json!(nvml.map(|v| v.0));
-        status["vramTotal"] = json!(nvml.map(|v| v.1));
-        status["vramSource"] = json!(nvml.map(|_| "NVIDIA driver"));
+        let found = memory()
+            .map(|(used, total)| (used, total, "NVIDIA driver"))
+            .or_else(|| Some((adapter_used()?, crate::engine_installer::gpu().vram, "Windows GPU counter")))
+            .filter(|v| v.1 > 0);
+        status["vram"] = json!(found.map(|v| v.0));
+        status["vramTotal"] = json!(found.map(|v| v.1));
+        status["vramSource"] = json!(found.map(|v| v.2));
     }
     let ram = ram();
     status["ram"] = json!(ram.map(|v| v.0));
     status["ramTotal"] = json!(ram.map(|v| v.1));
+}
+/// Dedicated GPU memory in use in MiB, from the Windows counter Task Manager shows. Covers AMD and Intel.
+/// shortcut: takes the busiest adapter, not the one the engine runs on; match by LUID if a PC has two big cards.
+fn adapter_used() -> Option<u64> {
+    use windows_sys::Win32::System::Performance::*;
+    // The query stays open for the app's life. Handles are kept as usize because raw pointers aren't Send.
+    static COUNTER: OnceLock<Option<Mutex<(usize, usize)>>> = OnceLock::new();
+    let handles = COUNTER
+        .get_or_init(|| unsafe {
+            let (mut query, mut counter) = (std::ptr::null_mut(), std::ptr::null_mut());
+            let path = wide(r"\GPU Adapter Memory(*)\Dedicated Usage");
+            (PdhOpenQueryW(std::ptr::null(), 0, &mut query) == 0
+                && PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) == 0)
+                .then(|| Mutex::new((query as usize, counter as usize)))
+        })
+        .as_ref()?
+        .lock()
+        .ok()?;
+    let (query, counter) = (handles.0 as PDH_HQUERY, handles.1 as PDH_HCOUNTER);
+    unsafe {
+        if PdhCollectQueryData(query) != 0 {
+            return None;
+        }
+        let (mut size, mut count) = (0u32, 0u32);
+        let probe = PdhGetFormattedCounterArrayW(counter, PDH_FMT_LARGE, &mut size, &mut count, std::ptr::null_mut());
+        if probe != PDH_MORE_DATA {
+            return None;
+        }
+        // The buffer holds the items followed by their names. u64 keeps it aligned.
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        let items = buffer.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
+        if PdhGetFormattedCounterArrayW(counter, PDH_FMT_LARGE, &mut size, &mut count, items) != 0 {
+            return None;
+        }
+        std::slice::from_raw_parts(items, count as usize)
+            .iter()
+            .filter(|item| item.FmtValue.CStatus <= 1)
+            .map(|item| item.FmtValue.Anonymous.largeValue.max(0) as u64 / MIB)
+            .max()
+    }
 }
 fn engine_hardware(status: &mut Value, reply: &Value) {
     if let Some((used, total)) = crate::adapters::engine_memory(reply) {
@@ -1355,6 +1399,9 @@ mod tests {
     #[test]
     fn hardware_and_job() {
         assert!(gpu().is_none_or(|n| total().is_some_and(|t| t >= n)) && ram().is_some_and(|(used, total)| used > 0 && total >= used));
+        // Any card with a WDDM driver has this counter. Two reads check the query can be reused.
+        let (first, second) = (adapter_used(), adapter_used());
+        assert!(first.is_some() && second.is_some_and(|mib| mib <= crate::engine_installer::gpu().vram), "{first:?} {second:?}");
         let mut cmd = Command::new(crate::connection::windows_tool("ping.exe"));
         cmd.args(["-t", "127.0.0.1"]).stdout(Stdio::null());
         let (job, mut child) = spawn(&mut cmd).unwrap();

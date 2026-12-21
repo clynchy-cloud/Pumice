@@ -5,6 +5,8 @@
 See [release notes](docs/releases/v0.1.3.md).
 
 - Uninstalling with **Delete the application data** ticked now deletes your chats, settings, engines and models. Before, they were left on your PC. If you leave it unticked, everything is kept. Uninstalling v0.1.2 or older still leaves them behind.
+- The VRAM meter now works on AMD and Intel cards with llama.cpp. Before, it showed "—".
+- If Pumice crashes, the engine it started now closes too and frees your GPU. Before, it kept running until you reopened Pumice and selected **Free GPU**. A model you chose to keep running when quitting still stays running.
 
 ## 0.1.2
 
