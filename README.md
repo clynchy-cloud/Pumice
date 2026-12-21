@@ -54,20 +54,19 @@ Models are large, often 5 GB or more, so the first download takes a while. Upgra
 
 Find your graphics card's memory (VRAM), then look for a model around this size. Not sure what you have? Task Manager shows it under **Performance › GPU** as dedicated GPU memory.
 
-| Your PC | Largest model to start with | Download |
-| --- | --- | ---: |
-| No graphics card, 16 GB RAM | 4B | about 2.5 GB |
-| 8 GB VRAM | 9B | about 5.5 GB |
-| 12 GB VRAM | 14B | about 8.5 GB |
-| 16 GB VRAM | 24B | about 14.5 GB |
-| 24 GB VRAM | 32B | about 19.5 GB |
-| **12 GB VRAM and 32 GB RAM** | **35B, if it's a MoE model** | about 21 GB |
+| Graphics card memory | For example | Largest model to start with | Download |
+| --- | --- | --- | ---: |
+| None, 16 GB RAM | Integrated graphics | 4B | about 2.5 GB |
+| 8 GB | RTX 4060, RTX 3070 | 9B | about 5.5 GB |
+| 12 GB | RTX 4070, RTX 3060 12 GB, RX 7700 XT | 14B | about 8.5 GB |
+| 16 GB | RTX 4080, RTX 5070 Ti, RX 7800 XT | 24B | about 14.5 GB |
+| 24 GB | RTX 4090, RTX 3090, RX 7900 XTX | 32B | about 19.5 GB |
 
 **B** means billions of parameters. A bigger model is usually smarter, but slower. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
 
 These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
 
-**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each token (a word or part of one), so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata run on its own](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
+**Can 12 GB run a 35B model?** Yes, with 32 GB of RAM and a mixture-of-experts (MoE) model of about 21 GB. An MoE model uses only part of itself for each token (a word or part of one), so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata run on its own](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
 
 Discover reads your card's memory and marks what fits. If it says **Fit unknown**, use the table.
 
