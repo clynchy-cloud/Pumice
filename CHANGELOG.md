@@ -4,7 +4,7 @@
 
 See [release notes](docs/releases/v0.1.3.md).
 
-- Uninstalling with **Delete the application data** ticked now also removes chats, engines and models in `%LOCALAPPDATA%\Pumice`. Before, it left them behind. Uninstallers from 0.1.2 and earlier still miss this folder.
+- Uninstalling with **Delete the application data** ticked now deletes your chats, settings, engines and models. Before, they were left on your PC. If you leave it unticked, everything is kept. Uninstalling v0.1.2 or older still leaves them behind.
 
 ## 0.1.2
 
