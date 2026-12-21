@@ -11,7 +11,7 @@ Download one package and `SHA256SUMS.txt` from the same [Pumice release](https:/
 | Installer for your Windows account | `Pumice-v0.1.4-windows-x64-setup.exe` | `%LOCALAPPDATA%\Pumice\data` by default |
 | Portable copy for a writable folder | `Pumice-v0.1.4-windows-x64-portable.zip` | `data` beside `pumice.exe` |
 
-Both require the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). Check Windows **Installed apps** or **Apps & features** first. If the runtime is missing, install it from Microsoft. Pumice setup skips this step.
+Both need the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), which Windows 10 and 11 usually have. The installer installs it if it's missing. The portable copy can't, so if it won't start, install the runtime from Microsoft.
 
 ## Verify your download
 
@@ -24,7 +24,7 @@ Get-FileHash -Algorithm SHA256 .\Pumice-v0.1.4-windows-x64-portable.zip
 
 **Stop if the entry is missing or any digit differs.** Download the file and checksum list again from the official repository. A matching [SHA-256 hash](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash) checks file integrity. It cannot prove the publisher's identity.
 
-Windows builds are unsigned. If SmartScreen shows “Windows protected your PC”, check the source and hash first. Only if you trust the download and your device policy allows it, choose **More info › Run anyway**.
+Windows builds aren't code-signed yet. If SmartScreen shows “Windows protected your PC”, check the source and hash first. Only if you trust the download and your device policy allows it, choose **More info › Run anyway**.
 
 ## Start the app
 
@@ -57,9 +57,16 @@ Quit before copying data. Back up the entire data directory separately, includin
 
 ## Updating and removing the installed app
 
-Quit Pumice before updating or uninstalling. The per-user setup program checks for the running executable and can close it. Use the same installation directory when upgrading. By default, your chats are in the `data` folder inside the installation directory. Updating and uninstalling leave that folder in place.
+Quit Pumice before updating or uninstalling. The setup program checks for a running Pumice and can close it.
 
-Uninstalling leaves the workspace in %LOCALAPPDATA%\Pumice\data. The NSIS option to delete app data targets the framework's local.pumice.desktop folders. It does not erase the workspace, external backups or Windows credentials. Clear saved API keys from connection settings before uninstalling if needed. Keep your data backup until you have verified the new installation.
+**Updating.** From v0.1.4, open **Settings › System** and select **Check now**, or turn on **Check for updates** to check at startup, at most once a day. When an update is found, Pumice installs it after you click, and only if it carries the project's signature. You can also run a newer installer over the old one. Either way, your chats and settings stay.
+
+**Uninstalling.** The uninstaller asks whether to **Delete the application data**.
+
+- Ticked: it deletes `%LOCALAPPDATA%\Pumice`, including your chats, settings, engines and models stored there. Uninstallers from v0.1.2 and earlier leave this folder behind, so delete it yourself if you want it gone.
+- Not ticked: everything stays, ready for a reinstall.
+
+Either way, it doesn't remove backups stored elsewhere or API keys saved in Windows Credential Manager. To remove a saved key, clear it in the connection settings before uninstalling.
 
 ## Managing models
 

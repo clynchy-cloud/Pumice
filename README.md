@@ -44,7 +44,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 ## Quick start
 
-1. **Get Pumice.** Download the installer or portable ZIP from [Releases](https://github.com/clynchy-cloud/Pumice/releases/latest). The app is unsigned, so Windows SmartScreen may say "Windows protected your PC". [Check your download](docs/installation.md#verify-your-download), then choose **More info**, then **Run anyway**.
+1. **Get Pumice.** Download the installer or portable ZIP from [Releases](https://github.com/clynchy-cloud/Pumice/releases/latest). The app isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". [Check your download](docs/installation.md#verify-your-download), then choose **More info**, then **Run anyway**.
 2. **Install an engine.** Open Pumice and install the one it recommends. Already running a server? Choose **Settings › Engine › Detect local servers**.
 3. **Pick a model and chat.** Open **Select model › Discover models**, choose **Suggested**, then download the file marked **Recommended**. Select it, wait for it to load and say hello.
 
@@ -66,7 +66,7 @@ Find your graphics card's memory (VRAM), then look for a model around this size.
 
 These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
 
-**Can 12 GB run a 35B model?** Yes, with 32 GB of RAM and a mixture-of-experts (MoE) model of about 21 GB. An MoE model uses only part of itself for each token (a word or part of one), so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata run on its own](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
+**Can 12 GB run a 35B model?** Yes, with 32 GB of RAM and a mixture-of-experts (MoE) model of about 21 GB. An MoE model uses only part of itself for each token (a word or part of one), so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada, and a median of 171.5 on Strata when run on its own](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
 
 Discover reads your card's memory and marks what fits. If it says **Fit unknown**, use the table.
 
@@ -120,7 +120,7 @@ The Basalt engines use their own `.basalt` model files, not GGUF. [Full test res
 
 **Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
 
-It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. From v0.1.4, **Check now** in Settings looks for a new release on GitHub, and Pumice installs it only if it carries the project's signature. Turn on **Check for updates** to check at startup, at most once a day. Earlier versions can't update themselves, so download v0.1.4 once. If you connect to a server on another machine, that server receives what you send it.
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. From v0.1.4, **Settings › System › Check now** looks for a new release on GitHub. Pumice installs it only when you click, and only if it carries the project's signature. Turn on **Check for updates** to check at startup, at most once a day. Earlier versions can't update themselves, so download v0.1.4 once. If you connect to a server on another machine, that server receives what you send it.
 
 **The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
@@ -140,7 +140,7 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 <details>
 <summary><strong>Known limits in v0.1.4</strong></summary>
 
-- Windows builds are unsigned, so SmartScreen may warn you.
+- Windows builds aren't code-signed yet, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
 
 [Release notes](docs/releases/v0.1.4.md)

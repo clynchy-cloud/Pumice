@@ -3,6 +3,8 @@
 ## 0.1.5 (unreleased)
 
 - The engine guide no longer suggests you can change only one model setting at a time.
+- The install guide now correctly says the installer adds WebView2 when it's missing, that installed chats live in `%LOCALAPPDATA%\Pumice\data`, and that **Delete the application data** removes them. It also explains automatic updates.
+- "Unsigned" now reads "not code-signed" wherever it refers to SmartScreen, since updates are signed.
 
 ## 0.1.4
 
@@ -10,7 +12,7 @@ See [release notes](docs/releases/v0.1.4.md).
 
 - **Settings › Engine › Model settings** now covers every engine Pumice can install, not just llama.cpp. For Basalt, Basalt-Ada, Basalt-Ampere and Strata models you can set context size, KV cache type, speculative drafting and how much VRAM and RAM to keep free. Pumice applies them to a copy when it starts the model, so the engine's own config files stay unchanged.
 - Every number setting, for llama.cpp too, now has a **Recommended** button, a row of common presets such as 8K–128K for context, and a **Custom** box for any other value. You no longer have to know what number to type.
-- Automatic updates. **Check now** in Settings finds a new release on GitHub and installs it, and **Check for updates** checks at startup, at most once a day. Pumice installs only updates signed with the project's key. Versions before 0.1.4 can't update themselves.
+- Automatic updates. **Settings › System › Check now** finds a new release on GitHub and installs it when you click. **Check for updates** checks at startup, at most once a day. Pumice installs only updates signed with the project's key. Versions before 0.1.4 can't update themselves.
 
 ## 0.1.3
 
