@@ -30,6 +30,7 @@ Same PC. These were measured with each engine on its own, not with every model o
 | llama.cpp b13368, CUDA | 9B dense, Q6_K (7.35 GB) | 53.5 tok/s | Whole model on the graphics card |
 | llama.cpp b13368, CUDA | Same 9B, 24 / 12 / 0 of its layers on the card | 17.1 / 8.74 / 5.78 tok/s | The rest ran on a Ryzen 7 5800X and DDR4-3200 |
 | llama.cpp, CUDA, through Pumice | Qwen3 0.6B, Q8_0 (0.64 GB) | 312–340 tok/s | AI-assisted release-candidate testing |
+| Basalt-Ada v0.8.0-ada.2, through Pumice | Qwen4 35B-A3B abliterated, NVFP4 (34.4 GB) | 164–195 tok/s | 10 replies with thinking off. [Details above](#generation-speed) |
 | Strata | Qwen4 35B-A3B, IQ3_XXS (15.05 GB) | 171.5 tok/s median, middle half 160–182 | Strata on its own, not through Pumice: 985 replies of 150+ tokens from Strata's logs, at many context lengths |
 
 For a model that fits on the card, llama.cpp speed tracks file size: the card reads the whole model once per generated token. Once layers spill into RAM, RAM speed sets the pace, which is why the 9B drops from 53.5 to 5.78 tok/s.
