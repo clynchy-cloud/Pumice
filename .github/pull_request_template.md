@@ -1,5 +1,8 @@
 ## Change and rationale
 
+## Contributor agreement
+- [ ] I agree to the [contributor agreement](https://github.com/clynchy-cloud/Pumice/blob/main/CONTRIBUTING.md#contributor-agreement) for this contribution.
+
 ## Verification
 - [ ] Frontend tests passed.
 - [ ] Rust tests passed.
