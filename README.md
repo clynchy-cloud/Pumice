@@ -44,7 +44,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 ## Quick start
 
-1. **Get Pumice.** Download the installer or portable ZIP from [Releases](https://github.com/clynchy-cloud/Pumice/releases/latest). Windows may warn you because the app is unsigned. [How to check your download](docs/installation.md#verify-your-download).
+1. **Get Pumice.** Download the installer or portable ZIP from [Releases](https://github.com/clynchy-cloud/Pumice/releases/latest). The app is unsigned, so Windows SmartScreen may say "Windows protected your PC". [Check your download](docs/installation.md#verify-your-download), then choose **More info**, then **Run anyway**.
 2. **Install an engine.** Open Pumice and install the one it recommends. Already running a server? Choose **Settings › Engine › Detect local servers**.
 3. **Pick a model and chat.** Open **Select model › Discover models**, choose **Suggested**, then download the file marked **Recommended**. Select it, wait for it to load and say hello.
 
