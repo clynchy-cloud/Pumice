@@ -111,9 +111,8 @@ export async function catalog(rescan=false){
     if(model.quant)facts.append(badge(model.quant,'quant',quantHelp(model.quant)))
     if(model.size)facts.append(badge(size(model.size),'size','Total size on disk'+((model.shards??1)>1?`, across ${model.found} files.`:'.')))
     const reason=problem(model)
-    // Calibrated for llama.cpp and Basalt. Strata rows carry no size, and remote engines run on other machines.
-    const basalt=model.engine.startsWith('Basalt')
-    if(!reason&&pc&&model.size&&(basalt||model.engine==='llama.cpp'))facts.append(...speedBadges(estimate(model.size,activeShare(model.file,false),pc,basalt)))
+    // Calibrated for llama.cpp, Basalt and Strata. Remote engines run on other machines.
+    if(!reason&&pc&&model.size&&/^(Basalt|Strata$|llama\.cpp$)/.test(model.engine))facts.append(...speedBadges(estimate(model.size,activeShare(model.modelId??model.file,false),pc,model.engine)))
     if(reason)facts.append(badge(model.storageOnly?'Storage only':'Incomplete','warn',reason))
     text.append(name,facts)
     const about=reason||(model.quant?quantHelp(model.quant):'')

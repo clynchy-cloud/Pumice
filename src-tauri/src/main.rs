@@ -252,8 +252,12 @@ fn models() -> Vec<Value> {
                         .unwrap_or_default();
                     (native.to_lowercase(), ple.to_lowercase(), digest)
                 });
+            // shortcut: only profiles with a prepared pack report a size, read the GGUF shards if packless profiles appear.
+            let size = argument("--pack")
+                .and_then(|dir| read_json(&Path::new(dir).join(".strata-prepared.json")))
+                .and_then(|v| v["source"]["size"].as_u64());
             if seen.insert(id.to_lowercase()) && identity.is_none_or(|key| weights.insert(key)) {
-                list.push(json!({"engine":"Strata","local":cfg!(windows),"modelId":id,"name":profile["display_name"].as_str().unwrap_or(id),"file":format!("{folder}/{file}")}));
+                list.push(json!({"engine":"Strata","local":cfg!(windows),"modelId":id,"name":profile["display_name"].as_str().unwrap_or(id),"file":format!("{folder}/{file}"),"size":size}));
             }
         }
     }

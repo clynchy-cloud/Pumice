@@ -67,15 +67,18 @@ const GIB=1024**3
 // each word adds about 0.9 ms, and DDR4-3200 delivers 42 GB/s, also 82% of its rated 51.2 GB/s.
 // Basalt keeps a mixture-of-experts model's active weights on the card and drafts words ahead: it measured 185 tok/s
 // on Qwen 35B-A3B NVFP4 there, 1.5 times this formula with every read on the card.
-// shortcut: Basalt is calibrated on that one model; measure a dense Basalt model if those get used.
-export function estimate(bytes:number,active:number,pc:Machine,basalt=false):Estimate|null{
+// Strata streams experts the same way and measured a median 171.5 tok/s over 985 replies on Qwen4 35B-A3B IQ3_XXS
+// (15.05 GB), 0.7 times that formula.
+// shortcut: Basalt and Strata are each calibrated on one model; measure a dense model on them if those get used.
+export function estimate(bytes:number,active:number,pc:Machine,engine=''):Estimate|null{
   if(!bytes||!pc.gpu)return null
-  // Basalt reserves a fixed 1.5 GiB or so; llama.cpp's cache and buffers grow with the model.
-  const need=bytes+(basalt?1.5*GIB:Math.max(1.5*GIB,bytes*.15))
+  const boost=engine.startsWith('Basalt')?1.5:engine==='Strata'?.7:0
+  // Basalt and Strata reserve a fixed 1.5 GiB or so; llama.cpp's cache and buffers grow with the model.
+  const need=bytes+(boost?1.5*GIB:Math.max(1.5*GIB,bytes*.15))
   if(need>pc.gpu+pc.ram*.75)return {tps:null,offload:true,large:true}
   const inRam=Math.min(1,Math.max(0,need-pc.gpu)/bytes),read=bytes*active
-  const onCard=basalt&&active<1?1:1-inRam,ram=(pc.ramBandwidth??51.2e9)*.82
-  const tps=pc.bandwidth?(basalt?1.5:1)/(.0009+read*onCard/(pc.bandwidth*.82)+read*(1-onCard)/ram):null
+  const onCard=boost&&active<1?1:1-inRam,ram=(pc.ramBandwidth??51.2e9)*.82
+  const tps=pc.bandwidth?(boost||1)/(.0009+read*onCard/(pc.bandwidth*.82)+read*(1-onCard)/ram):null
   return {tps,offload:inRam>0,large:false}
 }
 export function speedText(tps:number){

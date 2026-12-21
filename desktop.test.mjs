@@ -1655,8 +1655,10 @@ console.log('Passed: Milestone 10 (appearance, shortcut, mini window, backups an
   assert.ok(estimate(60e9,1,pc).large)
   assert.equal(estimate(1e9,1,{gpu:0,ram:pc.ram,bandwidth:null}),null)
   // Basalt on the same card, measured at 185 tok/s.
-  const basalt=estimate(34384266513,activeShare('Qwen4-35B-A3B-abliterated-NVFP4.basalt',false),pc,true)
+  const basalt=estimate(34384266513,activeShare('Qwen4-35B-A3B-abliterated-NVFP4.basalt',false),pc,'Basalt-Ada')
   assert.ok(basalt.offload&&!basalt.large); near(basalt.tps,185)
+  // Strata on the same card: median 171.5 tok/s over 985 replies.
+  near(estimate(15051128128,activeShare('qwen4-35b-a3b-custom-qwen4-35b-a3b-abliterated-iq3-xxs',false),pc,'Strata').tps,171.5)
   // Rated RAM speed: DDR4-3200 dual channel matches the default, DDR5-6000 is faster.
   assert.equal(estimate(20e9,1,{...pc,ramBandwidth:51.2e9}).tps,big.tps)
   assert.ok(estimate(20e9,1,{...pc,ramBandwidth:96e9}).tps>big.tps*1.5)
