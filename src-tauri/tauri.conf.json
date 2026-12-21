@@ -52,7 +52,7 @@
     },
     "publisher": "Pumice contributors",
     "homepage": "https://github.com/clynchy-cloud/Pumice",
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "resources": {
       "THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
       "../LICENSE": "LICENSE",

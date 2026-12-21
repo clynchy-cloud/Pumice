@@ -68,9 +68,9 @@ Decimal MB, for v0.1.0. They exclude the WebView2 runtime, engines and models. C
 
 | File | Size |
 | --- | ---: |
-| Installer | 4.09 MB |
-| Portable ZIP | 3.71 MB |
-| Extracted portable folder | 8.41 MB |
+| Installer | 4.10 MB |
+| Portable ZIP | 3.72 MB |
+| Extracted portable folder | 8.44 MB |
 | `pumice.exe` alone | 7.75 MB |
 
 ## Idle memory

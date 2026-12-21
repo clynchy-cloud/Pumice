@@ -1,6 +1,6 @@
 # Third-party notices
 
-The MIT grant in LICENSE covers original Pumice work. Third-party components retain their own terms. Pumice is an independent client. Engine and model names identify compatibility only.
+The GNU Affero General Public License v3.0 in LICENSE covers original Pumice work. Third-party components retain their own terms. Pumice is an independent client. Engine and model names identify compatibility only.
 
 ## Application artwork
 

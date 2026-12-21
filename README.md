@@ -13,7 +13,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
   <a href="https://github.com/clynchy-cloud/Pumice/releases/latest"><img src="docs/media/download.svg" width="270" height="56" alt="Download for Windows"></a>
 </p>
 
-<p align="center">Windows x64 · about 4 MB app, plus an engine and a model · free and open source (MIT)<br>
+<p align="center">Windows x64 · about 4 MB app, plus an engine and a model · free and open source (AGPL-3.0)<br>
 <a href="#quick-start">Quick start</a> · <a href="#what-your-pc-can-run">Hardware</a> · <a href="#engines">Engines</a> · <a href="docs/installation.md">Install guide</a> · <a href="docs/installation.md#troubleshooting">Troubleshooting</a></p>
 
 ![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, choosing an engine, changing themes and freeing VRAM.](docs/media/tour.webp)
@@ -130,8 +130,8 @@ It contacts GitHub to list and install engines and add-ons, and Hugging Face whe
 
 | Windows x64 · v0.1.0 | Size |
 | --- | ---: |
-| Installer | 4.09 MB |
-| Portable ZIP | 3.71 MB |
+| Installer | 4.10 MB |
+| Portable ZIP | 3.72 MB |
 | `pumice.exe` alone | 7.75 MB |
 
 With the window open and no model loaded, Pumice used about 119 MB of RAM. That includes the WebView2 processes that draw the window. Engines and models use their own memory, and the WebView2 runtime is not part of the download. [How these were measured](docs/benchmarks.md)
@@ -172,4 +172,4 @@ Pumice depends on the people behind [llama.cpp](https://github.com/ggml-org/llam
 
 It was built with help from three AI assistants: ChatGPT, Gemini and Claude.
 
-Pumice is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md), the [changelog](CHANGELOG.md), or [report an issue](https://github.com/clynchy-cloud/Pumice/issues).
+Copyright (C) 2026 Pumice contributors. Pumice is free software under the [GNU Affero General Public License v3.0](LICENSE): you can use, change and share it, but if you distribute it or a changed version, or run a changed version for others over a network, you must share its source code under the same license. See [third-party notices](THIRD_PARTY_NOTICES.md), the [changelog](CHANGELOG.md), or [report an issue](https://github.com/clynchy-cloud/Pumice/issues).

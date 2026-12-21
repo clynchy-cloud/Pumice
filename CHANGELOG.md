@@ -4,6 +4,8 @@
 
 First public release for Windows x64. See [release notes](docs/releases/v0.1.0.md).
 
+- Pumice is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only). Earlier pre-release source published under MIT keeps that license.
+
 - Added a welcome window for PCs without an engine. It shows your graphics card, installs a recommended engine and leads to your first model.
 - Added one-click install, update and uninstall for llama.cpp, Basalt, Basalt-Ada and Basalt-Ampere in **Settings → Engine**. Strata is installed through its own installer. Files come from each project's GitHub Releases and are checked against the published SHA-256.
 - Engine paths set by the installer take effect without a restart.
