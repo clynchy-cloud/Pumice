@@ -96,6 +96,7 @@ impl EngineAdapter for Kind {
                 // Templates such as gpt-oss read reasoning_effort; Qwen-style ones only obey a thinking budget.
                 match map.get("reasoning_effort").and_then(Value::as_str) {
                     Some("low") => { map.insert("thinking_budget_tokens".into(), json!(1024)); }
+                    Some("medium") => { map.insert("thinking_budget_tokens".into(), json!(4096)); }
                     Some("high") => { map.insert("thinking_budget_tokens".into(), json!(8192)); }
                     Some("none") => { map.remove("reasoning_effort"); }
                     _ => {}
@@ -435,6 +436,9 @@ mod tests {
         let mut on = json!({"reasoning_effort":"high"});
         Llama.prepare(&mut on);
         assert_eq!(on, json!({"reasoning_effort":"high","thinking_budget_tokens":8192}));
+        let mut mid = json!({"reasoning_effort":"medium"});
+        Llama.prepare(&mut mid);
+        assert_eq!(mid, json!({"reasoning_effort":"medium","thinking_budget_tokens":4096}));
         let mut most = json!({"reasoning_effort":"xhigh"});
         Llama.prepare(&mut most);
         assert_eq!(most, json!({"reasoning_effort":"xhigh"}));

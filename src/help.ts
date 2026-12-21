@@ -93,7 +93,7 @@ export const settingHelp:Record<string,string>={
   // Main window
   launch:'Loads the model shown on the left into memory so you can chat.',
   unload:'Unloads the model and gives its graphics memory back, for example before a game. Loading it again takes a moment.',
-  effort:'How long the AI thinks before it answers. Off replies straight away. Low thinks briefly, High for longer and XHigh as long as it needs. Longer thinking helps with hard problems but takes more time and tokens. Some engines and models treat every level the same.',
+  effort:'How long the AI thinks before it answers. Off replies straight away. Low thinks briefly, Medium a bit longer, High longer still and XHigh as long as it needs. Longer thinking helps with hard problems but takes more time and tokens. Some engines and models treat every level the same.',
   chooseWorkspace:'Choose the folder that file tools can access. Pumice remembers it. Existing tool permissions still apply.',
   wsOpenDir:'Choose a folder, or open the path you typed. Press Enter to open a typed path.',
   approvalsBtn:'Choose when Pumice asks before using tools. Applies to all chats and manual tool runs.',
@@ -143,7 +143,7 @@ export const settingHelp:Record<string,string>={
   'perm:mcp_write':'Uses tools from your MCP servers that can change things, such as sending or deleting. Each call asks you first.',
   mcpAdd:'Adds a local MCP server, a small program that gives the AI extra tools. Only add programs you trust.',
   'mcp:enable':'Turns this server on or off without removing it.',
-  'mcp:discover':'Starts the server and lists the tools it offers. Do this once each time you open Pumice, or the AI cannot use them.',
+  'mcp:discover':'Starts the server and lists the tools it offers. Pumice remembers the list until you change the server’s command.',
   'mcp:remove':'Removes this server from Pumice. The program itself stays on your PC.',
   'mcp:call':'Runs this tool yourself. You can fill in its inputs first.',
   'mcp:name':'Any name that helps you recognize this server.',

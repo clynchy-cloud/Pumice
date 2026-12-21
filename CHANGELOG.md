@@ -5,6 +5,7 @@
 - MCP servers keep running between tool calls instead of starting again for each one. A server stops when its settings change, a call fails or Pumice closes.
 - Discovered MCP tool lists are remembered across restarts until the server's command changes.
 - The installer now installs the WebView2 runtime if it is missing.
+- Added a Medium thinking level between Low and High. With llama.cpp it allows up to 4,096 thinking tokens.
 
 ## 0.1.0
 
