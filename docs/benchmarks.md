@@ -29,16 +29,16 @@ Same PC. These were measured with each engine on its own, not with every model o
 | llama.cpp b13368, CUDA | Qwen3.5 0.8B, Q4_0 (0.50 GB) | 471 tok/s | Whole model on the graphics card |
 | llama.cpp b13368, CUDA | 9B dense, Q6_K (7.35 GB) | 53.5 tok/s | Whole model on the graphics card |
 | llama.cpp b13368, CUDA | Same 9B, 24 / 12 / 0 of its layers on the card | 17.1 / 8.74 / 5.78 tok/s | The rest ran on a Ryzen 7 5800X and DDR4-3200 |
-| llama.cpp, CUDA, through Pumice | Qwen3 0.6B, Q8_0 (0.64 GB) | 312–340 tok/s | An independent tester's release-candidate checks |
-| Strata | Qwen4 35B-A3B, IQ3_XXS (15.05 GB) | 171.5 tok/s median, middle half 160–182 | 985 replies of 150+ tokens from Strata's own logs, at many context lengths |
+| llama.cpp, CUDA, through Pumice | Qwen3 0.6B, Q8_0 (0.64 GB) | 312–340 tok/s | AI-assisted release-candidate testing |
+| Strata | Qwen4 35B-A3B, IQ3_XXS (15.05 GB) | 171.5 tok/s median, middle half 160–182 | Strata on its own, not through Pumice: 985 replies of 150+ tokens from Strata's logs, at many context lengths |
 
-For a model that fits on the card, llama.cpp speed tracks file size: the card reads the whole model once per word. Once layers spill into RAM, RAM speed sets the pace, which is why the 9B drops from 53.5 to 5.78 tok/s.
+For a model that fits on the card, llama.cpp speed tracks file size: the card reads the whole model once per generated token. Once layers spill into RAM, RAM speed sets the pace, which is why the 9B drops from 53.5 to 5.78 tok/s.
 
 ## Speed estimates
 
-Pumice shows an estimated speed for each model in Discover and the model picker. It is calibrated on the measurements above: the card reads weights at about 82% of its rated memory bandwidth, each word adds about 0.9 ms, and RAM delivers about 82% of its rated speed. Pumice reads your card's bandwidth from the NVIDIA driver and your RAM's rated speed from the PC's firmware tables. Mixture-of-experts models count only the share named in the file, such as 3 of 35 billion for `35B-A3B`.
+Pumice shows an estimated speed for each model in Discover and the model picker. It is calibrated on the measurements above: the card reads weights at about 82% of its rated memory bandwidth, each generated token adds about 0.9 ms, and RAM delivers about 82% of its rated speed. Pumice reads your card's bandwidth from the NVIDIA driver and your RAM's rated speed from the PC's firmware tables. Mixture-of-experts models count only the share named in the file, such as 3 of 35 billion for `35B-A3B`.
 
-The estimates aim to be within 10–15 tok/s for llama.cpp, Basalt and Strata on NVIDIA cards. They have only been checked against this one PC. Basalt and Strata are each calibrated on one model, and llama.cpp mixture-of-experts estimates have not been measured. AMD and Intel cards show no estimate, because Pumice can't read their memory bandwidth.
+The estimates aim to be within 10–15 tok/s for llama.cpp, Basalt and Strata on NVIDIA cards. They have only been checked against this one PC, and very small models miss that target: Pumice estimates about 410 tok/s for Qwen3 0.6B Q8_0, which measured 312–340. Under about 1 GB, fixed costs per token matter more than the formula allows. Basalt and Strata are each calibrated on one model, and Strata's figure comes from Strata running on its own: Pumice's Strata connection is still tested only against a simulated server. and llama.cpp mixture-of-experts estimates have not been measured. AMD and Intel cards show no estimate, because Pumice can't read their memory bandwidth.
 
 ## Long prompts
 

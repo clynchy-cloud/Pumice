@@ -67,7 +67,7 @@ Find your graphics card's memory (VRAM), then look for a model around this size.
 
 These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
 
-**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each word, so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
+**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each token (a word or part of one), so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata run on its own](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
 
 Discover reads your card's memory and marks what fits. If it says **Fit unknown**, use the table.
 
