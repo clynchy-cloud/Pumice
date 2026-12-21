@@ -142,8 +142,6 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
-- The new Basalt and Strata model settings passed each engine's own checks, but no model has been loaded with them from Pumice yet.
-- Erasing app data doesn't remove API keys saved in Windows Credential Manager.
 
 [Release notes](docs/releases/v0.1.4.md)
 
