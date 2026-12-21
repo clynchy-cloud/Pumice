@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
+
+See [release notes](docs/releases/v0.1.2.md).
 
 - Added a ROCm build of llama.cpp for AMD Radeon cards in **Settings → Engine**. It is often faster than Vulkan on RX 7000 and 9000 cards but supports fewer cards. Vulkan stays the default, and only PCs with an AMD card see the option. If the engine cannot find your card after installing, switch back to Vulkan. Not yet tested on AMD hardware.
 - The Vulkan build's description now fits your card. AMD and Intel PCs no longer see a comparison with CUDA.

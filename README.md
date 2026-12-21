@@ -54,7 +54,7 @@ Models are large, often 5 GB or more, so the first download takes a while. Upgra
 
 Find your graphics card's memory (VRAM), then look for a model around this size. Not sure what you have? Task Manager shows it under **Performance › GPU** as dedicated GPU memory.
 
-| Graphics card memory | For example | Dense model | MoE or n-gram memory model, needs more RAM |
+| Graphics card memory | For example | Dense model | MoE or n-gram memory model, with 32 GB RAM |
 | --- | --- | --- | --- |
 | None, 16 GB RAM | Integrated graphics | 4B, about 2.5 GB | 20B, about 12 GB |
 | 8 GB | RTX 4060, RTX 3070 | 9B, about 5.5 GB | 30B, about 18 GB |
@@ -62,7 +62,7 @@ Find your graphics card's memory (VRAM), then look for a model around this size.
 | 16 GB | RTX 4080, RTX 5070 Ti, RX 7800 XT | 24B, about 14.5 GB | 50B, about 30 GB |
 | 24 GB | RTX 4090, RTX 3090, RX 7900 XTX | 32B, about 19.5 GB | 70B, about 42 GB |
 
-**B** means billions of parameters. A bigger model is usually smarter, but slower. A **dense** model uses all of itself for every token, so it should fit on the graphics card. A **mixture-of-experts (MoE)** model uses only a small part of itself per token, so most of it can sit in normal RAM and still run well. The MoE sizes assume 32 GB of RAM. Its name often shows the active part, such as `35B-A3B`. An **n-gram memory** model (also called Engram) has a large lookup table that stays in RAM or is read from disk, so only the rest of the model needs VRAM. The table can be most of the model, so these models need more RAM instead: plan on 64 GB for a 35B one unless your engine reads the table from disk. Check that your engine supports it. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
+**B** means billions of parameters. A bigger model is usually smarter, but slower. A **dense** model uses all of itself for every token, so it should fit on the graphics card. A **mixture-of-experts (MoE)** model uses only a small part of itself per token, so most of it can sit in normal RAM and still run well. Its name often shows the active part, such as `35B-A3B`. An **n-gram memory** model (also called Engram) has a large lookup table that stays in RAM or is read from disk, so only the rest of the model needs VRAM. At 4-bit their sizes match the MoE column. Some files keep the table at higher precision, which can make it several times bigger, so check the file size. Also check that your engine supports these models. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
 
 These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
 
@@ -138,13 +138,14 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.1</strong></summary>
+<summary><strong>Known limits in v0.1.2</strong></summary>
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - Live VRAM use shows "—" for llama.cpp on AMD and Intel cards.
+- The ROCm build for AMD cards has not been tested on AMD hardware yet.
 - If Pumice crashes, the engine keeps running. Reopen Pumice and select **Free GPU**.
 
-[Release notes](docs/releases/v0.1.1.md)
+[Release notes](docs/releases/v0.1.2.md)
 
 </details>
 
