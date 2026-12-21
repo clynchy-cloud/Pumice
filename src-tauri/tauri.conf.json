@@ -47,7 +47,8 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
         "sidebarImage": "icons/sidebar.bmp",
-        "headerImage": "icons/header.bmp"
+        "headerImage": "icons/header.bmp",
+        "installerHooks": "./windows/hooks.nsh"
       }
     },
     "publisher": "Pumice contributors",

@@ -18,7 +18,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 ![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, choosing an engine, changing themes and freeing VRAM.](docs/media/tour.webp)
 
-<p align="center"><sub>Recorded from the running app with Qwen4 35B on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. <a href="docs/benchmarks.md">How it was recorded and measured</a></sub></p>
+<p align="center"><sub>Recorded from the running app with Qwen4 35B on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. <a href="docs/benchmarks.md">How it was recorded and measured</a> · <a href="docs/media/pumice-wide.mp4">Watch the 28-second video (with sound)</a></sub></p>
 
 ## Why Pumice
 
