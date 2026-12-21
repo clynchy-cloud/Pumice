@@ -6,10 +6,10 @@ Pumice runs on **Windows x64**. You can open the app without a GPU, engine or mo
 
 Download one package and `SHA256SUMS.txt` from the same [Pumice release](https://github.com/clynchy-cloud/Pumice/releases).
 
-| Choose | File for v0.1.0 | Where chats go |
+| Choose | File for v0.1.1 | Where chats go |
 | --- | --- | --- |
-| Installer for your Windows account | `Pumice-v0.1.0-windows-x64-setup.exe` | `%LOCALAPPDATA%\Pumice\data` by default |
-| Portable copy for a writable folder | `Pumice-v0.1.0-windows-x64-portable.zip` | `data` beside `pumice.exe` |
+| Installer for your Windows account | `Pumice-v0.1.1-windows-x64-setup.exe` | `%LOCALAPPDATA%\Pumice\data` by default |
+| Portable copy for a writable folder | `Pumice-v0.1.1-windows-x64-portable.zip` | `data` beside `pumice.exe` |
 
 Both require the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). Check Windows **Installed apps** or **Apps & features** first. If the runtime is missing, install it from Microsoft. Pumice setup skips this step.
 
@@ -18,8 +18,8 @@ Both require the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.m
 Open PowerShell in the download folder. Run the line for your package, then compare the full hash with the entry for that exact filename in `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Pumice-v0.1.0-windows-x64-setup.exe
-Get-FileHash -Algorithm SHA256 .\Pumice-v0.1.0-windows-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\Pumice-v0.1.1-windows-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Pumice-v0.1.1-windows-x64-portable.zip
 ```
 
 **Stop if the entry is missing or any digit differs.** Download the file and checksum list again from the official repository. A matching [SHA-256 hash](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash) checks file integrity. It cannot prove the publisher's identity.

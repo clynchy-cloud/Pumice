@@ -138,14 +138,13 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.0</strong></summary>
+<summary><strong>Known limits in v0.1.1</strong></summary>
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - Live VRAM use shows "—" for llama.cpp on AMD and Intel cards.
-- MCP support is early. Each call starts the server again.
 - If Pumice crashes, the engine keeps running. Reopen Pumice and select **Free GPU**.
 
-[Release notes](docs/releases/v0.1.0.md)
+[Release notes](docs/releases/v0.1.1.md)
 
 </details>
 

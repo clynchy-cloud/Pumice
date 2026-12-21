@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
+
+See [release notes](docs/releases/v0.1.1.md).
 
 - MCP servers keep running between tool calls instead of starting again for each one. A server stops when its settings change, a call fails or Pumice closes.
 - Discovered MCP tool lists are remembered across restarts until the server's command changes.
