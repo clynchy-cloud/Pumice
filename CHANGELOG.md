@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added a ROCm build of llama.cpp for AMD Radeon cards in **Settings → Engine**. It is often faster than Vulkan on RX 7000 and 9000 cards but supports fewer cards. Vulkan stays the default, and only PCs with an AMD card see the option. If the engine cannot find your card after installing, switch back to Vulkan. Not yet tested on AMD hardware.
+- The Vulkan build's description now fits your card. AMD and Intel PCs no longer see a comparison with CUDA.
+- README: the model size table now lists dense models separately from MoE and n-gram memory models, and explains how each uses VRAM and RAM.
+- README: rewrote the "Why Pumice" section in plainer language.
+
 ## 0.1.1
 
 See [release notes](docs/releases/v0.1.1.md).

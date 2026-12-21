@@ -8,7 +8,7 @@ export const settingHelp:Record<string,string>={
   engineGpu:'The graphics card Pumice found. It decides which engine and build are recommended.',
   welcomeGpu:'The graphics card Pumice found. It decides which engine and build are recommended. Without one, models still run on the processor.',
   welcomeManual:'Closes this window and opens the engine settings, where you can enter paths or connect to a server such as Ollama.',
-  'engine:llama.cpp':'The most widely used engine. It runs GGUF models, which is the format Discover downloads. CUDA is its fastest build on NVIDIA cards, and Vulkan is a small build for almost any card.',
+  'engine:llama.cpp':'The most widely used engine. It runs GGUF models, which is the format Discover downloads. CUDA is its fastest build on NVIDIA cards, Vulkan is a small build for almost any card, and ROCm can be faster on newer AMD Radeon cards.',
   'engine:basalt':'A fast engine made only for RTX 50-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
   'engine:basalt-ada':'A version of Basalt made for RTX 40-series cards. It needs some NVIDIA and Python parts, which Pumice lists after installing it.',
   'engine:basalt-ampere':'A version of Basalt made for RTX 30-series and RTX A-series cards. Choose model packs without hardware FP8 (hc_fp8 or mxfp8 in their details), because those need an RTX 40- or 50-series card. Pumice lists any NVIDIA and Python parts it still needs after installing it.',

@@ -37,7 +37,7 @@ static ENGINES: [Spec; 5] = [
         key: "llamaBinary",
         exe: "llama-server.exe",
         kind: Kind::Llama,
-        variants: &["cuda", "vulkan", "cpu"],
+        variants: &["cuda", "vulkan", "rocm", "cpu"],
     },
     Spec {
         id: "basalt",
@@ -293,6 +293,11 @@ fn pick<'a>(id: &str, variant: &str, assets: &'a [Asset], cuda: i32) -> Option<V
         ("llama.cpp", "vulkan" | "cpu") => {
             find("llama-", &format!("-bin-win-{variant}-x64.zip")).map(|a| vec![a])
         }
+        // "llama-b1-bin-win-rocm-10.0-x64.zip": the ROCm version is part of the name.
+        ("llama.cpp", "rocm") => assets
+            .iter()
+            .find(|a| a.name.starts_with("llama-") && a.name.contains("-bin-win-rocm-") && a.name.ends_with("-x64.zip"))
+            .map(|a| vec![a]),
         ("basalt" | "basalt-ada" | "basalt-ampere", _) => find("basalt-v", "-windows-x64.zip").map(|a| vec![a]),
         ("strata", _) => find("Strata-", "-windows-x64-setup.exe").map(|a| vec![a]),
         _ => None,
@@ -344,10 +349,12 @@ const NO_BUILD: &str = "This release has no Windows build that Pumice recognizes
 pub async fn engine_release(engine: String) -> Result<Value> {
     let spec = spec(&engine)?;
     let found = release(spec).await?;
-    let limit = tauri::async_runtime::spawn_blocking(|| cuda_limit(gpu())).await.map_err(err)?;
+    let (limit, vendor) = tauri::async_runtime::spawn_blocking(|| (cuda_limit(gpu()), gpu().vendor)).await.map_err(err)?;
     let variants: Vec<_> = spec
         .variants
         .iter()
+        // ROCm is AMD's own platform, so only AMD cards are offered it.
+        .filter(|v| **v != "rocm" || vendor == Vendor::Amd)
         .filter_map(|v| {
             let files = pick(spec.id, v, &found.assets, limit)?;
             Some(json!({"id":v,"size":files.iter().map(|f|f.size).sum::<u64>(),
@@ -787,8 +794,12 @@ fn health(spec: &Spec, exe: &Path, variant: &str) -> Vec<Value> {
                 .and_then(|(_, text)| serde_json::from_str::<Value>(text.get(text.find('{')?..=text.rfind('}')?)?).ok());
             report.map_or(Vec::new(), |r| prerequisites(&r, basalt_dir(exe), spec.id))
         }
-        Kind::Llama if matches!(variant, "cuda" | "vulkan") => {
-            let wanted = if variant == "cuda" { "CUDA0" } else { "Vulkan0" };
+        Kind::Llama if matches!(variant, "cuda" | "vulkan" | "rocm") => {
+            let wanted = match variant {
+                "cuda" => "CUDA0",
+                "rocm" => "ROCm0",
+                _ => "Vulkan0",
+            };
             match run(exe, &[llama_args(exe), &["--list-devices"]].concat(), 60) {
                 Ok((Some(0), text)) if !text.contains(wanted) => vec![issue(
                     "Your graphics card was not found",
@@ -1086,6 +1097,7 @@ mod tests {
             "llama-b13368-bin-win-cuda-13.10-x64.zip",
             "llama-b13368-bin-win-vulkan-arm64.zip",
             "llama-b13368-bin-win-vulkan-x64.zip",
+            "llama-b13368-bin-win-rocm-10.0-x64.zip",
             "llama-b13368-bin-ubuntu-vulkan-x64.tar.gz",
         ]);
         let names = |id, variant, release: &Release, cuda| {
@@ -1097,6 +1109,7 @@ mod tests {
         assert_eq!(names("llama.cpp", "cuda", &llama, 0), None);
         assert_eq!(names("llama.cpp", "vulkan", &llama, 0).unwrap(), ["llama-b13368-bin-win-vulkan-x64.zip"]);
         assert_eq!(names("llama.cpp", "cpu", &llama, 0).unwrap(), ["llama-b13368-bin-win-cpu-x64.zip"]);
+        assert_eq!(names("llama.cpp", "rocm", &llama, 0).unwrap(), ["llama-b13368-bin-win-rocm-10.0-x64.zip"]);
         assert_eq!(nightly("b13368\n"), Some("b13368"));
         assert_eq!(nightly("../main"), None);
         let basalt = listed("jesdga95/basalt", "v0.10.0", &["basalt-v0.10.0-linux-x64.tar.gz", "basalt-v0.10.0-windows-arm64.zip", "basalt-v0.10.0-windows-x64.zip", "release.json"]);

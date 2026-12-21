@@ -22,25 +22,25 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 ## Why Pumice
 
-**If you're new to local AI**
+### New to local AI?
 
-- Install an engine with one click. Pumice picks one that suits your graphics card.
-- See an estimated speed, such as **~50 tok/s**, on each model before you download it, plus **Part in RAM** when it will not fit on your graphics card alone.
-- Hover over settings for plain-English explanations.
+- **Set up in one click.** Pumice picks an engine that suits your graphics card and installs it for you.
+- **Know before you download.** Every model shows an estimated speed, such as **~50 tok/s**, and a **Part in RAM** tag when it won't fit on your graphics card alone.
+- **No jargon walls.** Hover over any setting for a plain-English explanation.
 
-**If you already run local models**
+### Already run local models?
 
-- Connect to llama.cpp, LM Studio, Ollama or any OpenAI-compatible server.
-- Set context size, KV cache precision (Q8, Q5 or Q4), GPU layers and MoE offload for each llama.cpp model. Pumice remembers them.
-- Give the model files, commands and MCP tools. Changes wait for your approval unless you choose **Full access**.
-- Preview HTML pages in a sandbox with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
-- Read tok/s, time to first token, context use, VRAM and RAM as you chat.
+- **Bring your own server.** Pumice works with llama.cpp, LM Studio, Ollama or any OpenAI-compatible endpoint.
+- **Tune each model.** Set context size, KV cache precision (Q8, Q5 or Q4), GPU layers and MoE offload per llama.cpp model, and Pumice remembers them.
+- **Let the model do real work.** Give it files, commands and MCP tools. Every change waits for your approval unless you switch to **Full access**.
+- **See what it builds.** HTML pages open in a sandboxed preview with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
+- **Watch the numbers live.** tok/s, time to first token, context use, VRAM and RAM update as you chat.
 
-**For everyone**
+### For everyone
 
-- Chats stay on your PC. There is no account, and Pumice itself sends no telemetry. Windows' WebView2 runtime may still contact Microsoft.
-- **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
-- A 4 MB app that stays out of the way: your RAM and VRAM go to the model, not the app. The engine and model are separate downloads, from a few hundred MB to many GB.
+- **Your chats stay yours.** They live on your PC. There's no account, and Pumice itself sends no telemetry. (Windows' WebView2 runtime may still contact Microsoft.)
+- **Get your GPU back in one click.** **Free GPU** unloads the model, so your VRAM is ready for games or rendering.
+- **Tiny and out of the way.** The app is about 4 MB, so your RAM and VRAM go to the model. Engines and models are separate downloads, from a few hundred MB to many GB.
 
 ## Quick start
 
@@ -54,15 +54,15 @@ Models are large, often 5 GB or more, so the first download takes a while. Upgra
 
 Find your graphics card's memory (VRAM), then look for a model around this size. Not sure what you have? Task Manager shows it under **Performance › GPU** as dedicated GPU memory.
 
-| Graphics card memory | For example | Largest model to start with | Download |
-| --- | --- | --- | ---: |
-| None, 16 GB RAM | Integrated graphics | 4B | about 2.5 GB |
-| 8 GB | RTX 4060, RTX 3070 | 9B | about 5.5 GB |
-| 12 GB | RTX 4070, RTX 3060 12 GB, RX 7700 XT | 14B | about 8.5 GB |
-| 16 GB | RTX 4080, RTX 5070 Ti, RX 7800 XT | 24B | about 14.5 GB |
-| 24 GB | RTX 4090, RTX 3090, RX 7900 XTX | 32B | about 19.5 GB |
+| Graphics card memory | For example | Dense model | MoE or n-gram memory model, needs more RAM |
+| --- | --- | --- | --- |
+| None, 16 GB RAM | Integrated graphics | 4B, about 2.5 GB | 20B, about 12 GB |
+| 8 GB | RTX 4060, RTX 3070 | 9B, about 5.5 GB | 30B, about 18 GB |
+| 12 GB | RTX 4070, RTX 3060 12 GB, RX 7700 XT | 14B, about 8.5 GB | 35B, about 21 GB |
+| 16 GB | RTX 4080, RTX 5070 Ti, RX 7800 XT | 24B, about 14.5 GB | 50B, about 30 GB |
+| 24 GB | RTX 4090, RTX 3090, RX 7900 XTX | 32B, about 19.5 GB | 70B, about 42 GB |
 
-**B** means billions of parameters. A bigger model is usually smarter, but slower. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
+**B** means billions of parameters. A bigger model is usually smarter, but slower. A **dense** model uses all of itself for every token, so it should fit on the graphics card. A **mixture-of-experts (MoE)** model uses only a small part of itself per token, so most of it can sit in normal RAM and still run well. The MoE sizes assume 32 GB of RAM. Its name often shows the active part, such as `35B-A3B`. An **n-gram memory** model (also called Engram) has a large lookup table that stays in RAM or is read from disk, so only the rest of the model needs VRAM. The table can be most of the model, so these models need more RAM instead: plan on 64 GB for a 35B one unless your engine reads the table from disk. Check that your engine supports it. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
 
 These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
 
@@ -72,7 +72,7 @@ Discover reads your card's memory and marks what fits. If it says **Fit unknown*
 
 ### Have an AMD or Intel card? We need your help
 
-Pumice has only been tested on an NVIDIA card, because that's the only one we have. On AMD and Intel, it should run models through llama.cpp's Vulkan build and work out what fits from the memory size Windows reports. Nobody has confirmed either yet.
+Pumice has only been tested on an NVIDIA card, because that's the only one we have. On AMD and Intel, it should run models through llama.cpp's Vulkan build, or its ROCm build on AMD, and work out what fits from the memory size Windows reports. Nobody has confirmed either yet.
 
 If you try it, please [tell us how it went](https://github.com/clynchy-cloud/Pumice/issues/new?template=amd-intel.md). "It just worked" is useful too.
 

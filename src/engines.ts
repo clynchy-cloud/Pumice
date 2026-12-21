@@ -31,6 +31,7 @@ const about:Record<Id,string>={
 const builds:Record<string,[string,string]>={
   cuda:['CUDA','Fastest on NVIDIA cards. A bigger download, because it includes NVIDIA’s runtime files.'],
   vulkan:['Vulkan','Works on NVIDIA, AMD and Intel cards. A small download, and a little slower than CUDA on NVIDIA.'],
+  rocm:['ROCm','AMD’s own platform for Radeon cards. Often faster than Vulkan on RX 7000 and 9000 cards, but supports fewer cards. If your card isn’t found, switch back to Vulkan.'],
   cpu:['CPU','Runs on the processor only. Works on any PC, but replies are much slower.']
 }
 const links:Record<string,string>={driver:'NVIDIA drivers ↗',cuda:'CUDA toolkit ↗',uv:'Get uv ↗'}
@@ -255,7 +256,8 @@ function card(e:Engine,first:boolean){
     row.setAttribute('role','group')
     row.setAttribute('aria-label','llama.cpp build')
     for(const v of release.variants){
-      const option=act(builds[v.id][0]+' · '+size(v.size),builds[v.id][1]+(v.id===data!.variant?'\nRecommended for your PC.':''),()=>{chosen=v.id;render()})
+      const help=v.id==='vulkan'&&data!.gpu.vendor!=='Nvidia'?'Works on almost any graphics card. The safe choice for AMD and Intel cards, and a small download.':builds[v.id][1]
+      const option=act(builds[v.id][0]+' · '+size(v.size),help+(v.id===data!.variant?'\nRecommended for your PC.':''),()=>{chosen=v.id;render()})
       option.setAttribute('aria-pressed',String(v.id===pick?.id))
       row.append(option)
     }
