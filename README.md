@@ -31,7 +31,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 ### Already run local models?
 
 - **Bring your own server.** Pumice works with llama.cpp, LM Studio, Ollama or any OpenAI-compatible endpoint.
-- **Tune each model.** Set context size, KV cache type and memory limits for every model Pumice starts itself, on llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata. llama.cpp models also get GPU layers and MoE offload, and Basalt and Strata get speculative drafting. Pumice remembers each model's settings and leaves the engine's own files unchanged.
+- **Tune each model.** Set context size, KV cache type and memory limits for every model Pumice starts itself, on llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata. Each setting starts on **Recommended**, with presets for common values and a **Custom** box for anything else. llama.cpp models also get GPU layers and MoE offload, and Basalt and Strata get speculative drafting. Pumice remembers each model's settings and never edits the engine's own files.
 - **Let the model do real work.** Give it files, commands and MCP tools. Every change waits for your approval unless you switch to **Full access**.
 - **See what it builds.** HTML pages open in a sandboxed preview with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
 - **Watch the numbers live.** tok/s, time to first token, context use, VRAM and RAM update as you chat.
@@ -120,7 +120,7 @@ The Basalt engines use their own `.basalt` model files, not GGUF. [Full test res
 
 **Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
 
-It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. v0.1.0 has no update feed yet, so check GitHub Releases for new versions. If you connect to a server on another machine, that server receives what you send it.
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. Pumice has no update feed yet, so check GitHub Releases for new versions. If you connect to a server on another machine, that server receives what you send it.
 
 **The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
@@ -142,6 +142,8 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
+- The new Basalt and Strata model settings passed each engine's own checks, but no model has been loaded with them from Pumice yet.
+- Erasing app data doesn't remove API keys saved in Windows Credential Manager.
 
 [Release notes](docs/releases/v0.1.4.md)
 
