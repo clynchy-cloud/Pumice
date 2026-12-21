@@ -16,7 +16,7 @@ The model was warmed up first. The tour shows hand-picked runs. The XHigh aurora
 Setup, so you can compare your own runs:
 
 - Engine: Basalt-Ada v0.8.0-ada.2 (Windows CUDA 13 package), installed by Pumice.
-- Model file: `Qwen4-35B-A3B-abliterated-NVFP4.basalt`, 34.4 GB, NVFP4 weights. It is an abliterated Qwen4 35B-A3B converted locally; it isn't published.
+- Model: Qwen4-35B-A3B-abliterated, NVFP4 Basalt build: `Qwen4-35B-A3B-abliterated-NVFP4.basalt`, 34.4 GB, from [SC117/Qwen4-35B-A3B-abliterated-Basalt](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-Basalt). SHA-256 `75c5399dafda59944137ffc470882b0e9fb006957697ee32deadefb84ed36edf`.
 - `basalt_config.json`: `drafter` `dflash2` with `spec` 8 (speculative decoding), `resident-experts` true, `kv` `int8`, `max-context` 131072, `vram-reserve-mib` 1664, `ram-reserve-mib` 2048.
 - To reproduce: load the model in Pumice, send the prompt above with Max output at its default, and read tok/s under the chat after the reply finishes. Average several replies, since speculative decoding makes speed vary with the text.
 
