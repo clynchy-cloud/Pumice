@@ -13,7 +13,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
   <a href="https://github.com/clynchy-cloud/Pumice/releases/latest"><img src="docs/media/download.svg" width="270" height="56" alt="Download for Windows"></a>
 </p>
 
-<p align="center">Windows x64 · about 4 MB download · free and open source (MIT)<br>
+<p align="center">Windows x64 · about 4 MB app, plus an engine and a model · free and open source (MIT)<br>
 <a href="#quick-start">Quick start</a> · <a href="#what-your-pc-can-run">Hardware</a> · <a href="#engines">Engines</a> · <a href="docs/installation.md">Install guide</a> · <a href="docs/installation.md#troubleshooting">Troubleshooting</a></p>
 
 ![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, choosing an engine, changing themes and freeing VRAM.](docs/media/tour.webp)
@@ -26,13 +26,13 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 - Install an engine with one click. Pumice picks one that suits your graphics card.
 - See an estimated speed, such as **~50 tok/s**, on each model before you download it, plus **Part in RAM** when it will not fit on your graphics card alone.
-- Hover over any setting for a plain-English explanation.
+- Hover over settings for plain-English explanations.
 
 **If you already run local models**
 
 - Connect to llama.cpp, LM Studio, Ollama or any OpenAI-compatible server.
 - Set context size, KV cache precision (Q8, Q5 or Q4), GPU layers and MoE offload for each llama.cpp model. Pumice remembers them.
-- Give the model files, commands and MCP tools, with approval before anything changes.
+- Give the model files, commands and MCP tools. Changes wait for your approval unless you choose **Full access**.
 - Preview HTML pages in a sandbox with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
 - Read tok/s, time to first token, context use, VRAM and RAM as you chat.
 
@@ -40,7 +40,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 - Chats stay on your PC. There is no account, and Pumice itself sends no telemetry. Windows' WebView2 runtime may still contact Microsoft.
 - **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
-- A 4 MB download that stays out of the way: your RAM and VRAM go to the model, not the app.
+- A 4 MB app that stays out of the way: your RAM and VRAM go to the model, not the app. The engine and model are separate downloads, from a few hundred MB to many GB.
 
 ## Quick start
 
@@ -65,7 +65,9 @@ Find your graphics card's memory (VRAM), then look for a model around this size.
 
 **B** means billions of parameters. A bigger model is usually smarter, but slower. The sizes are for `Q4_K_M` files, a common 4-bit version that keeps most of the quality.
 
-**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each word, so it stays quick even when some of it sits in normal RAM. This is the setup we tested: Qwen4 35B on Basalt-Ada ran at [164–195 tokens per second](docs/benchmarks.md). The other rows are estimates.
+These are starting points. Leave room for context, the engine's own memory and other apps using the graphics card. Long conversations may need a smaller model.
+
+**Why can 12 GB run a 35B model?** A mixture-of-experts (MoE) model uses only part of itself for each word, so it can stay usable even when some of it sits in normal RAM. How fast depends a lot on the engine. On an RTX 4070 Ti with 32 GB of DDR4, Qwen4 35B ran at [164–195 tokens per second on Basalt-Ada and a median of 171.5 on Strata](docs/benchmarks.md). Both keep the active parts on the graphics card. A plain llama.cpp setup that puts whole layers in RAM will be much slower. The other rows are estimates.
 
 Discover reads your card's memory and marks what fits. If it says **Fit unknown**, use the table.
 

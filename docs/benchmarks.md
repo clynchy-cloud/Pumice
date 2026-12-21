@@ -11,7 +11,34 @@ Model: Qwen4 35B (`qwen4-abliterated`), a mixture-of-experts model, on Basalt-Ad
 | Off | 10 | 164–195 tok/s | 192 tok/s |
 | XHigh | 5 | 137–147 tok/s | 143 tok/s |
 
-The model was warmed up first. The tour shows hand-picked runs. The XHigh aurora is the best looking of the five, and the others varied a lot. Other engines were not benchmarked.
+The model was warmed up first. The tour shows hand-picked runs. The XHigh aurora is the best looking of the five, and the others varied a lot.
+
+Setup, so you can compare your own runs:
+
+- Engine: Basalt-Ada v0.8.0-ada.2 (Windows CUDA 13 package), installed by Pumice.
+- Model file: `Qwen4-35B-A3B-abliterated-NVFP4.basalt`, 34.4 GB, NVFP4 weights. It is an abliterated Qwen4 35B-A3B converted locally; it isn't published.
+- `basalt_config.json`: `drafter` `dflash2` with `spec` 8 (speculative decoding), `resident-experts` true, `kv` `int8`, `max-context` 131072, `vram-reserve-mib` 1664, `ram-reserve-mib` 2048.
+- To reproduce: load the model in Pumice, send the prompt above with Max output at its default, and read tok/s under the chat after the reply finishes. Average several replies, since speculative decoding makes speed vary with the text.
+
+## Other engines
+
+Same PC. These were measured with each engine on its own, not with every model on every engine.
+
+| Engine | Model | Speed | How it was measured |
+| --- | --- | ---: | --- |
+| llama.cpp b13368, CUDA | Qwen3.5 0.8B, Q4_0 (0.50 GB) | 471 tok/s | Whole model on the graphics card |
+| llama.cpp b13368, CUDA | 9B dense, Q6_K (7.35 GB) | 53.5 tok/s | Whole model on the graphics card |
+| llama.cpp b13368, CUDA | Same 9B, 24 / 12 / 0 of its layers on the card | 17.1 / 8.74 / 5.78 tok/s | The rest ran on a Ryzen 7 5800X and DDR4-3200 |
+| llama.cpp, CUDA, through Pumice | Qwen3 0.6B, Q8_0 (0.64 GB) | 312–340 tok/s | An independent tester's release-candidate checks |
+| Strata | Qwen4 35B-A3B, IQ3_XXS (15.05 GB) | 171.5 tok/s median, middle half 160–182 | 985 replies of 150+ tokens from Strata's own logs, at many context lengths |
+
+For a model that fits on the card, llama.cpp speed tracks file size: the card reads the whole model once per word. Once layers spill into RAM, RAM speed sets the pace, which is why the 9B drops from 53.5 to 5.78 tok/s.
+
+## Speed estimates
+
+Pumice shows an estimated speed for each model in Discover and the model picker. It is calibrated on the measurements above: the card reads weights at about 82% of its rated memory bandwidth, each word adds about 0.9 ms, and RAM delivers about 82% of its rated speed. Pumice reads your card's bandwidth from the NVIDIA driver and your RAM's rated speed from the PC's firmware tables. Mixture-of-experts models count only the share named in the file, such as 3 of 35 billion for `35B-A3B`.
+
+The estimates aim to be within 10–15 tok/s for llama.cpp, Basalt and Strata on NVIDIA cards. They have only been checked against this one PC. Basalt and Strata are each calibrated on one model, and llama.cpp mixture-of-experts estimates have not been measured. AMD and Intel cards show no estimate, because Pumice can't read their memory bandwidth.
 
 ## Long prompts
 
