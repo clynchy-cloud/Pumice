@@ -1654,6 +1654,12 @@ console.log('Passed: Milestone 10 (appearance, shortcut, mini window, backups an
   assert.ok(big.offload&&!big.large&&big.tps<15)
   assert.ok(estimate(60e9,1,pc).large)
   assert.equal(estimate(1e9,1,{gpu:0,ram:pc.ram,bandwidth:null}),null)
+  // Basalt on the same card, measured at 185 tok/s.
+  const basalt=estimate(34384266513,activeShare('Qwen4-35B-A3B-abliterated-NVFP4.basalt',false),pc,true)
+  assert.ok(basalt.offload&&!basalt.large); near(basalt.tps,185)
+  // Rated RAM speed: DDR4-3200 dual channel matches the default, DDR5-6000 is faster.
+  assert.equal(estimate(20e9,1,{...pc,ramBandwidth:51.2e9}).tps,big.tps)
+  assert.ok(estimate(20e9,1,{...pc,ramBandwidth:96e9}).tps>big.tps*1.5)
   assert.ok(Math.abs(activeShare('Qwen3-30B-A3B-GGUF',true)-.1)<1e-9)
   assert.equal(activeShare('Llama-3.1-8B',false),1)
   assert.equal(activeShare('gpt-oss-20b',true),.12)

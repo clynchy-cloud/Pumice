@@ -373,10 +373,10 @@ pub async fn discover_search(id: String, query: String, sort: String, category: 
 pub fn speed_inputs() -> Value {
     let (gpu, ram) = capacity();
     #[cfg(windows)]
-    let bandwidth = crate::engine::bandwidth();
+    let (bandwidth, ram_bandwidth) = (crate::engine::bandwidth(), crate::engine::ram_bandwidth());
     #[cfg(not(windows))]
-    let bandwidth: Option<f64> = None;
-    json!({"gpu":gpu,"ram":ram,"bandwidth":bandwidth})
+    let (bandwidth, ram_bandwidth): (Option<f64>, Option<f64>) = (None, None);
+    json!({"gpu":gpu,"ram":ram,"bandwidth":bandwidth,"ramBandwidth":ram_bandwidth})
 }
 
 #[tauri::command]

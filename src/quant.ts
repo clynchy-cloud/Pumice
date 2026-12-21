@@ -54,7 +54,7 @@ export function badge(text:string,kind:string,help:string){
   return el
 }
 
-export type Machine={gpu:number,ram:number,bandwidth:number|null}
+export type Machine={gpu:number,ram:number,bandwidth:number|null,ramBandwidth?:number|null}
 // Share of the weights read for each word: "35B-A3B" reads 3 of 35. Other mixture-of-experts models get a typical share.
 export function activeShare(name:string,moe:boolean){
   const m=name.match(/(\d+(?:\.\d+)?)B[-_]A(\d+(?:\.\d+)?)B/i)
@@ -64,14 +64,18 @@ export function activeShare(name:string,moe:boolean){
 export type Estimate={tps:number|null,offload:boolean,large:boolean}
 const GIB=1024**3
 // Calibrated with llama.cpp on an RTX 4070 Ti and dual-channel DDR4: the card reads weights at 82% of its rated bandwidth,
-// each word adds about 0.9 ms, and RAM delivers about 42 GB/s.
-// shortcut: RAM speed is fixed at DDR4's 42 GB/s, so DDR5 PCs see low numbers for models that spill into RAM; read SMBIOS if that matters.
-export function estimate(bytes:number,active:number,pc:Machine):Estimate|null{
+// each word adds about 0.9 ms, and DDR4-3200 delivers 42 GB/s, also 82% of its rated 51.2 GB/s.
+// Basalt keeps a mixture-of-experts model's active weights on the card and drafts words ahead: it measured 185 tok/s
+// on Qwen 35B-A3B NVFP4 there, 1.5 times this formula with every read on the card.
+// shortcut: Basalt is calibrated on that one model; measure a dense Basalt model if those get used.
+export function estimate(bytes:number,active:number,pc:Machine,basalt=false):Estimate|null{
   if(!bytes||!pc.gpu)return null
-  const need=bytes+Math.max(1.5*GIB,bytes*.15)
+  // Basalt reserves a fixed 1.5 GiB or so; llama.cpp's cache and buffers grow with the model.
+  const need=bytes+(basalt?1.5*GIB:Math.max(1.5*GIB,bytes*.15))
   if(need>pc.gpu+pc.ram*.75)return {tps:null,offload:true,large:true}
   const inRam=Math.min(1,Math.max(0,need-pc.gpu)/bytes),read=bytes*active
-  const tps=pc.bandwidth?1/(.0009+read*(1-inRam)/(pc.bandwidth*.82)+read*inRam/42e9):null
+  const onCard=basalt&&active<1?1:1-inRam,ram=(pc.ramBandwidth??51.2e9)*.82
+  const tps=pc.bandwidth?(basalt?1.5:1)/(.0009+read*onCard/(pc.bandwidth*.82)+read*(1-onCard)/ram):null
   return {tps,offload:inRam>0,large:false}
 }
 export function speedText(tps:number){

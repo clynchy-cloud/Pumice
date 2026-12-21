@@ -344,8 +344,46 @@ pub fn bandwidth() -> Option<f64> {
         Some(bits as f64 / 8.0 * mhz as f64 * 1e6 * 2.0).filter(|b| *b > 0.0)
     })
 }
+/// Rated RAM bandwidth in bytes per second, from the SMBIOS memory devices. Read once.
+pub fn ram_bandwidth() -> Option<f64> {
+    static RAM: OnceLock<Option<f64>> = OnceLock::new();
+    *RAM.get_or_init(|| {
+        use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+        let rsmb = u32::from_be_bytes(*b"RSMB");
+        let size = unsafe { GetSystemFirmwareTable(rsmb, 0, std::ptr::null_mut(), 0) };
+        let mut table = vec![0u8; size as usize];
+        if size == 0 || unsafe { GetSystemFirmwareTable(rsmb, 0, table.as_mut_ptr(), size) } != size {
+            return None;
+        }
+        smbios_ram(table.get(8..)?)
+    })
+}
+// Sums type 17 (memory device) entries: transfer rate × 8 bytes × channels.
+// shortcut: counts at most two channels, so 4- and 8-channel workstation boards read low; read the board's channel count if those matter.
+fn smbios_ram(mut data: &[u8]) -> Option<f64> {
+    let (mut sticks, mut rate) = (0u32, 0u16);
+    while data.len() >= 4 {
+        let (kind, len) = (data[0], data[1] as usize);
+        if len < 4 || data.len() < len {
+            break;
+        }
+        let field = |at: usize| data.get(at..at + 2).filter(|_| at + 2 <= len).map(|b| u16::from_le_bytes([b[0], b[1]]));
+        if kind == 17 && field(0x0C).is_some_and(|s| s != 0) {
+            sticks += 1;
+            let speed = field(0x20).filter(|s| *s != 0).or(field(0x15)).unwrap_or(0);
+            rate = if rate == 0 { speed } else { rate.min(speed) };
+        }
+        if kind == 127 {
+            break;
+        }
+        // Strings follow the formatted area and end with two zero bytes.
+        let strings = data[len..].windows(2).position(|w| w == [0, 0])?;
+        data = &data[len + strings + 2..];
+    }
+    (sticks > 0 && rate > 0).then(|| rate as f64 * 1e6 * 8.0 * sticks.min(2) as f64)
+}
 // The main graphics card. NVIDIA's library knows most, so Windows' own list is the fallback.
-pub fn graphics() -> Option<crate::engine_installer::Gpu> {
+pub fn graphics()-> Option<crate::engine_installer::Gpu> {
     use crate::engine_installer::{Gpu, Vendor};
     let nvidia = || {
         let driver = nvml_wrapper::Nvml::init().ok()?;
@@ -1041,6 +1079,31 @@ pub fn snapshot() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smbios_ram_counts_filled_slots() {
+        // A type 17 entry 0x28 bytes long: size at 0x0C, speed at 0x15, configured speed at 0x20, no strings.
+        let stick = |size: u16, speed: u16, configured: u16| {
+            let mut s = vec![0u8; 0x28];
+            s[0] = 17;
+            s[1] = 0x28;
+            s[0x0C..0x0E].copy_from_slice(&size.to_le_bytes());
+            s[0x15..0x17].copy_from_slice(&speed.to_le_bytes());
+            s[0x20..0x22].copy_from_slice(&configured.to_le_bytes());
+            s.extend([0, 0]);
+            s
+        };
+        let table = [stick(16384, 3600, 3200), stick(0, 0, 0), stick(16384, 3600, 3200), vec![127, 4, 0, 0, 0, 0]].concat();
+        assert_eq!(smbios_ram(&table), Some(51.2e9));
+        assert_eq!(smbios_ram(&[stick(32768, 5600, 0), vec![127, 4, 0, 0, 0, 0]].concat()), Some(44.8e9));
+        assert_eq!(smbios_ram(&[]), None);
+    }
+    #[test]
+    #[ignore = "reads this PC's firmware"]
+    fn ram_bandwidth_reads_this_pc() {
+        let rate = ram_bandwidth().expect("SMBIOS memory devices");
+        println!("RAM {:.1} GB/s", rate / 1e9);
+        assert!(rate > 10e9);
+    }
     #[test]
     fn local_catalog() {
         let _shared = crate::connection::SHARED.lock().unwrap();
