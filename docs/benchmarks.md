@@ -54,4 +54,4 @@ Decimal MB, for v0.1.0. They exclude the WebView2 runtime, engines and models. C
 
 ## Idle memory
 
-**About 119 MB** with the window open, no chats and no model loaded. This is the private memory of Pumice and its six WebView2 processes combined. It is the median of five samples, one second apart, starting ten seconds after launch. A second launch measured 118 MB. Active chats, previews and loaded models use more.
+**About 119 MB** with the window open, no chats and no model loaded. This is the private working set (the figure Task Manager shows) of Pumice and its six WebView2 processes combined. Each launch is the median of five samples, one second apart, starting ten seconds after launch. Two launches of the v0.1.0 portable build measured 122 MB and 115 MB. Active chats, previews and loaded models use more.
