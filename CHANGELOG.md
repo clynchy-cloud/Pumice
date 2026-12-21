@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.1.3 (unreleased)
+## 0.1.3
+
+See [release notes](docs/releases/v0.1.3.md).
 
 - Uninstalling with **Delete the application data** ticked now also removes chats, engines and models in `%LOCALAPPDATA%\Pumice`. Before, it left them behind. Uninstallers from 0.1.2 and earlier still miss this folder.
-- README: added a link to a 28-second video of Pumice, with sound.
 
 ## 0.1.2
 

@@ -18,7 +18,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 ![A tour of the Pumice window: finding a model that fits the GPU, loading Qwen4 35B, streaming code, previewing an animated aurora, answering from documents with citations, approving a file edit, choosing an engine, changing themes and freeing VRAM.](docs/media/tour.webp)
 
-<p align="center"><sub>Recorded from the running app with Qwen4 35B on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. <a href="docs/benchmarks.md">How it was recorded and measured</a> · <a href="docs/media/pumice-wide.mp4">Watch the 28-second video (with sound)</a></sub></p>
+<p align="center"><sub>Recorded from the running app with Qwen4 35B on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. <a href="docs/benchmarks.md">How it was recorded and measured</a></sub></p>
 
 ## Why Pumice
 
@@ -138,14 +138,14 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.2</strong></summary>
+<summary><strong>Known limits in v0.1.3</strong></summary>
 
 - Windows builds are unsigned, so SmartScreen may warn you.
 - Live VRAM use shows "—" for llama.cpp on AMD and Intel cards.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
 - If Pumice crashes, the engine keeps running. Reopen Pumice and select **Free GPU**.
 
-[Release notes](docs/releases/v0.1.2.md)
+[Release notes](docs/releases/v0.1.3.md)
 
 </details>
 
