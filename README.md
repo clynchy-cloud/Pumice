@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Run AI on your own Windows PC, from first chat to full control.</strong></p>
 
-<p align="center">Pumice installs the engine, shows which models fit your graphics card and gets you chatting.<br>
+<p align="center">Install an engine in one click, see which models fit your graphics card and start chatting.<br>
 When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 <p align="center">
@@ -101,7 +101,7 @@ There's more in [Using Pumice](docs/guide.md): chat branches, Quick Chat, the fi
 
 ## Engines
 
-An engine is the program that runs the model. Pumice installs the first four for you and starts Strata's own installer.
+An engine is the program that runs the model. You can install the first four from inside Pumice in one click, and Pumice starts Strata's own installer for you.
 
 It can also connect to LM Studio and Ollama. Any other engine needs an OpenAI-compatible API, which many local engines offer. You can chat through it, but you load and tune models in that engine's own app. Without that API, it won't connect.
 
@@ -121,7 +121,7 @@ The Basalt engines use their own `.basalt` model files, not GGUF. [Full test res
 
 **Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
 
-It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. If you connect to a server on another machine, that server receives what you send it.
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. v0.1.0 has no update feed yet, so check GitHub Releases for new versions. If you connect to a server on another machine, that server receives what you send it.
 
 **The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
@@ -132,7 +132,7 @@ It contacts GitHub to list and install engines and add-ons, and Hugging Face whe
 | --- | ---: |
 | Installer | 4.09 MB |
 | Portable ZIP | 3.71 MB |
-| `pumice.exe` alone | 7.74 MB |
+| `pumice.exe` alone | 7.75 MB |
 
 With the window open and no model loaded, Pumice used about 119 MB of RAM. That includes the WebView2 processes that draw the window. Engines and models use their own memory, and the WebView2 runtime is not part of the download. [How these were measured](docs/benchmarks.md)
 

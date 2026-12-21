@@ -7,7 +7,7 @@ These results come from one Windows x64 machine. Live checks of Basalt-Ada and l
 | Basalt-Ada | Managed .basalt weights and basalt_config.json or HTTP. Session ID, token count, Answer Now, trim and unload | Live text, PNG plus text, approved edits and file creation with disk readback, 131072 configured context, retained process, restart and shutdown. Live Answer Now, compaction, trim and 13,201-token prefill. |
 | Basalt upstream and Ampere | Shared Basalt contract | Separate binaries unverified |
 | Strata (experimental) | Launcher, data folder and launch/install profiles. Context, GPU memory and speculative telemetry when reported. No `/v1/trim`, no `/v1/answer_now`, and token counts are estimates. | Simulated launcher, chat, retention and shutdown. Real profiles unverified. |
-| llama.cpp | Managed llama-server and GGUF directory, or HTTP. Properties and tokenization depend on server build | Live CUDA llama-server text, retention, reattachment and shutdown. Vision unverified. |
+| llama.cpp | Managed llama-server and GGUF directory, or HTTP. Properties and tokenization depend on server build | Live CUDA llama-server text, retention, reattachment and shutdown. Release-candidate tests also covered one-click CUDA install with cancel and retry, Stop, approved and denied agent file writes, and the error for a corrupt model file. Vision unverified. |
 | LM Studio (experimental) | HTTP, usually port 1234. Native model catalog, load and instance unload | Simulated HTTP discovery, load, streamed chat and unload. Native server unverified. |
 | Ollama (experimental) | HTTP, usually port 11434. Tags, model info and keep-alive controls | Simulated HTTP discovery, load, streamed chat and unload. Native server unverified. |
 | OpenAI-compatible (experimental) | Model list and streamed chat completions. Server owns model lifecycle. | Simulated HTTP discovery, reasoning and final text. Unsloth, vLLM, KoboldCpp and TabbyAPI individually unverified. |
@@ -22,7 +22,7 @@ These results come from one Windows x64 machine. Live checks of Basalt-Ada and l
 | Basalt | Windows CUDA 13 package | Downloaded, verified and unpacked. `basalt doctor` correctly refused the card. |
 | Strata | Official setup program | Release found and its checksum matched. The setup program was not run. |
 
-CUDA is recommended when the NVIDIA driver supports it. Otherwise Pumice recommends Vulkan, or CPU without a supported graphics card. Basalt is suggested for RTX 50-series cards, Basalt-Ada for RTX 40-series cards, and Basalt-Ampere for RTX 30-series and RTX A-series cards.
+For llama.cpp, Pumice recommends the CUDA build on RTX 20-series and newer NVIDIA cards when the driver supports it, and Vulkan on older NVIDIA cards, AMD cards and Intel Arc. Other PCs, including integrated Intel graphics, get the CPU build. Pumice also suggests a second engine: Basalt for RTX 50-series cards, Basalt-Ada for RTX 40-series, Basalt-Ampere for RTX 30-series and RTX A-series, and Strata for RTX 20-series, AMD and Intel Arc cards.
 
 Basalt-Ampere v0.7.2-ampere.1 has no `basalt doctor`, so Pumice checks the card, driver, cuBLAS files and Python packages itself. Without cuBLAS Windows cannot start that build, so Pumice installs it after the SHA-256 check and skips the start check until cuBLAS is found. Choose packs without hardware FP8 (`hc_fp8` or `mxfp8`), which need an RTX 40- or 50-series card.
 
