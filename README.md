@@ -40,7 +40,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 
 - Chats stay on your PC. There is no account and no telemetry.
 - **Free GPU** unloads the model in one click, so you get your VRAM back for games or rendering.
-- Pumice uses about 119 MB of RAM with no model loaded, most of it for the WebView2 window. Models take gigabytes, so almost all your memory goes to the model.
+- A 4 MB download that stays out of the way: your RAM and VRAM go to the model, not the app.
 
 ## Quick start
 
