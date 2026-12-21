@@ -48,6 +48,10 @@ Install the first configured build manually. Review the draft and publish a stab
 
 See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
+## Release checks
+
+Match package, lockfile, Cargo and Tauri versions. Write notes under docs/releases. Build from a clean Windows checkout. Test extraction and installation on a disposable account, verify checksums and inspect files for personal paths. The Windows workflow builds on pushes and pull requests. A matching version tag creates a draft for manual review. Tags with a prerelease suffix mark the draft as a prerelease. Restrict signing secrets to the release build step.
+
 ## Dependency notices
 
 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html), [0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) and [0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html) concern maintenance of zbus-related dependencies on D-Bus platforms. These crates are absent from the locked Windows x64 MSVC dependency tree.

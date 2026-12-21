@@ -1,6 +1,15 @@
 # Measurements
 
-Everything here was measured on one PC: Windows 10 x64, a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Your speed depends on the model, its quantization, context length and hardware.
+Everything on this page was measured on one PC. Your speed depends on the model, its quantization, context length and hardware.
+
+| Part | Test PC |
+| --- | --- |
+| Operating system | Windows 10 x64 |
+| Graphics card | NVIDIA GeForce RTX 4070 Ti, 12 GB |
+| Processor | AMD Ryzen 7 5800X |
+| RAM | 32 GB DDR4-3200 |
+
+The NVIDIA driver version wasn't recorded for these runs.
 
 ## Generation speed
 
@@ -27,19 +36,31 @@ Same PC. These were measured with each engine on its own, not with every model o
 | Engine | Model | Speed | How it was measured |
 | --- | --- | ---: | --- |
 | llama.cpp b13368, CUDA | Qwen3.5 0.8B, Q4_0 (0.50 GB) | 471 tok/s | Whole model on the graphics card |
-| llama.cpp b13368, CUDA | 9B dense, Q6_K (7.35 GB) | 53.5 tok/s | Whole model on the graphics card |
+| llama.cpp b13368, CUDA | Ornith 1.5 9B heretic, a dense model, Q6_K (7.36 GB) | 53.5 tok/s | Whole model on the graphics card |
 | llama.cpp b13368, CUDA | Same 9B, 24 / 12 / 0 of its layers on the card | 17.1 / 8.74 / 5.78 tok/s | The rest ran on a Ryzen 7 5800X and DDR4-3200 |
 | llama.cpp, CUDA, through Pumice | Qwen3 0.6B, Q8_0 (0.64 GB) | 312–340 tok/s | AI-assisted release-candidate testing |
 | Basalt-Ada v0.8.0-ada.2, through Pumice | Qwen4 35B-A3B abliterated, NVFP4 (34.4 GB) | 164–195 tok/s | 10 replies with thinking off. [Details above](#generation-speed) |
 | Strata | Qwen4 35B-A3B, IQ3_XXS (15.05 GB) | 171.5 tok/s median, middle half 160–182 | Strata on its own, not through Pumice: 985 replies of 150+ tokens from Strata's logs, at many context lengths |
 
-For a model that fits on the card, llama.cpp speed tracks file size: the card reads the whole model once per generated token. Once layers spill into RAM, RAM speed sets the pace, which is why the 9B drops from 53.5 to 5.78 tok/s.
+**Why speed drops when a model doesn't fit.** To write each token, the engine reads through almost the whole model. Graphics card memory is very fast, so a model that fits entirely on the card is quick. Normal RAM is much slower, so the more of the model that has to sit in RAM, the slower every token gets. The 9B model shows this: 53.5 tok/s with all of it on the card, 5.78 with none of it. Mixture-of-experts models are the exception: they read only a small part of themselves per token, which is why the 35B models above are so fast.
+
+```mermaid
+xychart-beta
+    title "Ornith 1.5 9B Q6_K on llama.cpp CUDA"
+    x-axis "Layers on the graphics card" ["All", "24", "12", "0"]
+    y-axis "Tokens per second" 0 --> 60
+    bar [53.5, 17.1, 8.74, 5.78]
+```
+
+**Don't use this table to compare engines.** Each row uses a different model file, and a smaller file is faster on any engine. A fair comparison runs the same file on each engine.
 
 ## Speed estimates
 
+These are not measurements. They're what Pumice shows in **Discover** before you download a model.
+
 Pumice estimates how many tokens per second your PC can generate before you download a model. It uses your graphics card, RAM speed, model size and how much of the model fits in VRAM. For mixture-of-experts models, it also accounts for how much of the model is active at once. These estimates are based on real measurements from one PC, so actual speeds may vary.
 
-The estimates aim to be within 10–15 tok/s for llama.cpp, Basalt and Strata on NVIDIA cards. They have only been checked against this one PC, and very small models miss that target: Pumice estimates about 410 tok/s for Qwen3 0.6B Q8_0, which measured 312–340. Under about 1 GB, fixed costs per token matter more than the formula allows. Basalt and Strata are each calibrated on one model, and Strata's figure comes from Strata running on its own: Pumice's Strata connection is still tested only against a simulated server. and llama.cpp mixture-of-experts estimates have not been measured. AMD and Intel cards show no estimate, because Pumice can't read their memory bandwidth.
+The estimates aim to be within 10–15 tok/s for llama.cpp, Basalt and Strata on NVIDIA cards. They have only been checked against this one PC, and very small models miss that target: Pumice estimates about 410 tok/s for Qwen3 0.6B Q8_0, which measured 312–340. Under about 1 GB, fixed costs per token matter more than the formula allows. Basalt and Strata are each calibrated on one model, and Strata's figure comes from Strata running on its own: Pumice's Strata connection is still tested only against a simulated server. llama.cpp mixture-of-experts estimates have not been measured. AMD and Intel cards show no estimate, because Pumice can't read their memory bandwidth.
 
 ## Long prompts
 
@@ -47,8 +68,8 @@ The [two pages](../README.md#what-a-local-model-can-build) in the README used th
 
 | Prompt | Thinking | Time | Speed |
 | --- | --- | ---: | ---: |
-| Event Horizon (black hole) | XHigh | 365 s | 143 tok/s |
-| Abyssal Bloom (jellyfish) | XHigh | 424 s | 125 tok/s |
+| Event Horizon, a black hole: [prompt](prompts/event-horizon.txt), [page](prompts/event-horizon.html) | XHigh | 365 s | 143 tok/s |
+| Abyssal Bloom, a jellyfish: [prompt](prompts/abyssal-bloom.txt), [page](prompts/abyssal-bloom.html) | XHigh | 424 s | 125 tok/s |
 
 The jellyfish took several attempts. Long generations can need a retry.
 
