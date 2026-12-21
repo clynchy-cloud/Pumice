@@ -71,7 +71,17 @@ textarea{resize:none;width:100%;outline:none}
 .controls button{width:35px;height:35px;border-radius:50%}
 [data-icon=clip]{border:1px solid var(--edge);color:var(--muted)}
 .effort{padding:0 10px;position:relative;gap:7px;color:var(--soft);border-color:var(--edge)}
-.effort select{appearance:none;height:33px;padding:0 29px 0 33px;margin:0 -29px 0 -33px;z-index:1;text-align:center}
+/* base-select draws the list in-page, so it can match the app's rounded menus instead of the square Windows one. */
+.effort select,.effort ::picker(select){appearance:base-select}
+.effort select{display:inline-flex;align-items:center;line-height:normal;color:inherit;height:33px;padding:0 29px 0 33px;margin:0 -29px 0 -33px;z-index:1;text-align:center}
+.effort select::picker-icon{display:none}
+.effort ::picker(select){background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:4px;margin-block:6px;box-shadow:0 12px 32px rgba(0,0,0,.4);color:var(--text)}
+.effort option{border-radius:8px;padding:6px 12px;gap:8px}
+.effort option:is(:hover,:focus-visible){background:var(--hover);outline:none}
+.effort option:checked,.effort option::checkmark{color:var(--accent)}
+.effort select:focus-visible{outline:none}
+.effort:has(select:focus-visible){outline:1px solid var(--accent)}
+:root:has(.effort select:open) #settingTip{display:none}
 option{background:var(--surface)}
 [data-icon=brain],.starters [data-icon]{color:var(--accent)}
 #saved{margin-left:auto;font-size:12px;color:var(--muted)}
