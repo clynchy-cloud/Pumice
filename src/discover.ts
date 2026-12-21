@@ -1,4 +1,4 @@
-import {Channel,invoke} from './ipc'
+import {Channel,invoke,speedInputs} from './ipc'
 import {get} from './state'
 import {catalog,uninstall} from './modelPicker'
 import {setMini} from './desktop'
@@ -6,9 +6,10 @@ import {offerLlama} from './engines'
 import {report} from './engine'
 import {toast} from './notify'
 import {settingHelp} from './help'
-import {badge,fits,quantHelp,recommendedHelp,size,speeds,type Fit,type Speed} from './quant'
+import {activeShare,badge,estimate,fits,quantHelp,recommendedHelp,size,speedBadges,speeds,type Fit,type Machine,type Speed} from './quant'
 
-type Repo={id:string,author:string,downloads:number,likes:number,updated?:string,run?:Speed,size?:number,moe?:boolean,memory?:boolean}
+type Repo={id:string,author:string,downloads:number,likes:number,updated?:string,run?:Speed,size?:number,weights?:number,moe?:boolean,memory?:boolean}
+let pc:Machine|null=null
 type Variant={
   key:string,path:string,quant:string,size:number,shards:string[],urls:string[],expected:number,
   complete:boolean,auxiliary:boolean,fit:Fit,recommended:boolean,
@@ -61,7 +62,8 @@ export function wireDiscover(){
     results.setAttribute('aria-busy','true')
     results.replaceChildren(text('p','Searching Hugging Face…'))
     try{
-      const repos=await invoke<Repo[]>('discover_search',{id,query:query.value.trim(),sort,category})
+      const [repos,machine]=await Promise.all([invoke<Repo[]>('discover_search',{id,query:query.value.trim(),sort,category}),speedInputs()])
+      pc=machine
       if(id!==latest.list)return
       results.replaceChildren(...repos.map(row))
       if(!repos.length)results.append(text('p','No models found. Try a shorter name or another filter.'))
@@ -80,8 +82,11 @@ export function wireDiscover(){
     const likes=compact.format(item.likes)+' likes',updated=item.updated?'Updated '+item.updated.slice(0,10):''
     pills.className='pills'
     if(item.run){
+      // About 4.8 bits per weight, the usual Q4_K_M download.
+      const guess=pc&&item.weights?speedBadges(estimate(item.weights*.6,activeShare(item.id,!!item.moe),pc)):[]
       const [label,kind,help]=speeds[item.run]
-      pills.append(badge(label,kind,help))
+      if(guess.length&&item.run!=='unknown')pills.append(...guess)
+      else pills.append(badge(label,kind,help))
       if(item.size)pills.append(badge('≈ '+size(item.size),'size','About how much there is to download at 4 bits per weight. Other versions are smaller or larger.'))
     }
     if(item.moe)pills.append(badge('MoE','kind',settingHelp.hubMoe))
@@ -135,6 +140,7 @@ export function wireDiscover(){
       const data=await invoke<Listing>('discover_files',{id,repo:item.id})
       if(id!==latest.files)return
       listing=data.files
+      pc??=await speedInputs()
       get('hubHardware').textContent=(data.gpu?size(data.gpu)+' VRAM':'VRAM unknown')+' · '+size(data.ram)+' RAM'
       selected=listing.find(f=>f.key===keep)??listing.find(f=>f.recommended)??listing.find(f=>!f.auxiliary&&f.complete)
       render()
@@ -152,7 +158,11 @@ export function wireDiscover(){
     if(file.recommended)pills.append(badge('Recommended','recommended',recommendedHelp))
     if(file.installed)pills.append(badge('Already downloaded','ok','Every file of this model is already in your models folder.'))
     if(!file.complete)pills.append(badge('Incomplete','danger',`This repository has ${file.shards.length} of the ${file.expected} files this model needs, so it cannot run.`))
-    else if(!file.auxiliary)pills.append(badge(fits[file.fit][0],file.fit,fits[file.fit][1]))
+    else if(!file.auxiliary){
+      const e=pc&&repo?estimate(file.size,activeShare(repo.id,!!repo.moe),pc):null
+      if(e?.tps)pills.append(...speedBadges({...e,offload:false}))
+      pills.append(badge(fits[file.fit][0],file.fit,fits[file.fit][1]))
+    }
     const total=text('span',size(file.size))
     total.className='hubSize'
     button.append(text('strong',titled(file)),total)

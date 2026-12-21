@@ -10,6 +10,7 @@
     "allow-configure-backup",
     "allow-discover-search",
     "allow-discover-files",
+    "allow-speed-inputs",
     "allow-discover-download",
     "allow-discover-cancel",
     "allow-open-repo",

@@ -342,7 +342,7 @@ async fn search(hub: &str, query: &str, sort: &str, category: &str, pc: (u64, u6
                 "likes":r["likes"].as_u64().unwrap_or(0),
                 "updated":r["lastModified"].as_str(),
                 "moe":moe,"memory":memory,
-                "run":(chat && weights > 0).then_some(run),"size":(counted > named / 2).then_some(counted / 2),
+                "run":(chat && weights > 0).then_some(run),"weights":(weights > 0).then_some(weights),"size":(counted > named / 2).then_some(counted / 2),
                 "author":r["author"].as_str().unwrap_or_else(||id.split('/').next().unwrap())
             }))
         })
@@ -367,6 +367,16 @@ fn merge(a: Value, b: Value, sort: &str) -> Result<Value> {
 #[tauri::command]
 pub async fn discover_search(id: String, query: String, sort: String, category: String) -> Result<Value> {
     run(id, search(HUB, &query, &sort, &category, capacity())).await
+}
+// Everything the model lists need to estimate speed. The bandwidth is read once and cached.
+#[tauri::command]
+pub fn speed_inputs() -> Value {
+    let (gpu, ram) = capacity();
+    #[cfg(windows)]
+    let bandwidth = crate::engine::bandwidth();
+    #[cfg(not(windows))]
+    let bandwidth: Option<f64> = None;
+    json!({"gpu":gpu,"ram":ram,"bandwidth":bandwidth})
 }
 
 #[tauri::command]

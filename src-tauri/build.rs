@@ -6,6 +6,7 @@ fn main() {
             "configure_backup",
             "discover_search",
             "discover_files",
+            "speed_inputs",
             "discover_download",
             "discover_cancel",
             "open_repo",

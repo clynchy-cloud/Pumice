@@ -13,7 +13,7 @@ Pumice has only been tested on one NVIDIA card, so reports that everything works
 - Windows and graphics driver versions:
 
 ## Discover
-- Does it show **Fit unknown**, or a speed such as **Runs fast**?
+- Does it show **Fit unknown**, or a speed label such as **Runs fast**?
 - Pick one model. What is its name and size, what did Pumice predict, and was it right?
 
 ## Running a model

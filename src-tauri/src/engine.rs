@@ -332,6 +332,18 @@ fn memory() -> Option<(u64, u64)> {
     let info = driver.device_by_index(0).ok()?.memory_info().ok()?;
     Some((info.used / MIB, info.total / MIB))
 }
+/// Peak memory bandwidth of the first NVIDIA card in bytes per second, read once.
+pub fn bandwidth() -> Option<f64> {
+    static BANDWIDTH: OnceLock<Option<f64>> = OnceLock::new();
+    *BANDWIDTH.get_or_init(|| {
+        let driver = nvml_wrapper::Nvml::init().ok()?;
+        let card = driver.device_by_index(0).ok()?;
+        let bits = card.memory_bus_width().ok()?;
+        let mhz = card.max_clock_info(nvml_wrapper::enum_wrappers::device::Clock::Memory).ok()?;
+        // NVML reports half the effective transfer rate, as the RTX 4070 Ti's 192 bits and 10501 MHz give its rated 504 GB/s.
+        Some(bits as f64 / 8.0 * mhz as f64 * 1e6 * 2.0).filter(|b| *b > 0.0)
+    })
+}
 // The main graphics card. NVIDIA's library knows most, so Windows' own list is the fallback.
 pub fn graphics() -> Option<crate::engine_installer::Gpu> {
     use crate::engine_installer::{Gpu, Vendor};

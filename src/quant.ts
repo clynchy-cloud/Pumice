@@ -53,3 +53,38 @@ export function badge(text:string,kind:string,help:string){
   el.dataset.tooltip=help
   return el
 }
+
+export type Machine={gpu:number,ram:number,bandwidth:number|null}
+// Share of the weights read for each word: "35B-A3B" reads 3 of 35. Other mixture-of-experts models get a typical share.
+export function activeShare(name:string,moe:boolean){
+  const m=name.match(/(\d+(?:\.\d+)?)B[-_]A(\d+(?:\.\d+)?)B/i)
+  if(m)return Math.min(1,Number(m[2])/Number(m[1]))
+  return moe||/\b\d+x\d+(\.\d+)?B\b|moe/i.test(name)?.12:1
+}
+export type Estimate={tps:number|null,offload:boolean,large:boolean}
+const GIB=1024**3
+// Calibrated with llama.cpp on an RTX 4070 Ti and dual-channel DDR4: the card reads weights at 82% of its rated bandwidth,
+// each word adds about 0.9 ms, and RAM delivers about 42 GB/s.
+// shortcut: RAM speed is fixed at DDR4's 42 GB/s, so DDR5 PCs see low numbers for models that spill into RAM; read SMBIOS if that matters.
+export function estimate(bytes:number,active:number,pc:Machine):Estimate|null{
+  if(!bytes||!pc.gpu)return null
+  const need=bytes+Math.max(1.5*GIB,bytes*.15)
+  if(need>pc.gpu+pc.ram*.75)return {tps:null,offload:true,large:true}
+  const inRam=Math.min(1,Math.max(0,need-pc.gpu)/bytes),read=bytes*active
+  const tps=pc.bandwidth?1/(.0009+read*(1-inRam)/(pc.bandwidth*.82)+read*inRam/42e9):null
+  return {tps,offload:inRam>0,large:false}
+}
+export function speedText(tps:number){
+  const step=tps>=100?10:tps>=20?5:1
+  return '~'+Math.max(1,Math.round(tps/step)*step)+' tok/s'
+}
+const offloadHelp='Too big for your graphics card alone, so part of the model runs from normal memory. That works, but it is slower.'
+// Badges for a model's estimated speed, and a note when it spills into RAM.
+export function speedBadges(e:Estimate|null){
+  if(!e)return []
+  if(e.large)return [badge('Too large','danger',speeds.large[2])]
+  const out=[]
+  if(e.tps)out.push(badge(speedText(e.tps),e.tps>=25?'ok':e.tps>=8?'warn':'danger','Estimated reply speed on this PC with llama.cpp, for this file size. Real speed depends on the engine, context length and settings, so treat it as a rough guide.'))
+  if(e.offload)out.push(badge('Part in RAM','warn',offloadHelp))
+  return out
+}

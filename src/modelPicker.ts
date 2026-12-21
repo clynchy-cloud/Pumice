@@ -1,12 +1,14 @@
 import {state,get,ui,save,type Model} from './state'
-import {invoke} from './ipc'
+import {invoke,speedInputs} from './ipc'
 import {modelLabel} from './protocol'
 import {icon} from './art'
 import {selectionChanged,report,engineState,loadModel} from './engine'
 import {toast} from './notify'
-import {badge,quantHelp,size} from './quant'
+import {activeShare,badge,estimate,quantHelp,size,speedBadges,type Machine} from './quant'
 
 type Row={model:Model,item:HTMLElement,option:HTMLButtonElement,status:HTMLElement}
+let pc:Machine|null=null
+void speedInputs().then(m=>pc=m)
 let rows:Row[]=[]
 export function tunableModels(){
   return rows.map(r=>r.model).filter(m=>m.engine==='llama.cpp'&&!problem(m)&&!/^(attached|endpoint)\//.test(m.file))
@@ -109,6 +111,8 @@ export async function catalog(rescan=false){
     if(model.quant)facts.append(badge(model.quant,'quant',quantHelp(model.quant)))
     if(model.size)facts.append(badge(size(model.size),'size','Total size on disk'+((model.shards??1)>1?`, across ${model.found} files.`:'.')))
     const reason=problem(model)
+    // The estimate is calibrated on llama.cpp; Basalt and remote engines run at their own speeds.
+    if(!reason&&pc&&model.size&&model.engine==='llama.cpp')facts.append(...speedBadges(estimate(model.size,activeShare(model.name,false),pc)))
     if(reason)facts.append(badge(model.storageOnly?'Storage only':'Incomplete','warn',reason))
     text.append(name,facts)
     const about=reason||(model.quant?quantHelp(model.quant):'')

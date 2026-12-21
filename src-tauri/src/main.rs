@@ -426,6 +426,7 @@ fn main() {
             uninstall::cancel_model_delete,
             discover::discover_search,
             discover::discover_files,
+            discover::speed_inputs,
             discover::discover_download,
             discover::discover_cancel,
             discover::open_repo,

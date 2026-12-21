@@ -25,7 +25,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 **If you're new to local AI**
 
 - Install an engine with one click. Pumice picks one that suits your graphics card.
-- See **Runs fast**, **Runs well** or **Too large** on each model before you download it.
+- See an estimated speed, such as **~50 tok/s**, on each model before you download it, plus **Part in RAM** when it will not fit on your graphics card alone.
 - Hover over any setting for a plain-English explanation.
 
 **If you already run local models**

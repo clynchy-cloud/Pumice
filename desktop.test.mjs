@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 import {cleanAppearance,defaultAppearance,onAccent} from './src/appearance.ts'
+import {activeShare,estimate} from './src/quant.ts'
 import {shortcutFromEvent} from './src/shortcut.ts'
 import {encodeWav} from './src/speech.ts'
 
@@ -1643,3 +1644,17 @@ const journal=turn=>({journal_load:()=>({chatId:'c',nodeId:'a',title:'Chat',turn
   app.w.close()
 }
 console.log('Passed: Milestone 10 (appearance, shortcut, mini window, backups and restore, offline drive, damaged workspace, journal, Restore and Resume)')
+
+// Speed estimates against llama.cpp runs on this RTX 4070 Ti (504 GB/s, 12 GiB) with 32 GiB of DDR4.
+{
+  const pc={gpu:12*2**30,ram:32*2**30,bandwidth:504e9},near=(got,want)=>assert.ok(Math.abs(got-want)<=10,got+' vs '+want)
+  near(estimate(496192768,1,pc).tps,471)    // Qwen3.5 0.8B Q4_0
+  near(estimate(7348291584,1,pc).tps,53.5)  // Ornith 9B Q6_K
+  const big=estimate(20e9,1,pc)             // dense model that spills into RAM
+  assert.ok(big.offload&&!big.large&&big.tps<15)
+  assert.ok(estimate(60e9,1,pc).large)
+  assert.equal(estimate(1e9,1,{gpu:0,ram:pc.ram,bandwidth:null}),null)
+  assert.ok(Math.abs(activeShare('Qwen3-30B-A3B-GGUF',true)-.1)<1e-9)
+  assert.equal(activeShare('Llama-3.1-8B',false),1)
+  assert.equal(activeShare('gpt-oss-20b',true),.12)
+}
