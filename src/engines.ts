@@ -15,7 +15,8 @@ type Catalog={gpu:{vendor:string,name:string,vram:number},variant:string,others:
 type Build={id:string,size:number,files:string[]}
 type Release={version:string,variants:Build[]}
 type Issue={title:string,detail:string,link:string,raw:string|null}
-type Progress={stage:'download'|'verify'|'extract'|'check'|'setup',done?:number,total?:number,speed?:number}
+type Progress={stage:'download'|'verify'|'extract'|'check'|'setup',done?:number,total?:number,speed?:number,file?:number,files?:number}
+const mib=(bytes:number)=>(bytes/2**20).toFixed(1)
 type Installed={version:string|null,active:boolean,issues:Issue[],paths:Record<string,string|null>}
 type Job={id:string,engine:Id,text:string,ratio:number|null,cancelled:boolean,setup:boolean}
 
@@ -110,7 +111,7 @@ async function install(id:Id,variant:string){
     current.ratio=part
     current.setup=event.stage==='setup'
     current.text={
-      download:`Downloading… ${Math.floor(100*(part??0))}% · ${((event.speed??0)/1e6).toFixed(1)} MB/s`,
+      download:`Downloading${(event.files??1)>1?` file ${event.file} of ${event.files}`:''}… ${Math.floor(100*(part??0))}% · ${mib(event.done??0)} of ${mib(event.total??0)} MiB · ${((event.speed??0)/1e6).toFixed(1)} MB/s`,
       verify:'Verifying SHA-256…',extract:'Extracting…',check:'Checking engine…',
       setup:'Finish the steps in the Strata installer window. Pumice continues when it closes.'
     }[event.stage]

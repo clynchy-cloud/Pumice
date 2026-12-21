@@ -1,6 +1,6 @@
 import {busy, quickBusy, generate, shouldAutoCompact, interruptForSteer} from './inference'
 import {releaseChat, hydrateChat, ui, finder, active, draft, state, search, branchesDrawer, save, title, saveIfPersistent, get, thread, messages, send, steerBtn, picker} from './state'
-import {report, running} from './engine'
+import {report, running, clearReport} from './engine'
 import {closePreview} from './dialogs'
 import {attachment, turnView} from './view'
 import {renderChats} from './sidebar'
@@ -21,6 +21,7 @@ import {buildAgentOptions} from './toolPanel'
 let opening=0
 export async function openChat(id:string){
   const seq=++opening
+  clearReport()
   const target=state.chats.find(c=>c.id===id)
   if(target?._lazy){
     try{await hydrateChat(target)}catch(e){report(e);return}

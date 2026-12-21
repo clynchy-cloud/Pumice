@@ -870,10 +870,9 @@ async fn install(spec: &'static Spec, variant: String, channel: Channel<Value>) 
         None => String::new(),
     };
     let total: u64 = files.iter().map(|f| f.size).sum();
-    let began = Instant::now();
-    let (mut done, mut last) = (0, began);
+    let (mut done, mut last, mut sent, mut speed) = (0, Instant::now(), 0, 0.0);
     let mut archives = Vec::new();
-    for file in &files {
+    for (index, file) in files.iter().enumerate() {
         let listed = listed_sha(&sums, &file.name);
         if file.sha.is_some() && listed.is_some() && file.sha != listed {
             return Err("GitHub and the release list different checksums, so nothing was downloaded.".into());
@@ -884,9 +883,11 @@ async fn install(spec: &'static Spec, variant: String, channel: Channel<Value>) 
         download(file, &expected, &to, |n| {
             done += n;
             if last.elapsed().as_millis() >= 200 {
-                let speed = done as f64 / began.elapsed().as_secs_f64().max(0.001);
-                let _ = channel.send(json!({"stage":"download","done":done,"total":total,"speed":speed}));
-                last = Instant::now();
+                // Recent speed, smoothed, so a stall shows at once instead of dragging an average down.
+                let now = (done - sent) as f64 / last.elapsed().as_secs_f64();
+                speed = if sent == 0 { now } else { speed * 0.7 + now * 0.3 };
+                let _ = channel.send(json!({"stage":"download","done":done,"total":total,"speed":speed,"file":index + 1,"files":files.len()}));
+                (last, sent) = (Instant::now(), done);
             }
         })
         .await

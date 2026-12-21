@@ -1,6 +1,6 @@
 import {prefillRate,kvCache} from './kvCache'
 import {Channel,invoke} from './ipc'
-import {gauge,lockEngine,running,report} from './engine'
+import {gauge,lockEngine,running,report,clearReport} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
   contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,Trace,
@@ -139,6 +139,7 @@ export async function generate(
     const maxTokens=replyBudget(count,cap)
     hooks.begin(turn)
     begun=true
+    if(!hooks.quick)clearReport()
     const started=performance.now()
     const paint=()=>{
       if(document.hidden)return

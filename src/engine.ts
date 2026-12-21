@@ -91,6 +91,8 @@ export function report(reason:unknown){
   alert.hidden=false
   notify({title:'Pumice error',body:text,kind:'error',onlyUnfocused:true})
 }
+// An error about an earlier prompt or chat is stale once the next reply starts or another chat opens.
+export function clearReport(){alert.hidden=true}
 async function refresh(){
   const cycle=++generation
   clearTimeout(timer)

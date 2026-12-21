@@ -1080,12 +1080,15 @@ pub fn snapshot() -> Result<Value, String> {
     MANAGER.status()
 }
 
-// The engine's own last error, such as a corrupt model, says more than "exited".
+// The engine's first error names the cause, such as a corrupt model; later ones only say it is exiting.
 fn failure(log: &str) -> Option<String> {
-    let line = log.lines().rev().map(str::trim).find(|l| {
+    // llama.cpp prefixes "0.00.239.855 E " to each line; E marks an error, so those come first.
+    let lines = || log.lines().map(|l| l.trim().trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '))
+        .filter(|l| !l.to_lowercase().contains("exiting"));
+    let line = lines().find_map(|l| l.strip_prefix("E ")).or_else(|| lines().find(|l| {
         let l = l.to_lowercase();
-        l.contains("error") || l.contains("failed")
-    })?;
+        l.contains("error") || l.contains("failed") || l.contains("invalid")
+    }))?;
     Some(line.chars().take(240).collect())
 }
 
@@ -1093,9 +1096,10 @@ fn failure(log: &str) -> Option<String> {
 mod tests {
     #[test]
     fn exit_names_the_engine_error() {
-        let log = "load_tensors: loading\ngguf_init_from_file_impl: failed to read magic\nllama_model_load: error loading model: bad file\nmain: exiting";
-        assert_eq!(super::failure(log).unwrap(), "llama_model_load: error loading model: bad file");
+        let log = "0.00.100.000 W ggml_cuda_init: failed to load optional library\n0.00.100.000 I load_tensors: loading\n0.00.239.001 E gguf_init_from_file_impl: invalid magic characters: 'inva', expected 'GGUF'\n0.00.239.855 E srv server_run_i: exiting due to model loading error";
+        assert_eq!(super::failure(log).unwrap(), "gguf_init_from_file_impl: invalid magic characters: 'inva', expected 'GGUF'");
         assert_eq!(super::failure("all good"), None);
+        assert_eq!(super::failure("load: failed to open model.gguf").unwrap(), "load: failed to open model.gguf");
     }
     use super::*;
     #[test]
