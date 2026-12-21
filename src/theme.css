@@ -138,8 +138,9 @@ main.chatting{overflow:hidden}
 .chatting .composer{padding:12px 13px}
 .chatting #draft{min-height:36px;max-height:18vh}
 .chatting .controls{margin-top:5px}
-#thread{flex:1;min-height:0;width:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;overflow-anchor:none;mask-image:linear-gradient(transparent,#000 26px calc(100% - 20px),transparent)}
-#messages{max-width:var(--measure);width:92%;margin:auto;padding:18px 4px 30px}
+#thread{flex:1;min-height:0;width:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;overflow-anchor:none;scrollbar-gutter:stable both-edges;mask-image:linear-gradient(transparent,#000 26px calc(100% - 20px),transparent)}
+/* Same width as the composer below, so text and chat bar share edges. */
+#messages{width:min(var(--measure),94%);margin:auto;padding:18px 0 30px}
 #latest{position:absolute;z-index:1;top:72px;right:22px;background:var(--surface);border:1px solid var(--edge);font-size:12px}
 article{margin:12px 0 26px;line-height:1.65;font-size:var(--chat-size);overflow-wrap:anywhere}
 .turnhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 10px;margin-bottom:8px;font-size:12.5px}
