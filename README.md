@@ -77,7 +77,7 @@ If you try it, please [tell us how it went](https://github.com/clynchy-cloud/Pum
 
 ## What a local model can build
 
-Qwen4 35B wrote these three pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Each came from one long prompt, with a few skills turned on in Pumice, and each page uses the copy of Three.js that comes with Pumice, so it runs in the preview with no internet.
+Qwen4 35B wrote these two pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. Each came from one long prompt, with skills turned on in Pumice, such as caveman, ponytail and other coding helpers. Each page uses the copy of Three.js that comes with Pumice, so it runs in the preview with no internet.
 
 **Event Horizon**: a black hole that bends light around itself, with real readouts for its size, time dilation and orbit. About 6 minutes at 143 tok/s with XHigh thinking.
 
@@ -86,18 +86,6 @@ Qwen4 35B wrote these three pages on a 12 GB RTX 4070 Ti and 32 GB of DDR4 RAM. 
 **Abyssal Bloom**: bioluminescent jellyfish with pulsing bells and trailing tentacles in deep water. About 7 minutes at 125 tok/s with XHigh thinking.
 
 ![Scrolling from the prompt to the code, then opening the jellyfish scene and orbiting it](docs/media/abyss.webp)
-
-**Rainfall**: a flight over a city at night in the rain. About 8 minutes at 135 tok/s with High thinking.
-
-![The rain-soaked city in the preview, with the camera orbiting between the towers](docs/media/city.webp)
-
-These are the best results, not every result. The code was not edited, and the pages aren't perfect: the black hole sits right of center, so part of its disk is cropped, and the city came out pale gold rather than neon. Prompts, finished pages and [every attempt](docs/benchmarks.md#long-prompts):
-
-| Page | Prompt | Code the model wrote |
-| --- | --- | --- |
-| Event Horizon | [event-horizon.txt](docs/prompts/event-horizon.txt) | [event-horizon.html](docs/prompts/event-horizon.html) |
-| Abyssal Bloom | [abyssal-bloom.txt](docs/prompts/abyssal-bloom.txt) | [abyssal-bloom.html](docs/prompts/abyssal-bloom.html) |
-| Rainfall | [rainfall.txt](docs/prompts/rainfall.txt) | [rainfall.html](docs/prompts/rainfall.html) |
 
 ## See it working
 

@@ -15,7 +15,7 @@ The model was warmed up first. The tour shows hand-picked runs. The XHigh aurora
 
 ## Long prompts
 
-The [three pages](../README.md#what-a-local-model-can-build) in the README used the same model, engine and PC, with Agent off, Max output set to 120,000 tokens, and skills turned on in Pumice, such as ponytail and caveman. Thinking counts toward that limit. The prompts ask for an ES module that imports `three`, which Pumice serves to the preview from its own copy. Each prompt is in [docs/prompts](prompts/).
+The [two pages](../README.md#what-a-local-model-can-build) in the README used the same model, engine and PC, with Agent off, Max output set to 120,000 tokens, and skills turned on in Pumice, such as caveman, ponytail and other coding helpers. Thinking counts toward that limit. The prompts ask for an ES module that imports `three`, which Pumice serves to the preview from its own copy.
 
 | Prompt | Thinking | Attempt | Time | Speed | Result |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -24,13 +24,13 @@ The [three pages](../README.md#what-a-local-model-can-build) in the README used 
 | Abyssal Bloom (jellyfish) | XHigh | 2 | 368 s | 132 tok/s | Crashed on start: a variable used before it was declared |
 | Abyssal Bloom (jellyfish) | XHigh | 3 | 94 s | 137 tok/s | Empty reply: the model stopped while still thinking |
 | Abyssal Bloom (jellyfish) | XHigh | 4 | 424 s | 125 tok/s | Works, **shown** |
-| Rainfall (city) | High | 1 | 488 s | 135 tok/s | Works, **shown**. Pale gold rather than neon, takes about 10 s to start |
+| Rainfall (city) | High | 1 | 488 s | 135 tok/s | Works. Pale gold rather than neon, takes about 10 s to start |
 | Lantern Night (lake) | High | 1 | 116 s | 134 tok/s | Empty reply: the model stopped while still thinking |
 | Lantern Night (lake) | High | 2 | 581 s | 134 tok/s | Runs, but blown out to almost pure white |
 
 Before Three.js was built in, 3 of 15 long runs of similar pages in raw WebGL worked without edits. Many failed on shader compile errors or broken render passes, which is why these prompts use Three.js.
 
-The black hole and jellyfish recordings play at normal speed and start from the saved reply, so they don't show it being written. The city recording starts with the page already open, because it takes about 10 seconds to build its scene. Cursors were added afterwards.
+The black hole and jellyfish recordings play at normal speed and start from the saved reply, so they don't show it being written. Cursors were added afterwards.
 
 ## The README tour
 
