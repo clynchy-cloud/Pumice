@@ -13,6 +13,7 @@ import {ensureChat, submit} from './composer'
 import {toast} from './notify'
 import {controls} from './chat'
 import {insertIntoDraft} from './library'
+import {toolUseHint} from './protocol'
 import {explain, explainText, settingHelp} from './help'
 
 // --- Milestone 9a: Tools, MCP, Permissions & Approval ---
@@ -39,8 +40,8 @@ async function useServer(srv:McpServerConfig){
     if(!await confirmStart(srv))return
     const count=await discoverTools(srv)
     state.agentEnabled=true
-    state.agentMaxSteps=16
-    get<HTMLInputElement>('agentMaxSteps').value='16'
+    state.agentMaxSteps=Math.max(state.agentMaxSteps,50)
+    get<HTMLInputElement>('agentMaxSteps').value=String(state.agentMaxSteps)
     controls();save()
     toast('Tools ready',`${srv.name}: ${count} tool(s). Agent is on.`,'ok')
   }catch(e){report(e)}
@@ -230,14 +231,14 @@ export function renderWorkflowsList(){
       const res=await openFormModal('Edit workflow','Save',[
         {key:'name',label:'Workflow name',help:settingHelp['wf:name'],value:wf.name},
         {key:'description',label:'Description',help:settingHelp['wf:description'],value:wf.description},
-        {key:'maxSteps',label:'Max tool uses (1–16)',help:settingHelp['wf:maxSteps'],value:String(wf.maxSteps)},
+        {key:'maxSteps',label:'Max tool uses',help:settingHelp['wf:maxSteps'],value:String(wf.maxSteps)},
         {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],value:wf.tools.join(', ')},
         {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],value:wf.prompt,multiline:true}
       ])
       if(!res||!res.name.trim()||!res.prompt.trim())return
       wf.name=res.name.trim()
       wf.description=res.description.trim()
-      wf.maxSteps=Math.max(1,Math.min(16,Number(res.maxSteps)||6))
+      wf.maxSteps=Math.max(1,Math.floor(Number(res.maxSteps))||6)
       wf.tools=res.tools.split(',').map(s=>s.trim()).filter(Boolean)
       wf.prompt=res.prompt.trim()
       try{
@@ -338,7 +339,25 @@ function wireApprovals(){
   renderApproval()
 }
 
+const modeLabels={allow:'Always allow',ask:'Ask first',disabled:'Disabled'}
+
+async function allowAll(){
+  const ok=await confirmToolApproval({title:'Enable all tools',scope:'Every tool will be set to Always allow. With Full access, the AI can then change or delete files and run commands without asking you.',args:'',destructive:true})
+  if(!ok)return
+  await persist(async()=>{
+    const permissions={...ui.toolPermissions}
+    for(const spec of TOOL_CATALOG)permissions[spec.key]='allow'
+    ui.toolPermissions=await invoke<ToolPermissions>('tool_permissions_save',{permissions})
+    const servers=ui.mcpConfig.servers.map(s=>({...s,permissions:{}}))
+    ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:{servers}})
+    toast('All tools enabled','Every tool is set to Always allow.','ok')
+  })
+}
+
 export function renderPermissionsList(){
+  get('allowAll').onclick=allowAll
+  get('toolUseHint').textContent=toolUseHint()
+  explain(get('allowAll'),'allowAll')
   const lock=get<HTMLInputElement>('readOnlyLock')
   lock.checked=ui.toolPermissions.readOnly===true
   lock.disabled=false
@@ -360,7 +379,7 @@ export function renderPermissionsList(){
     if(spec.destructive){
       const d=document.createElement('span')
       d.className='tag-danger'
-      d.textContent=lock.checked?'Locked':'Destructive'
+      d.textContent=lock.checked?'Locked':'Changes things'
       row.classList.toggle('locked',lock.checked)
       explain(d,'destructive')
       top.append(d)
@@ -394,16 +413,16 @@ export function renderPermissionsList(){
     const card=document.createElement('div')
     card.className='mcp-card'
     const title=document.createElement('strong')
-    title.textContent=server.name
+    title.textContent=server.name+' (added tools)'
     card.append(title)
     for(const key of ['mcp_read','mcp_write'] as const){
       const label=document.createElement('label')
       label.className='perm-top'
-      label.textContent=key==='mcp_read'?'Read tools':lock.checked?'Mutating tools (locked)':'Mutating tools'
+      label.textContent=key==='mcp_read'?'Tools that only read':lock.checked?'Tools that change things (locked)':'Tools that change things'
       const select=document.createElement('select')
       select.dataset.serverId=server.id
       select.dataset.policy=key
-      for(const [value,text] of [['','Use default'],['allow','Always allow'],['ask','Ask first'],['disabled','Disabled']]){
+      for(const [value,text] of [['',`Same as above: ${modeLabels[(ui.toolPermissions[key] as PermissionMode|undefined)??'ask']}`],['allow','Always allow'],['ask','Ask first'],['disabled','Disabled']]){
         select.append(new Option(text,value))
       }
       select.disabled=lock.checked&&key==='mcp_write'
@@ -561,7 +580,7 @@ export function wireTools(){
   maxStepsInput.value=String(state.agentMaxSteps)
   maxStepsInput.onchange=()=>{
     if(maxStepsInput.value&&maxStepsInput.checkValidity()){
-      state.agentMaxSteps=Math.max(1,Math.min(16,maxStepsInput.valueAsNumber))
+      state.agentMaxSteps=Math.max(1,maxStepsInput.valueAsNumber)
       controls();save()
     }
     maxStepsInput.value=String(state.agentMaxSteps)
@@ -570,7 +589,7 @@ export function wireTools(){
     const res=await openFormModal('New agent workflow','Save',[
       {key:'name',label:'Workflow name',help:settingHelp['wf:name'],placeholder:'e.g. Inspect & Fix'},
       {key:'description',label:'Description',help:settingHelp['wf:description'],placeholder:'Multi-step workflow summary'},
-      {key:'maxSteps',label:'Max tool uses (1–16)',help:settingHelp['wf:maxSteps'],value:String(state.agentMaxSteps)},
+      {key:'maxSteps',label:'Max tool uses',help:settingHelp['wf:maxSteps'],value:String(state.agentMaxSteps)},
       {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],placeholder:'fs_list, fs_read, fs_search'},
       {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],multiline:true,placeholder:'Inspect {{target}} and summarize issues.'}
     ])
@@ -579,7 +598,7 @@ export function wireTools(){
       id:'',
       name:res.name.trim(),
       description:res.description.trim(),
-      maxSteps:Math.max(1,Math.min(16,Number(res.maxSteps)||6)),
+      maxSteps:Math.max(1,Math.floor(Number(res.maxSteps))||6),
       tools:res.tools.split(',').map(s=>s.trim()).filter(Boolean),
       prompt:res.prompt.trim()
     })

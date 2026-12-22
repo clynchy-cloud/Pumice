@@ -95,6 +95,23 @@ export function replyBudget(prompt:number,cap:number){
   if(room<1)throw Error('Context full. Shorten the prompt or start a new chat.')
   return Math.min(outputCap(cap),room)
 }
+// Long tool loops fill the context with old pages. Past 70% full, keep the last four results whole and shorten the rest.
+export function trimToolResults(messages:Record<string,unknown>[],prompt:number){
+  if(prompt<limit*.7)return false
+  let changed=false
+  for(const m of messages.filter(m=>m.role==='tool').slice(0,-4)){
+    const text=String(m.content)
+    if(text.length<=600)continue
+    m.content=text.slice(0,500)+'\n[Older result shortened to save room. Run the tool again if you need it.]'
+    changed=true
+  }
+  return changed
+}
+// About 2,000 tokens a tool result, leaving 30% of the context for the chat and the reply.
+export function toolUseHint(){
+  const uses=Math.max(6,Math.round(limit*.7/2000/5)*5)
+  return `How many tools the AI can use in one reply. More intense tasks usually need more. Suggested for a ${Math.round(limit/1024)}K context: about ${uses}.`
+}
 export function contextLimit(reason:unknown){
   const message=String(reason)
   if(!/HTTP 400/i.test(message)||!/exceeds the context|context window|context length/i.test(message))return null

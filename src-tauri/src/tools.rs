@@ -954,7 +954,7 @@ pub fn workflows_save_in(base: &Path, data: &Value) -> Result<Value, String> {
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| sanitize_slug(name, "workflow"));
-        let max_steps = w["maxSteps"].as_u64().unwrap_or(6).clamp(1, 16);
+        let max_steps = w["maxSteps"].as_u64().unwrap_or(6).max(1);
         let tools: Vec<String> = w["tools"]
             .as_array()
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())

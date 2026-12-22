@@ -3,7 +3,7 @@ import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report,clearReport} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
-  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,Trace,
+  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,trimToolResults,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,claimsFileChange,verifiedPaths,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
@@ -108,7 +108,7 @@ export async function generate(
   let done=false,finished=false,receivedUsage=false
   const baseBody=makeRequest(chat,engine.model,engine.basalt,effort,sampling,extraSystem)
   const loopMessages=[...(baseBody.messages as Record<string,unknown>[])]
-  const maxSteps=agent&&agent.tools.length?Math.max(1,Math.min(16,agent.maxSteps)):1
+  const maxSteps=agent&&agent.tools.length?Math.max(1,agent.maxSteps):1
   lockEngine(true)
   if(!hooks.quick){
     get('send').hidden=true
@@ -182,6 +182,12 @@ export async function generate(
         let prompt=count+Math.ceil(JSON.stringify(additional).length/3)
         if(engine.count??engine.basalt){
           try{prompt=await invoke<number>('count',{body:reqBody})+images}catch{}
+        }
+        if(trimToolResults(loopMessages,prompt)){
+          prompt=count+Math.ceil(JSON.stringify(loopMessages.slice(baseBody.messages.length)).length/3)
+          if(engine.count??engine.basalt){
+            try{prompt=await invoke<number>('count',{body:reqBody})+images}catch{}
+          }
         }
         stepBudget=replyBudget(prompt,cap)
       }

@@ -531,10 +531,13 @@
   </div>
   <div id="toolsPermsPane" class="kb-pane">
     <div class="kb-row">
-      <label class="kb-inline">Max tool uses<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
+      <label class="kb-inline">Max tool uses<input id="agentMaxSteps" type="number" min="1" step="1"></label>
     </div>
-    <small class="hint">Destructive actions and MCP calls ask first unless the approval mode is Full access. Locked mode allows only MCP reads marked read-only by the server.</small>
+    <small id="toolUseHint" class="hint"></small>
+    <small class="hint">Ask first: you approve each use. Always allow: runs without asking when the mode is Full access. In Auto, only reading files does.</small>
     <label class="perm-top read-lock"><strong>Read-only lock</strong><input id="readOnlyLock" type="checkbox"></label>
+    <small class="hint">Blocks anything that changes files or runs code.</small>
+    <div class="kb-row"><button id="allowAll">Enable all</button></div>
     <div id="permsList"></div>
     <div id="serverPolicies"></div>
   </div>

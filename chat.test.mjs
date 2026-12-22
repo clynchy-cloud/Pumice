@@ -12,6 +12,7 @@ import {extractVars,interpolatePrompt} from './src/prompts.ts'
 import {activeSkillInstructions,extensionPrompts,parseSkillMarkdown} from './src/extensions.ts'
 import {buildRagUserContext,buildStaticKnowledgeSystem,MAX_RAG_TOKENS,selectChatMemories} from './src/knowledge.ts'
 import {applyAcceptedHunks,buildSandboxRunDoc,computeHunks,extractFileChanges} from './src/workspace.ts'
+import {trimToolResults} from './src/protocol.ts'
 import {DEFAULT_PERMISSIONS,evaluatePermission,isLikelyMutatingMcpTool} from './src/tools.ts'
 import {AgentController,buildOpenAiTools,extractFallbackToolCalls,parseMcpToolName,ToolCallAccumulator} from './src/agent.ts'
 
@@ -253,6 +254,13 @@ assert.equal(evaluatePermission({...DEFAULT_PERMISSIONS,approvalMode:'full',read
 assert.equal(evaluatePermission({...DEFAULT_PERMISSIONS,python_exec:'allow'},'python_exec'),'approve')
 assert.ok(isLikelyMutatingMcpTool('delete_file'))
 assert.ok(!isLikelyMutatingMcpTool('list_items'))
+{
+  const long='x'.repeat(2000),msgs=Array.from({length:6},()=>({role:'tool',content:long}))
+  assert.equal(trimToolResults(msgs,10),false)
+  assert.equal(trimToolResults(msgs,10**9),true)
+  assert.ok(msgs[0].content.length<700&&msgs[1].content.length<700)
+  assert.ok(msgs.slice(2).every(m=>m.content===long))
+}
 
 // Milestone 9b pure unit checks: ToolCallAccumulator, OpenAI schemas, fallback parser, AgentController pause/resume
 const acc=new ToolCallAccumulator()
