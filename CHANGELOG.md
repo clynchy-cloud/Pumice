@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7 (unreleased)
+
+- The download sizes in the README and benchmarks are now for v0.1.6.
+
 ## 0.1.6
 
 - The first time you press the microphone, Pumice offers to download a more accurate voice model (about 425 MB). Your voice stays on your PC. If you say no, dictation uses Windows speech recognition as before.
