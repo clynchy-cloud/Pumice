@@ -10,6 +10,7 @@ fn main() {
             "discover_download",
             "discover_cancel",
             "open_repo",
+            "open_link",
             "engine_catalog",
             "engine_release",
             "engine_install",

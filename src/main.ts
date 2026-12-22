@@ -126,3 +126,11 @@ start().catch(reason=>{
   error(reason)
   get('error').append(button('Restore a backup…',()=>void openRestore()))
 })
+
+// Following a link here would replace Pumice with the page, so it goes to the browser.
+for(const type of ['click','auxclick'])document.addEventListener(type,e=>{
+  const link=(e.target as Element).closest?.('.body a[href]')
+  if(!link)return
+  e.preventDefault()
+  if((e as MouseEvent).button<2)void invoke('open_link',{url:link.getAttribute('href')}).catch(report)
+})

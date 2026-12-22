@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.1.5 (unreleased)
+## 0.1.5
 
+- Web links in replies are now clickable. They open in your browser, and hovering shows the full address.
 - The engine guide no longer suggests you can change only one model setting at a time.
 - The install guide now correctly says the installer adds WebView2 when it's missing, that installed chats live in `%LOCALAPPDATA%\Pumice\data`, and that **Delete the application data** removes them. It also explains automatic updates.
 - "Unsigned" now reads "not code-signed" wherever it refers to SmartScreen, since updates are signed.

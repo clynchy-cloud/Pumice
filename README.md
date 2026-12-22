@@ -138,12 +138,12 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.4</strong></summary>
+<summary><strong>Known limits in v0.1.5</strong></summary>
 
 - Windows builds aren't code-signed yet, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
 
-[Release notes](docs/releases/v0.1.4.md)
+[Release notes](docs/releases/v0.1.5.md)
 
 </details>
 

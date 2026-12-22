@@ -434,6 +434,7 @@ fn main() {
             discover::discover_download,
             discover::discover_cancel,
             discover::open_repo,
+            discover::open_link,
             engine_installer::engine_catalog,
             engine_installer::engine_release,
             engine_installer::engine_install,

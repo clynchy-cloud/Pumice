@@ -863,7 +863,7 @@ for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/]
       variant('F16',GiB,{key:'helper',path:'mmproj-F16.gguf',auxiliary:true,...folder()})
     ]}),
     pick_gguf_folder:()=>{picked=true;return 'E:\\gguf'},
-    open_repo:()=>{},
+    open_repo:()=>{},open_link:()=>{},
     discover_download:args=>{channel=args.channel;return new Promise((resolve,reject)=>{finish={resolve,reject}})},
     discover_cancel:()=>finish.reject('Cancelled.')
   })

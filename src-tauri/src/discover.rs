@@ -386,7 +386,18 @@ pub fn open_repo(repo: String) -> Result<()> {
     }
     open_url(&format!("{HUB}/{repo}"))
 }
-// Callers pass only addresses built from constants and checked names.
+// A link in a reply opens in the browser, never inside Pumice.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<()> {
+    open_url(web_address(&url)?.as_str())
+}
+fn web_address(url: &str) -> Result<Url> {
+    match Url::parse(url) {
+        Ok(url) if matches!(url.scheme(), "http" | "https") => Ok(url),
+        _ => Err("Only web links can be opened.".into()),
+    }
+}
+// Callers pass only web addresses that are checked or built from constants.
 pub(crate) fn open_url(url: &str) -> Result<()> {
     #[cfg(windows)]
     let mut command = {
@@ -975,6 +986,14 @@ pub async fn discover_download(id: String, key: String, channel: Channel<Value>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_links_open() {
+        assert!(web_address("https://chatgpt.com").is_ok());
+        for bad in ["file:///C:/Windows/notepad.exe", "javascript:alert(1)", "ms-settings:", "C:\\x.exe", "x"] {
+            assert!(web_address(bad).is_err(), "{bad}");
+        }
+    }
     #[test]
     fn default_gguf_folder_is_created_and_scanned() {
         let _shared = connection::SHARED.lock().unwrap();

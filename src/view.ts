@@ -28,14 +28,22 @@ export function highlightCode(code:string,language:string){
   return ''
 }
 const markdown=new MarkdownIt({
-  html:false,linkify:false,
+  html:false,linkify:true,
   highlight(code,language){
     if(code.length<80000 && language && hljs.getLanguage(language)){
       return hljs.highlight(code,{language,ignoreIllegals:true}).value
     }
     return ''
   }
-}).disable(['image','link','autolink'])
+}).disable(['image'])
+// Web addresses only, and "engine.rs" is a file name, not a site.
+markdown.linkify.set({fuzzyLink:false,fuzzyEmail:false})
+markdown.validateLink=url=>/^https?:\/\//i.test(url)
+// Link text can lie, so hovering shows where it really goes.
+markdown.renderer.rules.link_open=(tokens,i,options,_env,self)=>{
+  tokens[i].attrSet('title',tokens[i].attrGet('href')??'')
+  return self.renderToken(tokens,i,options)
+}
 
 export function button(label:string,action:()=>void,glyph=''){
   const el=document.createElement('button')
@@ -220,7 +228,7 @@ export function turnView(
   if(swipe && swipe.total>1){
     let downX=0,downY=0,tracking=false
     node.addEventListener('pointerdown',e=>{
-      if(e.button!==0||(e.target as HTMLElement).closest('button,pre,code,textarea,input'))return
+      if(e.button!==0||(e.target as HTMLElement).closest('a,button,pre,code,textarea,input'))return
       downX=e.clientX;downY=e.clientY;tracking=true
     })
     node.addEventListener('pointerup',e=>{

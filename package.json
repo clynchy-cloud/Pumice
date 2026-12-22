@@ -2,7 +2,7 @@
   "name": "pumice",
   "license": "AGPL-3.0-only",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "repository": "github:clynchy-cloud/Pumice",
   "type": "module",
   "scripts": {
