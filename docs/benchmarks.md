@@ -86,7 +86,7 @@ The tour was recorded from the running app. Every answer, speed and VRAM reading
 
 ## Package sizes
 
-Decimal MB, for v0.1.4. They exclude the WebView2 runtime, engines and models. Chats, indexes and browser cache grow separately.
+Decimal MB, for v0.1.5. They exclude the WebView2 runtime, engines and models. Chats, indexes and browser cache grow separately.
 
 | File | Size |
 | --- | ---: |

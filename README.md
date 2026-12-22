@@ -127,7 +127,7 @@ It contacts GitHub to list and install engines and add-ons, and Hugging Face whe
 <details>
 <summary><strong>Download sizes and memory use</strong></summary>
 
-| Windows x64 · v0.1.4 | Size |
+| Windows x64 · v0.1.5 | Size |
 | --- | ---: |
 | Installer | 4.12 MB |
 | Portable ZIP | 3.80 MB |

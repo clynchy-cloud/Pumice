@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 (unreleased)
+
+- The download sizes in the README and benchmarks are now for v0.1.5.
+
 ## 0.1.5
 
 - Web links in replies are now clickable. They open in your browser, and hovering shows the full address.
