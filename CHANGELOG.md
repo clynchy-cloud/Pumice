@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.1.6 (unreleased)
+## 0.1.6
 
+- The first time you press the microphone, Pumice offers to download a more accurate voice model (about 425 MB). Your voice stays on your PC. If you say no, dictation uses Windows speech recognition as before.
+- Highlight text in a chat and press **Quote** to add it to your message.
 - The download sizes in the README and benchmarks are now for v0.1.5.
 - Turning on an MCP server now loads its tools, turns the agent on and allows at least 50 tool uses. You no longer need to press **Discover tools** first, and a server with no tools loaded says so.
 - With **Full access**, Pumice also loads the tools of enabled servers at startup.

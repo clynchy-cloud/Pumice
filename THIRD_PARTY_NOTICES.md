@@ -20,4 +20,6 @@ The preview includes a minified copy of [three.js](https://threejs.org) 0.187.0 
 
 Pumice can download llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata from their official GitHub releases when you ask it to. Each is under the MIT License and belongs to its authors. License files in those downloads stay in the engine folder, and Pumice links to each license on GitHub.
 
+Pumice can also download a voice model when you ask it to: the [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runner (MIT License) and NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) model, converted by [ggml-org](https://huggingface.co/ggml-org/parakeet-GGUF) (CC BY 4.0).
+
 No weights, inference engines, GPU runtime packages or development kits are distributed. Obtain these separately under their respective terms. Recheck the inventory when dependencies or installer tools change.

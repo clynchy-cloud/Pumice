@@ -173,6 +173,7 @@ article table{display:block;overflow:auto;border-collapse:collapse}
 /* Narrow columns scroll instead of splitting words. */
 article :is(th,td){overflow-wrap:break-word}
 article td,article th{border:1px solid var(--edge);padding:6px 10px}
+#quoteBtn{position:fixed;z-index:20;padding:4px 12px;background:var(--surface);border:1px solid var(--accent);border-radius:8px}
 article blockquote{border-left:2px solid var(--accent);padding-left:14px;color:var(--soft);margin-left:0}
 .actions,.codebar,.codeactions{display:flex;align-items:center;gap:4px;color:var(--muted);font:12px var(--font)}
 .codebar{justify-content:space-between;margin:0 0 10px;padding:4px 0;border-bottom:1px solid var(--line);position:sticky;left:0}

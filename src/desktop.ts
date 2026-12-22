@@ -9,7 +9,7 @@ import {openChat, submit} from './composer'
 import {toast} from './notify'
 import {formatBytes} from './knowledge'
 import {ask, openDrawer} from './dialogs'
-import {dictate, silence, speak} from './speech'
+import {dictate, silence, speak, offerVoiceModel} from './speech'
 import {insertIntoDraft} from './library'
 import {explain} from './help'
 import {applyAppearance, type Appearance, cleanAppearance, themes, accents, isHex} from './appearance'
@@ -280,7 +280,17 @@ export async function applyShortcut(keys:string){
 }
 export async function runDictation(){
   const mic=get<HTMLButtonElement>('mic')
+  const idle='Dictate (click again to stop)'
   try{
+    // A custom command needs no model. After installing, the next click records.
+    if(!state.sttCommand.trim()&&!mic.classList.contains('recording')){
+      const ready=await offerVoiceModel(
+        async()=>await ask('Download better voice typing?','Download','It is more accurate than Windows speech recognition, especially with accents. About 425 MB, downloaded once from GitHub and Hugging Face. Your voice stays on this PC. Cancel to use Windows speech.')!==null,
+        percent=>{mic.classList.add('working');mic.title=`Downloading voice model: ${percent}%`
+          if(percent===1||percent%25===0)toast('Voice model',`Downloading: ${percent}%`,'info')})
+      mic.classList.remove('working');mic.title=idle
+      if(!ready){if(await invoke<boolean>('voice_ready'))toast('Voice model','Ready. Click the microphone and speak.','info');return}
+    }
     const text=await dictate(state.sttCommand,phase=>{
       mic.classList.toggle('recording',phase==='recording')
       mic.classList.toggle('working',phase==='working')
@@ -288,7 +298,7 @@ export async function runDictation(){
       mic.title=phase==='recording'?'Stop and transcribe':'Dictate (click again to stop)'
     })
     if(text)insertIntoDraft((/\S$/.test(draft.value.slice(0,draft.selectionStart))?' ':'')+text)
-  }catch(e){toast('Voice input',e instanceof Error?e.message:String(e),'warn')}
+  }catch(e){mic.classList.remove('working');mic.title=idle;toast('Voice input',e instanceof Error?e.message:String(e),'warn')}
 }
 export function speakButton(article:HTMLElement){
   const el=button('Speak',async()=>{

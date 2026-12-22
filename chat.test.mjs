@@ -12,7 +12,8 @@ import {extractVars,interpolatePrompt} from './src/prompts.ts'
 import {activeSkillInstructions,extensionPrompts,parseSkillMarkdown} from './src/extensions.ts'
 import {buildRagUserContext,buildStaticKnowledgeSystem,MAX_RAG_TOKENS,selectChatMemories} from './src/knowledge.ts'
 import {applyAcceptedHunks,buildSandboxRunDoc,computeHunks,extractFileChanges} from './src/workspace.ts'
-import {trimToolResults} from './src/protocol.ts'
+import {trimToolResults,quoteDraft} from './src/protocol.ts'
+if(quoteDraft('','a\nb ')!=='> a\n> b\n\n'||quoteDraft('hi ','x')!=='hi\n\n> x\n\n')throw Error('quoteDraft')
 import {DEFAULT_PERMISSIONS,evaluatePermission,isLikelyMutatingMcpTool} from './src/tools.ts'
 import {AgentController,buildOpenAiTools,extractFallbackToolCalls,parseMcpToolName,ToolCallAccumulator} from './src/agent.ts'
 

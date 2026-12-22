@@ -1,4 +1,19 @@
-import {invoke} from './ipc.ts'
+import {invoke,Channel} from './ipc.ts'
+
+// Offers the voice model. Resolves once dictation can go ahead, with or without it.
+let declined=false,installing=false
+export async function offerVoiceModel(ask:()=>Promise<boolean>,onProgress:(percent:number)=>void){
+  if(installing)return false
+  if(declined||await invoke<boolean>('voice_ready'))return true
+  if(!await ask()){declined=true;return true}
+  installing=true
+  try{
+    const channel=new Channel<number>()
+    channel.onmessage=onProgress
+    await invoke('voice_install',{channel})
+  }finally{installing=false}
+  return false
+}
 
 const rate=16000
 const maxRecordingMs=120_000

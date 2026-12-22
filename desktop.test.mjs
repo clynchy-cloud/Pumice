@@ -72,6 +72,7 @@ async function boot(workspace,mocks={},storage={},channel){
       case 'stream':app.streams.push(JSON.parse(JSON.stringify(args.body)));app.channel=args.channel;return
       case 'auto_backup':return {path:null,nextMs:3_600_000}
       case 'journal_load':return null
+      case 'voice_ready':return app.voice??true
       case 'stop':app.emit('');return
       case 'set_mini':case 'set_shortcut':case 'journal_save':case 'restore_backup':case 'proxy':case 'tool_cancel':return
       case 'list_backups':return [{name:'pumice-auto-1.json',at:1,size:2048},{name:'pumice-before-restore-1.json',at:0,size:10}]
@@ -1541,6 +1542,15 @@ for(const [file,engine,warning] of [['scan/abc/m.gguf','llama.cpp',/Other apps/]
   click('#mic')
   await wait(10)
   assert.match(el('#toasts').textContent,/Voice input is unavailable/)
+  // Without the model, the microphone asks first. Saying no downloads nothing and carries on.
+  app.voice=false
+  click('#mic')
+  await wait(10)
+  const offer=[...app.w.document.querySelectorAll('dialog')].find(d=>d.open&&/voice typing/.test(d.textContent))
+  assert.ok(offer,'the download is offered')
+  offer.close('cancel')
+  await wait(10)
+  assert.equal(app.sent('voice_install').length,0)
   app.w.close()
 }
 

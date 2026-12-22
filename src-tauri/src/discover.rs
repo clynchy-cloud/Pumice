@@ -88,7 +88,7 @@ pub(crate) struct Site {
     name: &'static str,
     hosts: &'static [&'static str],
 }
-const HUGGING_FACE: Site = Site { name: "Hugging Face", hosts: &["huggingface.co", "hf.co"] };
+pub(crate) const HUGGING_FACE: Site = Site { name: "Hugging Face", hosts: &["huggingface.co", "hf.co"] };
 pub(crate) const GITHUB: Site = Site { name: "GitHub", hosts: &["github.com", "githubusercontent.com"] };
 fn check_url(site: &Site, url: &Url) -> Result<()> {
     tools::validate_public_url(url.as_str())?;

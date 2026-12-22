@@ -230,11 +230,11 @@ pub fn gpu() -> &'static Gpu {
 
 // --- Releases
 #[derive(Clone, Debug)]
-struct Asset {
-    name: String,
-    size: u64,
-    url: String,
-    sha: Option<String>,
+pub(crate) struct Asset {
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) url: String,
+    pub(crate) sha: Option<String>,
 }
 #[derive(Clone)]
 struct Release {
@@ -532,9 +532,9 @@ fn listed_sha(sums: &str, name: &str) -> Option<String> {
         (file.trim_start().trim_start_matches('*') == name).then(|| sha(hash))?
     })
 }
-async fn download(asset: &Asset, expected: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
+pub(crate) async fn download(site: &discover::Site, asset: &Asset, expected: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
     let url = Url::parse(&asset.url).map_err(err)?;
-    let mut response = tokio::time::timeout(Duration::from_secs(45), discover::request(&GITHUB, url, 0))
+    let mut response = tokio::time::timeout(Duration::from_secs(45), discover::request(site, url, 0))
         .await
         .map_err(|_| "timed out")??;
     let mut file = File::create_new(to).map_err(err)?;
@@ -543,7 +543,7 @@ async fn download(asset: &Asset, expected: &str, to: &Path, mut progress: impl F
     while let Some(chunk) = response.chunk().await.map_err(|e| err(e.without_url()))? {
         done += chunk.len() as u64;
         if done > asset.size {
-            return Err("GitHub sent more data than it listed.".into());
+            return Err("The server sent more data than it listed.".into());
         }
         file.write_all(&chunk).map_err(err)?;
         hash.update(&chunk);
@@ -567,7 +567,7 @@ fn safe_entry(name: &str) -> Result<PathBuf> {
 }
 // Far above any real engine. Stops an archive that unpacks to fill the disk.
 const MOST: u64 = 16 * 1024 * 1024 * 1024;
-fn extract(archive: &Path, to: &Path, stop: &AtomicBool, mut progress: impl FnMut(u64, u64)) -> Result<()> {
+pub(crate) fn extract(archive: &Path, to: &Path, stop: &AtomicBool, mut progress: impl FnMut(u64, u64)) -> Result<()> {
     let mut zip = zip::ZipArchive::new(File::open(archive).map_err(err)?).map_err(err)?;
     // Check every name before writing the first file.
     let mut total = 0u64;
@@ -891,7 +891,7 @@ async fn install(spec: &'static Spec, variant: String, channel: Channel<Value>) 
         // Never run a program that nobody vouched for.
         let expected = file.sha.clone().or(listed).ok_or("This release has no SHA-256 to check against, so nothing was downloaded.")?;
         let to = staging.dir.join(&file.name);
-        download(file, &expected, &to, |n| {
+        download(&GITHUB, file, &expected, &to, |n| {
             done += n;
             if last.elapsed().as_millis() >= 200 {
                 // Recent speed, smoothed, so a stall shows at once instead of dragging an average down.
@@ -1349,7 +1349,7 @@ mod tests {
         for file in pick(id, variant, &found.assets, cuda_limit(gpu())).unwrap() {
             println!("{} {}", file.name, file.size);
             let to = staging.dir.join(&file.name);
-            download(file, file.sha.as_ref().unwrap(), &to, |_| ()).await.unwrap();
+            download(&GITHUB, file, file.sha.as_ref().unwrap(), &to, |_| ()).await.unwrap();
             archives.push(to);
         }
         let result = finish(spec, found, variant, archives, staging, &t.0, &AtomicBool::new(false), &|_| ()).unwrap();

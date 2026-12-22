@@ -34,6 +34,7 @@ When you want more, the tuning, tools and raw numbers are one click away.</p>
 - **Tune each model.** Set context size, KV cache type and memory limits for every model Pumice starts itself, on llama.cpp, Basalt, Basalt-Ada, Basalt-Ampere and Strata. Each setting starts on **Recommended**, with presets for common values and a **Custom** box for anything else. llama.cpp models also get GPU layers and MoE offload, and Basalt and Strata get speculative drafting. Pumice remembers each model's settings and never edits the engine's own files.
 - **Let the model do real work.** Give it files, commands and MCP tools. Every change waits for your approval unless you switch to **Full access**.
 - **See what it builds.** HTML pages open in a sandboxed preview with no network access. Three.js and its common add-ons are built in, so 3D pages that import `three` run offline.
+- **Talk instead of typing.** Press the microphone, and Pumice offers a voice model that runs on your PC (about 425 MB, once).
 - **Watch the numbers live.** tok/s, time to first token, context use, VRAM and RAM update as you chat.
 
 ### For everyone
@@ -120,14 +121,14 @@ The Basalt engines use their own `.basalt` model files, not GGUF. [Full test res
 
 **Your chats and documents stay in a [folder on your PC](docs/installation.md#data-and-upgrades).** Pumice has no account, telemetry or cloud service of its own.
 
-It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. From v0.1.4, **Settings › System › Check now** looks for a new release on GitHub. Pumice installs it only when you click, and only if it carries the project's signature. Turn on **Check for updates** to check at startup, at most once a day. Earlier versions can't update themselves, so download v0.1.4 once. If you connect to a server on another machine, that server receives what you send it.
+It contacts GitHub to list and install engines and add-ons, and Hugging Face when you search for models. If you accept the voice model, it is downloaded once from both, and your recordings are turned into text on your PC. Some engines also link to NVIDIA or Microsoft downloads. Web tools and automatic update checks are off until you enable them. From v0.1.4, **Settings › System › Check now** looks for a new release on GitHub. Pumice installs it only when you click, and only if it carries the project's signature. Turn on **Check for updates** to check at startup, at most once a day. Earlier versions can't update themselves, so download v0.1.4 once. If you connect to a server on another machine, that server receives what you send it.
 
 **The agent starts off.** Writing files, deleting files, running commands and using MCP tools each ask first, unless you choose **Full access** and set that tool to **Always allow**. Approved commands run with your Windows permissions and can reach outside the chosen folder, so read them before you approve. [Security details](SECURITY.md)
 
 <details>
 <summary><strong>Download sizes and memory use</strong></summary>
 
-| Windows x64 · v0.1.5 | Size |
+| Windows x64 · v0.1.6 | Size |
 | --- | ---: |
 | Installer | 4.12 MB |
 | Portable ZIP | 3.80 MB |
@@ -138,12 +139,12 @@ With the window open and no model loaded, Pumice used about 119 MB of RAM. That 
 </details>
 
 <details>
-<summary><strong>Known limits in v0.1.5</strong></summary>
+<summary><strong>Known limits in v0.1.6</strong></summary>
 
 - Windows builds aren't code-signed yet, so SmartScreen may warn you.
 - The ROCm build for AMD cards has not been tested on AMD hardware yet.
 
-[Release notes](docs/releases/v0.1.5.md)
+[Release notes](docs/releases/v0.1.6.md)
 
 </details>
 

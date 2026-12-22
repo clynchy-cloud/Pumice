@@ -5,7 +5,7 @@ import {closePreview} from './dialogs'
 import {attachment, turnView} from './view'
 import {renderChats} from './sidebar'
 import {renderTurns, showFiles, renderBranches, controls, scroll, runCompaction} from './chat'
-import {type Chat, type Turn, type Citation, type KbSearchResult} from './protocol'
+import {quoteDraft, type Chat, type Turn, type Citation, type KbSearchResult} from './protocol'
 import {restoreLost, journalTurn, clearJournal} from './desktop'
 import {ensureTree, activePath, appendNode} from './tree'
 import {promptInputs,refreshCacheNotice} from './cacheNotice'
@@ -257,7 +257,36 @@ export async function steerGeneration(){
   }
 }
 
+// A Quote button that follows any text highlighted in the conversation.
+function wireQuote(){
+  const button=document.createElement('button')
+  button.id='quoteBtn';button.textContent='Quote';button.title='Add the highlighted text to your message';button.hidden=true
+  document.body.append(button)
+  const update=()=>{
+    const selection=getSelection()
+    const text=selection?.toString().trim()
+    if(!selection||!text||!messages.contains(selection.anchorNode)||!messages.contains(selection.focusNode)){button.hidden=true;return}
+    const box=selection.getRangeAt(0).getBoundingClientRect()
+    button.hidden=false
+    button.style.left=Math.max(8,Math.min(box.right-button.offsetWidth,innerWidth-button.offsetWidth-8))+'px'
+    button.style.top=Math.min(box.bottom+6,innerHeight-button.offsetHeight-8)+'px'
+  }
+  document.addEventListener('mouseup',()=>setTimeout(update))
+  document.addEventListener('keyup',update)
+  document.addEventListener('selectionchange',()=>{if(!getSelection()?.toString().trim())button.hidden=true})
+  document.addEventListener('scroll',()=>{button.hidden=true},true)
+  button.onmousedown=e=>e.preventDefault() // keeps the highlight while clicking
+  button.onclick=()=>{
+    draft.value=quoteDraft(draft.value,getSelection()?.toString()??'')
+    draft.dispatchEvent(new Event('input'))
+    getSelection()?.removeAllRanges()
+    draft.focus()
+    draft.setSelectionRange(draft.value.length,draft.value.length)
+  }
+}
+
 export function wireDraft(){
+  wireQuote()
   draft.disabled=false
   draft.oninput=updateDraft
   document.addEventListener('enginechange',()=>{controls();refreshCacheNotice()})

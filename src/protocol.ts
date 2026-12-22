@@ -112,6 +112,11 @@ export function toolUseHint(){
   const uses=Math.max(6,Math.round(limit*.7/2000/5)*5)
   return `How many tools the AI can use in one reply. More intense tasks usually need more. Suggested for a ${Math.round(limit/1024)}K context: about ${uses}.`
 }
+// Put highlighted chat text in the message box as a Markdown quote, above room to type.
+export function quoteDraft(draft:string,selected:string){
+  const quote=selected.trim().replace(/^/gm,'> ')
+  return (draft.trim()?draft.trimEnd()+'\n\n':'')+quote+'\n\n'
+}
 export function contextLimit(reason:unknown){
   const message=String(reason)
   if(!/HTTP 400/i.test(message)||!/exceeds the context|context window|context length/i.test(message))return null

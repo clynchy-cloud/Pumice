@@ -80,6 +80,8 @@ fn main() {
             "journal_save",
             "journal_load",
             "transcribe",
+            "voice_install",
+            "voice_ready",
             "speak",
             "set_shortcut",
             "set_mini",

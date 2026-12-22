@@ -37,6 +37,12 @@ A **temporary chat** (the ghost button, or **Ctrl+Shift+N**) isn't saved. Use it
 
 **Quick Chat** opens a small window that stays on top of other apps. Press **Ctrl+Alt+C** from anywhere. You can change or turn off the shortcut in **Settings › System**.
 
+To quote part of a reply, highlight it and press **Quote**.
+
+## Voice typing
+
+Press the microphone, speak, then press it again. The first time, Pumice offers to download a voice model (about 425 MB, 64-bit Windows) that runs on your PC. If you choose **Cancel**, it uses Windows speech recognition. You can also point **Settings › System › Voice input command** at your own program.
+
 ## Thinking levels
 
 Some models can think before they answer. Choose how long with the brain button next to the message box.

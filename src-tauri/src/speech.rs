@@ -1,4 +1,6 @@
+use crate::{discover, engine_installer::{self, Asset}};
 use std::{
+    sync::atomic::AtomicBool,
     fs,
     io::Write,
     path::PathBuf,
@@ -8,6 +10,67 @@ use std::{
 };
 const PIPE_LIMIT: usize = 1024 * 1024;
 const LIMIT: Duration = Duration::from_secs(120);
+
+// The optional voice model, fetched only after the user says yes. Both files are pinned by size and SHA-256.
+// Runner: whisper.cpp (MIT). Model: NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0).
+const VOICE: [(&str, u64, &str, &str); 2] = [
+    ("runner.zip", RUNNER_SIZE, "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb",
+     "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip"),
+    ("parakeet.bin", 415_611_879, "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e",
+     "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main/ggml-parakeet-tdt-0.6b-v3-q4_k.bin"),
+];
+const RUNNER_SIZE: u64 = 8928640;
+
+fn voice_dir() -> PathBuf {
+    crate::data().join("voice")
+}
+// The folder is renamed into place only after both files verify, so its presence means it is complete.
+fn voice_runner() -> Option<(PathBuf, PathBuf)> {
+    let dir = voice_dir();
+    let (exe, model) = (dir.join("Release").join("parakeet-cli.exe"), dir.join("parakeet.bin"));
+    (exe.is_file() && model.is_file()).then_some((exe, model))
+}
+
+#[tauri::command]
+pub fn voice_ready() -> bool {
+    voice_runner().is_some()
+}
+
+// Progress is a whole percentage.
+#[tauri::command]
+pub async fn voice_install(channel: tauri::ipc::Channel<u64>) -> Result<(), String> {
+    static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = BUSY.try_lock().map_err(|_| "The voice model is already downloading.")?;
+    if !cfg!(all(windows, target_arch = "x86_64")) {
+        return Err("The voice model is only available on 64-bit Windows.".into());
+    }
+    let part = crate::data().join("voice.part");
+    let _ = fs::remove_dir_all(&part);
+    fs::create_dir_all(&part).map_err(|e| e.to_string())?;
+    let total: u64 = VOICE.iter().map(|v| v.1).sum();
+    let (mut done, mut shown) = (0u64, 0u64);
+    for (name, size, sha, url) in VOICE {
+        let asset = Asset { name: name.into(), size, url: url.into(), sha: Some(sha.into()) };
+        let site = if url.starts_with("https://github.com/") { &discover::GITHUB } else { &discover::HUGGING_FACE };
+        engine_installer::download(site, &asset, sha, &part.join(name), |n| {
+            done += n;
+            let percent = done * 100 / total;
+            if percent > shown {
+                shown = percent;
+                let _ = channel.send(percent);
+            }
+        })
+        .await?;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        engine_installer::extract(&part.join("runner.zip"), &part, &AtomicBool::new(false), |_, _| {})?;
+        fs::remove_file(part.join("runner.zip")).map_err(|e| e.to_string())?;
+        let _ = fs::remove_dir_all(voice_dir());
+        fs::rename(&part, voice_dir()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
 // Offline recognizer that ships with Windows. Recognize throws once the file ends.
 const RECOGNIZE: &str = r#"
@@ -120,7 +183,12 @@ fn transcribe_wav(wav: &[u8], command: &str) -> Result<String, String> {
     let file = TempWav::new("dictation");
     fs::write(&file.0, wav).map_err(|e| e.to_string())?;
     let path = file.0.to_string_lossy();
-    let cmd = if command.trim().is_empty() {
+    let cmd = if let (true, Some((exe, model))) = (command.trim().is_empty(), voice_runner()) {
+        let threads = thread::available_parallelism().map_or(4, |n| (n.get() / 2).max(1));
+        let mut cmd = Command::new(exe);
+        cmd.arg("-m").arg(model).args(["-t", &threads.to_string(), "-np", "-f", &path]);
+        cmd
+    } else if command.trim().is_empty() {
         let mut cmd = Command::new(crate::connection::powershell());
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", RECOGNIZE]).env("PUMICE_WAV", &*path);
         cmd

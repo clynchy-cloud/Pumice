@@ -84,6 +84,8 @@
     "allow-journal-save",
     "allow-journal-load",
     "allow-transcribe",
+    "allow-voice-install",
+    "allow-voice-ready",
     "allow-speak",
     "allow-set-shortcut",
     "allow-set-mini",

@@ -77,7 +77,7 @@ export const settingHelp:Record<string,string>={
   'closeBehavior:unload_quit':'Saves your chat, frees the VRAM and closes Pumice. The model has to load again next time.',
   checkUpdates:'Looks for a new version when Pumice starts, at most once a day. Nothing installs until you click.',
   checkNow:'Looks for a new version once, right now. Nothing installs until you click.',
-  sttCommand:'The program that turns your speech into text. Leave it blank to use the one built into Windows.',
+  sttCommand:'The program that turns your speech into text. Leave it blank to use the downloaded voice model, or Windows speech recognition if you have not downloaded it.',
   ttsCommand:'The program that reads replies aloud. Leave it blank to use a Windows voice.',
   // Backups
   'path:backup':'Where backups and exported chats are saved. A folder on another drive protects you if this one fails.',

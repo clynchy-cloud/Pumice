@@ -505,6 +505,8 @@ fn main() {
             recovery::journal_load,
             speech::transcribe,
             speech::speak,
+            speech::voice_ready,
+            speech::voice_install,
             desktop::set_shortcut,
             desktop::set_mini,
             desktop::show_window,
