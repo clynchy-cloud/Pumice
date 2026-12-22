@@ -12,7 +12,7 @@ import {extractVars,interpolatePrompt} from './src/prompts.ts'
 import {activeSkillInstructions,extensionPrompts,parseSkillMarkdown} from './src/extensions.ts'
 import {buildRagUserContext,buildStaticKnowledgeSystem,MAX_RAG_TOKENS,selectChatMemories} from './src/knowledge.ts'
 import {applyAcceptedHunks,buildSandboxRunDoc,computeHunks,extractFileChanges} from './src/workspace.ts'
-import {trimToolResults,quoteDraft} from './src/protocol.ts'
+import {trimToolResults,oldToolResults,noteBatches,keepNotes,quoteDraft} from './src/protocol.ts'
 if(quoteDraft('','a\nb ')!=='> a\n> b\n\n'||quoteDraft('hi ','x')!=='hi\n\n> x\n\n')throw Error('quoteDraft')
 import {DEFAULT_PERMISSIONS,evaluatePermission,isLikelyMutatingMcpTool} from './src/tools.ts'
 import {AgentController,buildOpenAiTools,extractFallbackToolCalls,parseMcpToolName,ToolCallAccumulator} from './src/agent.ts'
@@ -258,6 +258,14 @@ assert.ok(!isLikelyMutatingMcpTool('list_items'))
 {
   const long='x'.repeat(2000),msgs=Array.from({length:6},()=>({role:'tool',content:long}))
   assert.equal(trimToolResults(msgs,10),false)
+  assert.equal(oldToolResults(msgs,10**9).length,2)
+  const six=Array.from({length:9},(_,i)=>({role:'tool',tool_call_id:'c'+i,content:long}))
+  const [first,second]=noteBatches([{role:'assistant',tool_calls:[{id:'c0',function:{name:'open_page',arguments:'{"url":"https://a.test"}'}}]},...six],oldToolResults(six,10**9),'find x')
+  assert.ok(first.batch.length===4&&second.batch.length===1&&first.transcript.includes('https://a.test'))
+  keepNotes(first.batch,first.sources,'price 5 '.repeat(100))
+  assert.equal(oldToolResults(six,10**9).length,1)
+  keepNotes(second.batch,second.sources,'n'.repeat(200000))
+  assert.equal(oldToolResults(six,10**9).length,2)
   assert.equal(trimToolResults(msgs,10**9),true)
   assert.ok(msgs[0].content.length<700&&msgs[1].content.length<700)
   assert.ok(msgs.slice(2).every(m=>m.content===long))

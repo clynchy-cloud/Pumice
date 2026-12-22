@@ -3,7 +3,7 @@ import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report,clearReport} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
-  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,replyBudget,trimToolResults,Trace,
+  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,oldToolResults,noteBatches,keepNotes,toolNotesPrompt,replyBudget,trimToolResults,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,claimsFileChange,verifiedPaths,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
@@ -183,7 +183,16 @@ export async function generate(
         if(engine.count??engine.basalt){
           try{prompt=await invoke<number>('count',{body:reqBody})+images}catch{}
         }
-        if(trimToolResults(loopMessages,prompt)){
+        const old=oldToolResults(loopMessages,prompt)
+        if(old.length){
+          agent?.onStepStatus?.('Summarising older results')
+          for(const {batch,sources,transcript} of noteBatches(loopMessages,old,request)){
+            try{keepNotes(batch,sources,await streamSummary(run,transcript,engine.model,engine.basalt,()=>{},toolNotesPrompt))}
+            catch{trimToolResults(loopMessages,prompt)}
+            if(run.stopped)break
+          }
+          if(run.stopped)break
+          agent?.onStepStatus?.(`Tool use ${stepIdx} of ${maxSteps}`)
           prompt=count+Math.ceil(JSON.stringify(loopMessages.slice(baseBody.messages.length)).length/3)
           if(engine.count??engine.basalt){
             try{prompt=await invoke<number>('count',{body:reqBody})+images}catch{}
@@ -373,9 +382,9 @@ async function measureChatTokens(chat:Chat,model:string,basalt:boolean){
   }
 }
 
-async function streamSummary(run:Run,transcript:string,model:string,basalt:boolean,onChunk:(tokens:number)=>void){
+async function streamSummary(run:Run,transcript:string,model:string,basalt:boolean,onChunk:(tokens:number)=>void,system?:string){
   const maxSummary=4096
-  const body=compactionRequest(transcript,model,maxSummary)
+  const body=compactionRequest(transcript,model,maxSummary,system)
   let promptTokens=Math.ceil((transcript.length+body.messages[0].content.length)/3.5)+40
   if(basalt){
     try{promptTokens=await invoke<number>('count',{body})}catch{}

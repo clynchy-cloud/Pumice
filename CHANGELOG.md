@@ -2,6 +2,7 @@
 
 ## 0.1.7 (unreleased)
 
+- In long tool runs, when the context is nearly full, the model now takes notes on older tool results, keeping names, numbers and links, instead of them being cut off.
 - The download sizes in the README and benchmarks are now for v0.1.6.
 
 ## 0.1.6
