@@ -15,7 +15,7 @@ import {button} from './view'
 import {ensureTree} from './tree'
 import {loadExtensions, wireLibrary} from './library'
 import {loadKnowledge, wireKnowledge} from './knowledgePanel'
-import {loadToolsState, wireTools} from './toolPanel'
+import {loadToolsState, loadNewMcpTools, wireTools} from './toolPanel'
 import {wireDraft, newTemporaryChat, openChat} from './composer'
 import {wireSidebar} from './sidebar'
 import {openDrawer, closePreview} from './dialogs'
@@ -53,6 +53,7 @@ async function start(){
   configureNotifications(()=>({notifications:state.notifications,sound:state.sound}))
   for(const chat of state.chats){chat.files??=[];chat.turns??=[];chat.draft??="";if(!chat._lazy)ensureTree(chat)}
   await Promise.all([loadExtensions(),loadKnowledge(),loadToolsState()])
+  void loadNewMcpTools()
   document.body.classList.toggle('collapsed',state.collapsed)
   draft.value=state.chats.find(c=>c.id===state.active)?.draft??''
   wireDraft()

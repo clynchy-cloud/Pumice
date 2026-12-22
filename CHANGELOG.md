@@ -3,6 +3,9 @@
 ## 0.1.6 (unreleased)
 
 - The download sizes in the README and benchmarks are now for v0.1.5.
+- Turning on an MCP server now loads its tools, turns the agent on and allows 16 tool uses. You no longer need to press **Discover tools** first, and a server with no tools loaded says so.
+- With **Full access**, Pumice also loads the tools of enabled servers at startup.
+- "Agent steps" is now called **Max tool uses**.
 
 ## 0.1.5
 

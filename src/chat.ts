@@ -132,7 +132,7 @@ export function controls(){
   const agentBtn=get<HTMLButtonElement>('agentToggle')
   agentBtn.classList.toggle('on',state.agentEnabled)
   agentBtn.setAttribute('aria-pressed',String(state.agentEnabled))
-  agentBtn.textContent=state.agentEnabled?`Agent on · ${state.agentMaxSteps}`:'Agent off'
+  agentBtn.textContent=state.agentEnabled?`Agent on · max ${state.agentMaxSteps}`:'Agent off'
   agentBtn.disabled=generating
   updateKbPill()
 }

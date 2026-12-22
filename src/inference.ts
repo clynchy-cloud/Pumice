@@ -164,7 +164,7 @@ export async function generate(
     for(let stepIdx=1;stepIdx<=rounds;stepIdx++){
       if(controller && !(await controller.waitIfPaused()))break
       if(run.stopped)break
-      if(agent)agent.onStepStatus?.(stepIdx===rounds?'Finishing':`Step ${stepIdx-(recovering?1:0)}/${maxSteps}`)
+      if(agent)agent.onStepStatus?.(stepIdx===rounds?'Finishing':`Tool use ${stepIdx-(recovering?1:0)} of ${maxSteps}`)
       const before=turn.text
       const offeredTools=recovering?fileTools:agent?.tools??[]
       const callAcc=new ToolCallAccumulator()
@@ -278,7 +278,7 @@ export async function generate(
         break
       }
       if(stepIdx===rounds){
-        turn.notice=`Max agent steps (${maxSteps}) reached.`
+        turn.notice=`Reached the max of ${maxSteps} tool uses.`
         break
       }
 

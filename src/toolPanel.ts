@@ -23,6 +23,38 @@ function saveMcpCache(){
   const entries=[...mcpDiscovered].map(([id,tools])=>[id,mcpSignature(ui.mcpConfig.servers.find(s=>s.id===id)),tools])
   try{localStorage.setItem(MCP_CACHE,JSON.stringify(entries))}catch{}
 }
+async function discoverTools(srv:McpServerConfig){
+  const res=await invoke<{tools?:McpToolInfo[]}>('mcp_list_tools',{serverId:srv.id,approved:true})
+  const list=Array.isArray(res?.tools)?res.tools:[]
+  mcpDiscovered.set(srv.id,list)
+  saveMcpCache()
+  renderMcpList()
+  return list.length
+}
+const confirmStart=async(srv:McpServerConfig)=>ui.toolPermissions.approvalMode==='full'||confirmToolApproval({title:'Start MCP server',scope:srv.command,args:srv.args,destructive:true})
+
+// Turning a server on is enough: load its tools, switch the agent on and give it room to use them.
+async function useServer(srv:McpServerConfig){
+  try{
+    if(!await confirmStart(srv))return
+    const count=await discoverTools(srv)
+    state.agentEnabled=true
+    state.agentMaxSteps=16
+    get<HTMLInputElement>('agentMaxSteps').value='16'
+    controls();save()
+    toast('Tools ready',`${srv.name}: ${count} tool(s). Agent is on.`,'ok')
+  }catch(e){report(e)}
+}
+
+// Servers added outside this window have no tool list yet. Full access is the only mode that starts them unasked.
+export async function loadNewMcpTools(){
+  if(ui.toolPermissions.approvalMode!=='full')return
+  for(const srv of ui.mcpConfig.servers){
+    if(!srv.enabled||mcpDiscovered.has(srv.id))continue
+    try{await discoverTools(srv)}catch(e){report(e)}
+  }
+}
+
 export async function loadToolsState(){
   try{
     const p=await invoke<ToolPermissions>('tool_permissions_get')
@@ -198,7 +230,7 @@ export function renderWorkflowsList(){
       const res=await openFormModal('Edit workflow','Save',[
         {key:'name',label:'Workflow name',help:settingHelp['wf:name'],value:wf.name},
         {key:'description',label:'Description',help:settingHelp['wf:description'],value:wf.description},
-        {key:'maxSteps',label:'Max steps (1–16)',help:settingHelp['wf:maxSteps'],value:String(wf.maxSteps)},
+        {key:'maxSteps',label:'Max tool uses (1–16)',help:settingHelp['wf:maxSteps'],value:String(wf.maxSteps)},
         {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],value:wf.tools.join(', ')},
         {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],value:wf.prompt,multiline:true}
       ])
@@ -231,7 +263,7 @@ export function renderWorkflowsList(){
       const p=document.createElement('p');p.textContent=wf.description;card.append(p)
     }
     const meta=document.createElement('div');meta.className='wf-meta'
-    meta.textContent=`max ${wf.maxSteps} steps · ${wf.tools.length?wf.tools.join(', '):'all enabled tools'}`
+    meta.textContent=`max ${wf.maxSteps} tool uses · ${wf.tools.length?wf.tools.join(', '):'all enabled tools'}`
     card.append(meta)
     host.append(card)
   }
@@ -409,8 +441,10 @@ export function renderMcpList(){
     en.onchange=async()=>{
       const servers=ui.mcpConfig.servers.map(s=>s===srv?{...s,enabled:en.checked}:s)
       try{ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:{servers}})}
-      catch(e){report(e)}
+      catch(e){report(e);renderMcpList();return}
       renderMcpList()
+      const saved=ui.mcpConfig.servers.find(s=>s.id===srv.id)
+      if(saved?.enabled)await useServer(saved)
     }
     top.append(name,en)
     const cmd=document.createElement('div');cmd.className='mcp-cmd'
@@ -419,13 +453,9 @@ export function renderMcpList(){
     acts.append(
       button('Discover tools',async()=>{
         try{
-          if(ui.toolPermissions.approvalMode!=='full'&&!await confirmToolApproval({title:'Start MCP server',scope:srv.command,args:srv.args,destructive:true}))return
-          const res=await invoke<{tools?:McpToolInfo[]}>('mcp_list_tools',{serverId:srv.id,approved:true})
-          const list=Array.isArray(res?.tools)?res.tools:[]
-          mcpDiscovered.set(srv.id,list)
-          saveMcpCache()
-          renderMcpList()
-          toast('MCP connected',`${srv.name}: ${list.length} tool(s)`,'ok')
+          if(!await confirmStart(srv))return
+          const count=await discoverTools(srv)
+          toast('MCP connected',`${srv.name}: ${count} tool(s)`,'ok')
         }catch(e){report(e)}
       }),
       button('Remove',async()=>{
@@ -442,6 +472,11 @@ export function renderMcpList(){
     explain(acts.children[1] as HTMLElement,'mcp:remove')
     card.append(top,cmd,acts)
     const tools=mcpDiscovered.get(srv.id)
+    if(srv.enabled&&!tools){
+      const note=document.createElement('small');note.className='hint'
+      note.textContent='Tools not loaded, so the AI can’t use them yet. Press Discover tools.'
+      card.append(note)
+    }
     if(tools?.length){
       const tbox=document.createElement('div');tbox.className='mcp-tools'
       for(const t of tools){
@@ -535,7 +570,7 @@ export function wireTools(){
     const res=await openFormModal('New agent workflow','Save',[
       {key:'name',label:'Workflow name',help:settingHelp['wf:name'],placeholder:'e.g. Inspect & Fix'},
       {key:'description',label:'Description',help:settingHelp['wf:description'],placeholder:'Multi-step workflow summary'},
-      {key:'maxSteps',label:'Max steps (1–16)',help:settingHelp['wf:maxSteps'],value:String(state.agentMaxSteps)},
+      {key:'maxSteps',label:'Max tool uses (1–16)',help:settingHelp['wf:maxSteps'],value:String(state.agentMaxSteps)},
       {key:'tools',label:'Allowed tools (comma-separated, blank = all enabled)',help:settingHelp['wf:tools'],placeholder:'fs_list, fs_read, fs_search'},
       {key:'prompt',label:'Prompt template ({{var}} supported)',help:settingHelp['wf:prompt'],multiline:true,placeholder:'Inspect {{target}} and summarize issues.'}
     ])
@@ -576,6 +611,8 @@ export function wireTools(){
       ui.mcpConfig=await invoke<McpConfig>('mcp_config_save',{config:ui.mcpConfig})
       renderMcpList()
       toast('MCP server saved',res.name.trim(),'ok')
+      const saved=ui.mcpConfig.servers.at(-1)
+      if(saved)await useServer(saved)
     }catch(e){report(e)}
   }
 }

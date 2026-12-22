@@ -531,7 +531,7 @@
   </div>
   <div id="toolsPermsPane" class="kb-pane">
     <div class="kb-row">
-      <label class="kb-inline">Max agent steps<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
+      <label class="kb-inline">Max tool uses<input id="agentMaxSteps" type="number" min="1" max="16" step="1"></label>
     </div>
     <small class="hint">Destructive actions and MCP calls ask first unless the approval mode is Full access. Locked mode allows only MCP reads marked read-only by the server.</small>
     <label class="perm-top read-lock"><strong>Read-only lock</strong><input id="readOnlyLock" type="checkbox"></label>
@@ -549,7 +549,7 @@
     <div class="kb-row">
       <button id="wfAdd"><span data-icon="plus"></span>New agent workflow</button>
     </div>
-    <small class="hint">Saved in data\tools\workflows.json. Supports {{variables}} and custom max steps.</small>
+    <small class="hint">Saved in data\tools\workflows.json. Supports {{variables}} and a custom max for tool uses.</small>
     <div id="wfList"></div>
   </div>
   <div id="toolsRunPane" class="kb-pane" hidden>
