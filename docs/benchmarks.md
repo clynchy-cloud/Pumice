@@ -86,14 +86,14 @@ The tour was recorded from the running app. Every answer, speed and VRAM reading
 
 ## Package sizes
 
-Decimal MB, for v0.1.6. They exclude the WebView2 runtime, engines and models. Chats, indexes and browser cache grow separately.
+Decimal MB, for v0.1.7. They exclude the WebView2 runtime, engines and models. Chats, indexes and browser cache grow separately.
 
 | File | Size |
 | --- | ---: |
-| Installer | 4.13 MB |
-| Portable ZIP | 3.81 MB |
-| Extracted portable folder | 8.46 MB |
-| `pumice.exe` alone | 7.79 MB |
+| Installer | 4.14 MB |
+| Portable ZIP | 3.82 MB |
+| Extracted portable folder | 8.50 MB |
+| `pumice.exe` alone | 7.81 MB |
 
 ## Idle memory
 
