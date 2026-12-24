@@ -1001,6 +1001,10 @@ fn details(file: &str, status: &mut Value) {
         let reply = transport::status().unwrap_or_default();
         adapters::status_fields(kind, status, &reply);
         engine_hardware(status, &reply);
+        status["caps"]["efforts"] = adapters::efforts(
+            &transport::models().unwrap_or_default(),
+            status["id"].as_str().unwrap_or(""),
+        );
     }
     note_missing(status);
 }

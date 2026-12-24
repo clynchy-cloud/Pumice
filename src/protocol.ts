@@ -153,6 +153,16 @@ export function contextLimit(reason:unknown){
   const match=message.match(/at most\s+([\d,]+)\s+here/i)
   return match?Number(match[1].replaceAll(',','')):0
 }
+// Earlier tool calls go back with their results, or the model only sees its own claims about them.
+// One reply's results share about a tenth of the context, so old work cannot crowd out the chat.
+function toolHistory(steps:ToolStep[]){
+  const room=Math.max(200,Math.min(2000,Math.floor(limit*.35/steps.length)))
+  const clip=(text:string)=>text.length>room?text.slice(0,room)+'\n[Shortened. Run the tool again if you need it.]':text
+  return [
+    {role:'assistant',content:null,tool_calls:steps.map(s=>({id:s.id,type:'function',function:{name:s.name,arguments:JSON.stringify(s.args,(_,v)=>typeof v==='string'&&v.length>room?v.slice(0,room)+'…':v)}}))},
+    ...steps.map(s=>({role:'tool',tool_call_id:s.id,content:clip(s.status==='ok'?s.output??'{"ok":true}':JSON.stringify({error:s.error||s.status}))}))
+  ]
+}
 export function makeRequest(
   chat:Chat,model:string,basalt:boolean,effort:string,sampling:Sampling,extraSystem?:string
 ){
@@ -167,6 +177,7 @@ export function makeRequest(
   }
   for(const turn of chat.turns){
     if(turn.role==='assistant'){
+      if(turn.steps?.length)messages.push(...toolHistory(turn.steps))
       const content=turn.text||(turn.steered?'(Response interrupted by user steering.)':'')
       if(content)messages.push({role:'assistant',content,...(turn.thought?{reasoning_content:turn.thought}:{})})
       continue
@@ -193,6 +204,7 @@ export function estimateTurns(turns:Turn[]){
   let chars=0,images=0
   for(const turn of turns){
     chars+=turn.text.length+(turn.thought?.length??0)+(turn.ragContext?.length??0)
+    for(const s of turn.steps??[])chars+=Math.min(2000,JSON.stringify(s.args).length)+Math.min(2000,(s.output??s.error??'').length)
     for(const file of turn.files??[]){
       if(file.image)images++
       else chars+=file.name.length+file.data.length+10
@@ -233,6 +245,7 @@ export function compactionTranscript(turns:Turn[],priorSummary?:string){
       if(file.image)lines.push(`[Image attachment: ${file.name}]`)
       else lines.push(`File: ${file.name}\n${file.data}`)
     }
+    for(const s of turn.steps??[])lines.push(`[Tool ${s.name} ${JSON.stringify(s.args).slice(0,300)}: ${s.status}] ${(s.output??s.error??'').slice(0,600)}`)
     if(turn.text)lines.push(turn.text)
     if(turn.notice)lines.push(`[Notice: ${turn.notice}]`)
     parts.push(lines.join('\n'))

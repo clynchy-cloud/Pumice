@@ -2,7 +2,7 @@ import {invoke} from './ipc'
 import {type ApprovalMode, type ToolPermissions, DEFAULT_PERMISSIONS, type McpConfig, type McpServerConfig, mcpBlocked, isDestructiveTool, evaluatePermission, isLikelyMutatingMcpTool, TOOL_CATALOG, type PermissionMode, type McpToolInfo} from './tools'
 import {ui, get, toolApprovalModal, state, mcpDiscovered, draft, toolsDrawer, save} from './state'
 import {type AgentWorkflow} from './protocol'
-import {type ToolCallSpec, parseMcpToolName, buildOpenAiTools} from './agent'
+import {wholePcTools,type ToolCallSpec, parseMcpToolName, buildOpenAiTools} from './agent'
 import {refreshAfterTool} from './editor'
 import {type AgentOptions, busy} from './inference'
 import {button} from './view'
@@ -114,14 +114,14 @@ export async function executeBuiltInTool(toolKey:string,args:Record<string,unkno
   if(decision==='blocked'){
     throw Error(`Tool '${toolKey}' is disabled. Enable it in Tools & MCP → Permissions.`)
   }
-  const workspaceRoot=state.workspaceDir
+  const workspaceRoot=ui.wholePc?'*':state.workspaceDir
   if((toolKey==='edit_file'||toolKey==='run_command')&&!workspaceRoot)throw Error('Select a workspace directory first.')
   let approved=false
   if(decision==='approve'){
     const scope=toolKey==='run_command'
-      ?`Starts in ${workspaceRoot}. This command can access files outside the workspace and the internet with your permissions.`
+      ?`Starts in ${ui.wholePc?'your user folder':workspaceRoot}. This command can access files outside the workspace and the internet with your permissions.`
       :toolKey.startsWith('fs_')||toolKey==='edit_file'
-      ?`Workspace: ${state.workspaceDir||'(none selected)'}`
+      ?ui.wholePc?'Whole PC: any drive on this computer.':`Workspace: ${state.workspaceDir||'(none selected)'}`
       :toolKey==='python_exec'
         ?'Python runs with your user permissions. It can access your files and network.'
         :'Public web (10s timeout, 256 KiB cap)'
@@ -187,7 +187,7 @@ export function buildAgentOptions():AgentOptions|undefined{
   if(!tools.length)return undefined
   return {
     maxSteps:wf?.maxSteps??state.agentMaxSteps,
-    tools,
+    tools:ui.wholePc?wholePcTools(tools):tools,
     onStepStatus(text){get('saved').textContent=text},
     runTool:runAgentToolCall
   }

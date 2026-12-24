@@ -3,7 +3,7 @@ import {notify} from './notify'
 import {explainText} from './help'
 
 import {limit,modelLabel,setContext} from './protocol'
-type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,ramTotal?:number|null,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
+type Status = { busy?:boolean,pid?:number|null,mtp?:number,context?:number,vramTotal?:number,ramTotal?:number|null,vramSource?:string|null,kvCapacity?:number|null,missing?:string[],caps?:{basalt:boolean,count:boolean,vision?:boolean,reasoning:boolean,unload:boolean,topK:boolean,efforts?:string[]|null}, attached?:boolean, file:string|null, id:string|null, vram:number|null, ram:number|null }
 const launch=document.querySelector<HTMLButtonElement>('#launch')!
 const unload=document.querySelector<HTMLButtonElement>('#unload')!
 const phase=document.querySelector<HTMLElement>('#phase')!
@@ -38,6 +38,17 @@ export function lockEngine(value:boolean){
   display()
 }
 
+function offerEfforts(listed?:string[]|null){
+  const menu=document.querySelector<HTMLSelectElement>('#effort')!
+  for(const option of menu.options){
+    const level=option.text.toLowerCase()
+    option.hidden=option.disabled=!!listed?.length&&level!=='off'&&!listed.includes(level)&&!(level==='xhigh'&&listed.includes('max'))
+  }
+  if(menu.selectedOptions[0]?.disabled){
+    menu.value='High'
+    menu.dispatchEvent(new Event('change'))
+  }
+}
 function display(){
   launch.textContent=active.file?'Switch':'Load'
   launch.hidden=!selection || !!changing || active.file===selection
@@ -45,6 +56,7 @@ function display(){
   unload.hidden=!active.file||active.caps?.unload===false
   document.getElementById('topK')!.parentElement!.hidden=active.caps?.topK===false
   document.getElementById('effort')!.parentElement!.hidden=active.caps?.reasoning===false
+  offerEfforts(active.caps?.efforts)
   unload.disabled=locked || !!changing || !!active.busy
   document.dispatchEvent(new Event('enginechange'))
   phase.textContent=changing || (active.busy?'Switching…':active.id?(active.attached?'Attached':'Ready'):active.file?'Loading…':'No model loaded')

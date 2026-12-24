@@ -313,3 +313,4 @@ nav .chatmenu button{margin:0}
 #kvNotice button:hover{color:var(--accent)}
 #kvNotice button:disabled{opacity:.45}
 #kvNotice>div:last-child{display:flex;flex-wrap:wrap}
+.thought .timeline{max-height:50vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}

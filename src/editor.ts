@@ -81,10 +81,17 @@ export async function openWorkspaceDir(dirPath:string){
 }
 
 export async function refreshAfterTool(root:string,key:string,result:unknown){
+  const whole=root==='*'
+  if(whole)root=state.workspaceDir
   if(!root||root!==state.workspaceDir)return
   const path=ui.wsOpenPath
   const target=result as {path?:string,deleted?:string}|null
-  const changed=target?.path??target?.deleted
+  let changed=target?.path??target?.deleted
+  // Whole PC results are full paths, and the open file is named from the workspace folder.
+  if(whole&&changed){
+    const folder=root.replace(/^\\\\\?\\/,'').replace(/\\/g,'/').replace(/\/*$/,'/')
+    if(changed.toLowerCase().startsWith(folder.toLowerCase()))changed=changed.slice(folder.length)
+  }
   await openWorkspaceDir(root)
   if(!path||state.workspaceDir!==root||ui.wsOpenPath!==path)return
   if(key!=='run_command'&&changed?.toLowerCase()!==path.toLowerCase())return
@@ -292,9 +299,14 @@ export function renderWsDiffs(){
 }
 
 export async function refreshWsSnapshots(){
-  if(!state.workspaceDir)return
-  try{ui.wsSnapshots=await invoke<SnapshotMeta[]>('ws_snapshots',{root:state.workspaceDir})}
-  catch{ui.wsSnapshots=[]}
+  const roots=[state.workspaceDir,ui.wholePc?'*':''].filter(Boolean)
+  if(!roots.length)return
+  const lists=await Promise.all(roots.map(async root=>{
+    // Whole PC backups are filed by drive and carry it in their path.
+    try{return (await invoke<SnapshotMeta[]>('ws_snapshots',{root})).map(s=>({...s,root:root==='*'?s.path.slice(0,3):root}))}
+    catch{return []}
+  }))
+  ui.wsSnapshots=lists.flat()
   const host=get('wsSnapList')
   host.replaceChildren()
   if(!ui.wsSnapshots.length){
@@ -309,8 +321,8 @@ export async function refreshWsSnapshots(){
     info.append(strong,sm)
     const rb=button('Rollback',async()=>{
       try{
-        const res=await invoke<{path:string,restored:boolean,content?:string}>('ws_rollback',{approved:true,root:state.workspaceDir,id:s.id})
-        if(res.restored && ui.wsOpenPath===res.path && res.content!==undefined){
+        const res=await invoke<{path:string,restored:boolean,content?:string}>('ws_rollback',{approved:true,root:s.root,id:s.id})
+        if(res.restored && s.root===state.workspaceDir && ui.wsOpenPath===res.path && res.content!==undefined){
           get<HTMLTextAreaElement>('wsEditor').value=res.content
           ui.wsDirty=false;updateWsHighlight()
         }
@@ -418,6 +430,13 @@ export function wireEditor(){
     if(!chat)return
     chat.contextFiles=[]
     updateWsContextBadge();updateKbPill();saveIfPersistent(chat);renderWsTree()
+  }
+  const whole=get<HTMLButtonElement>('wsWholePc')
+  whole.onclick=()=>{
+    ui.wholePc=!ui.wholePc
+    whole.setAttribute('aria-pressed',String(ui.wholePc))
+    void refreshWsSnapshots()
+    if(ui.wholePc)toast('Whole PC is on','The AI can reach every drive. With Full access it can change files without asking.','warn')
   }
   get('wsRefresh').onclick=()=>{if(state.workspaceDir)void openWorkspaceDir(state.workspaceDir)}
   get('wsTabEditor').onclick=()=>setWsTab('editor')

@@ -64,6 +64,9 @@ pub fn status() -> Option<Value> {
         .ok()?;
     Some(v)
 }
+pub fn models() -> Option<Value> {
+    client(1).ok()?.get(format!("{}/v1/models", base())).send().ok()?.json().ok()
+}
 pub fn identify() -> Option<(String, String, bool)> {
     let c = client(3).ok()?;
     let fetch = |path: &str| {

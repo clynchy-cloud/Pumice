@@ -273,6 +273,20 @@ pub fn list_snapshots_in(data_dir: &Path, raw_root: &str) -> Result<Vec<Value>, 
     Ok(list)
 }
 
+// Whole PC edits are filed under their drive, so gather every drive and name it in the path.
+fn drive_snapshots(data_dir: &Path) -> Vec<Value> {
+    let mut all = Vec::new();
+    for drive in ('A'..='Z').map(|letter| format!("{letter}:/")) {
+        for mut snap in list_snapshots_in(data_dir, &drive).unwrap_or_default() {
+            snap["path"] = json!(format!("{drive}{}", snap["path"].as_str().unwrap_or("")));
+            all.push(snap);
+        }
+    }
+    all.sort_by(|a, b| b["at"].as_str().cmp(&a["at"].as_str()));
+    all.truncate(40);
+    all
+}
+
 pub fn rollback_in(data_dir: &Path, raw_root: &str, snap_id: &str) -> Result<Value, String> {
     if !snap_id
         .chars()
@@ -405,6 +419,9 @@ pub async fn ws_write(
 pub async fn ws_snapshots(root: String) -> Result<Vec<Value>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _g = WS_LOCK.lock().map_err(|e| e.to_string())?;
+        if root == "*" {
+            return Ok(drive_snapshots(data()));
+        }
         list_snapshots_in(data(), &root)
     })
     .await

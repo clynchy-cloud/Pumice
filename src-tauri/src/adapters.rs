@@ -344,9 +344,17 @@ fn replace(kind: Kind, file: Option<String>) -> Result<(), String> {
         "context":context.or(settings()["context"].as_u64()).unwrap_or(4096)});
     if matches!(kind, Basalt | Strata) {
         status_fields(kind, &mut selected, &api("/v1/status", None).unwrap_or_default());
+        selected["caps"]["efforts"] = efforts(&api("/v1/models", None).unwrap_or_default(), &id);
     }
     *active()? = Some(selected);
     Ok(())
+}
+// The effort levels the engine lists for this model, so the menu can leave out the rest.
+pub fn efforts(models: &Value, id: &str) -> Value {
+    models["data"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["id"] == id))
+        .map_or(Value::Null, |row| row["reasoning"]["supported_efforts"].clone())
 }
 pub fn status_fields(kind: Kind, s: &mut Value, v: &Value) {
     let ctx = v["context"]["max_positions"]
@@ -409,6 +417,12 @@ pub fn running() -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn efforts_come_from_the_loaded_models_row() {
+        let models = serde_json::json!({"data":[{"id":"a","reasoning":{"supported_efforts":["low"]}}]});
+        assert_eq!(super::efforts(&models, "a"), serde_json::json!(["low"]));
+        assert!(super::efforts(&models, "b").is_null());
+    }
     use super::*;
     #[test]
     fn optional_sampling_by_backend() {

@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.1.7 (unreleased)
+## 0.1.7
 
-- In long tool runs, when the context is nearly full, the model now takes notes on older tool results, keeping names, numbers and links, instead of them being cut off.
-- The download sizes in the README and benchmarks are now for v0.1.6.
+- **Between messages:** when you send a follow-up, the model can now see what its tools did earlier in the chat (shortened), not just what it said.
+- The effort menu only offers the levels your engine lists for the model. For example, Medium is left out for Qwen4.
+- Tool calls now sit inside the **Thought** box and fold away with it. The box's title shows how many ran and whether any failed.
+- A **Whole PC** button in the workspace panel lets the AI's file tools reach every drive, and tells it to check the PC itself instead of asking you. Your tool permissions still apply, and it is off again after a restart.
+- **Within one long reply:** if the context fills up while it is still using tools, it now takes notes on the older results, keeping names, numbers and links, instead of cutting them off.
+- The download sizes in the README and benchmarks are now for v0.1.7.
 
 ## 0.1.6
 

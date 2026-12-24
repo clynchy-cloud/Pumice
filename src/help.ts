@@ -96,6 +96,7 @@ export const settingHelp:Record<string,string>={
   effort:'How long the AI thinks before it answers. Off replies straight away. Low thinks briefly, Medium a bit longer, High longer still and XHigh as long as it needs. Longer thinking helps with hard problems but takes more time and tokens. Some engines and models treat every level the same.',
   chooseWorkspace:'Choose the folder that file tools can access. Pumice remembers it. Existing tool permissions still apply.',
   wsOpenDir:'Choose a folder, or open the path you typed. Press Enter to open a typed path.',
+  wsWholePc:'Let the AI’s file tools reach every drive, not just this folder, and check this PC itself. Your tool permissions still apply. Off again when you restart Pumice.',
   approvalsBtn:'Choose when Pumice asks before using tools. Applies to all chats and manual tool runs.',
   approvalSettings:'Choose which tools can run, set server permissions or turn on the read-only lock.',
   agentToggle:'Turn Agent on before asking for file edits or tool use. Choosing a workspace or an approval mode alone does not enable tools. Look for a tool card to confirm each action.',

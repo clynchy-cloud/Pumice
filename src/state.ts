@@ -58,6 +58,8 @@ export const ui={
   projects: [] as KnowledgeProject[],
   selectedKbId: '',
   wsEntries: [] as TreeEntry[],
+  // Not saved: Whole PC is off again at every launch.
+  wholePc: false,
   wsOpenPath: '',
   wsDirty: false,
   wsPendingChanges: [] as PendingChange[],

@@ -481,6 +481,48 @@ pub fn mcp_call_tool_in(
 }
 
 // --- Scoped Local Filesystem Tools ---
+// "Whole PC" sends this as the folder. A full path then becomes its drive plus the rest, so the usual guards still apply.
+const WHOLE_PC: &str = "*";
+
+fn split_drive(path: &str) -> Result<(String, String), String> {
+    let full = path.trim().trim_matches('"').replace('\\', "/");
+    let bytes = full.as_bytes();
+    let drive = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+        && bytes.get(2).is_none_or(|&b| b == b'/');
+    if !drive {
+        return Err("Use a full path with a drive letter, like D:/folder/file.txt.".into());
+    }
+    Ok((format!("{}:\\", &full[..1]), full[2..].trim_matches('/').to_owned()))
+}
+
+// Results name files inside the drive; put the drive back so the model can reuse them.
+fn with_drive(drive: &str, mut result: Value) -> Value {
+    let add = |v: &mut Value| {
+        if let Some(s) = v.as_str() {
+            *v = json!(format!("{}{s}", drive.replace('\\', "/")));
+        }
+    };
+    for key in ["path", "deleted"] {
+        if let Some(v) = result.get_mut(key) { add(v); }
+    }
+    if let Some(hits) = result.get_mut("hits").and_then(Value::as_array_mut) {
+        for hit in hits {
+            if let Some(v) = hit.get_mut("path") { add(v); }
+        }
+    }
+    result
+}
+
+fn drives(base: &Path, approved: bool) -> Result<Value, String> {
+    check_permission(base, "fs_list", approved)?;
+    let entries: Vec<Value> = ('A'..='Z')
+        .map(|letter| format!("{letter}:"))
+        .filter(|drive| Path::new(&format!("{drive}\\")).is_dir())
+        .map(|drive| json!({"name": drive, "dir": true, "size": 0}))
+        .collect();
+    Ok(json!({"path": "", "entries": entries}))
+}
+
 fn canonical_root(raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim().trim_matches('"');
     if trimmed.is_empty() {
@@ -1061,15 +1103,25 @@ fn edit_file_in(base: &Path, root: &str, args: Value, approved: bool) -> Result<
 
 #[tauri::command]
 pub async fn edit_file(workspace_root: String, args: Value, approved: bool) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || edit_file_in(data(), &workspace_root, args, approved))
-        .await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        if workspace_root != WHOLE_PC {
+            return edit_file_in(data(), &workspace_root, args, approved);
+        }
+        let (drive, rel) = split_drive(args["path"].as_str().unwrap_or(""))?;
+        let mut args = args;
+        args["path"] = json!(rel);
+        edit_file_in(data(), &drive, args, approved).map(|r| with_drive(&drive, r))
+    })
+    .await.map_err(|e| e.to_string())?
 }
 
 const COMMAND_CAP: usize = 4 * 1024 * 1024;
 
 fn run_command_in(base: &Path, root: &str, args: Value, approved: bool, cancel: &AtomicBool) -> Result<Value, String> {
     check_permission(base, "run_command", approved)?;
-    let root = canonical_root(root)?;
+    // Whole PC commands start in the user's own folder.
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let root = canonical_root(if root == WHOLE_PC { &home } else { root })?;
     let command = args["command"].as_str().ok_or("Expected command string")?;
     let argv = args["args"].as_array().ok_or("Expected args array")?.iter()
         .map(|v| v.as_str().ok_or("Expected string arguments")).collect::<Result<Vec<_>, _>>()?;
@@ -1126,7 +1178,22 @@ pub async fn tool_execute(
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let data = data();
-        let root = workspace_root.unwrap_or_default();
+        let mut root = workspace_root.unwrap_or_default();
+        let mut args = args;
+        let mut drive = None;
+        if root == WHOLE_PC && tool.starts_with("fs_") {
+            let path = args["path"].as_str().unwrap_or("").to_owned();
+            if path.trim().is_empty() {
+                return match tool.as_str() {
+                    "fs_list" => drives(data, approved),
+                    _ => Err("Give a full path, like D:/folder.".into()),
+                };
+            }
+            let (letter, rel) = split_drive(&path)?;
+            args["path"] = json!(rel);
+            root = letter.clone();
+            drive = Some(letter);
+        }
         let flag = register_run(run_id.as_deref());
         let res = match tool.as_str() {
             "fs_list" => fs_list_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
@@ -1148,7 +1215,10 @@ pub async fn tool_execute(
             _ => Err(format!("Unknown built-in tool: {tool}")),
         };
         clear_run(run_id.as_deref());
-        res
+        match drive {
+            Some(drive) => res.map(|r| with_drive(&drive, r)),
+            None => res,
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1181,6 +1251,17 @@ pub async fn workflows_save(data: Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn whole_pc_paths_split_into_drive_and_rest() {
+        let split = |p| super::split_drive(p).unwrap();
+        assert_eq!(split("D:\\games\\a.txt"), ("D:\\".into(), "games/a.txt".into()));
+        assert_eq!(split("c:/"), ("c:\\".into(), String::new()));
+        for bad in ["notes.txt", "C:notes.txt", "\\\\server\\share", "/etc"] {
+            assert!(super::split_drive(bad).is_err(), "{bad}");
+        }
+        let out = super::with_drive("D:\\", serde_json::json!({"path":"a","hits":[{"path":"b"}]}));
+        assert_eq!(out, serde_json::json!({"path":"D:/a","hits":[{"path":"D:/b"}]}));
+    }
     use super::*;
 
     fn edit_fixture(name: &str, text: &str) -> PathBuf {

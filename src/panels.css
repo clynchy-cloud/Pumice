@@ -328,6 +328,7 @@ main.temp-chat .composer{border-style:dashed;border-color:rgb(from var(--accent)
 .ws-dirbar{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);flex:none}
 .ws-dirbar input{flex:1;background:var(--page);border:1px solid var(--edge);border-radius:7px;padding:6px 9px;font:12px Consolas,monospace}
 .ws-dirbar button{padding:5px 10px;font-size:12px;background:var(--surface);border:1px solid var(--edge)}
+.ws-dirbar button[aria-pressed=true]{color:var(--accent);background:rgb(from var(--accent) r g b/.1);border-color:rgb(from var(--accent) r g b/.5)}
 .ws-tabs{display:flex;gap:4px;padding:6px 12px;border-bottom:1px solid var(--line);flex:none}
 .ws-tabs button{padding:5px 10px;font-size:12px;border:1px solid transparent;color:var(--muted)}
 .ws-tabs button.active{color:var(--accent);background:rgb(from var(--accent) r g b/.1);border-color:rgb(from var(--accent) r g b/.35)}

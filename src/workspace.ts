@@ -1,7 +1,7 @@
 import {buildPreviewDoc as wrapSandboxed} from './protocol.ts'
 
 export type TreeEntry={name:string,path:string,dir:boolean,children?:TreeEntry[]}
-export type SnapshotMeta={id:string,at:string,path:string,reason:string,existed:boolean}
+export type SnapshotMeta={id:string,at:string,path:string,reason:string,existed:boolean,root?:string}
 export type DiffLine={type:'ctx'|'add'|'del',text:string}
 export type DiffHunk={
   id:number

@@ -206,6 +206,10 @@ export function turnView(
   const thoughtText=document.createElement('div')
   thought.append(copy(()=>turn.thought??''),thoughtText)
   clip.append(thought)
+  // Tool calls fold away with the thinking.
+  const timeline=document.createElement('div')
+  timeline.className='timeline'
+  clip.append(timeline)
   fold.append(clip)
   trace.append(toggle,peek,fold)
   function expand(){
@@ -217,14 +221,12 @@ export function turnView(
   expand()
   const body=document.createElement('div')
   body.className='body'
-  const timeline=document.createElement('div')
-  timeline.className='timeline'
   const sources=document.createElement('div')
   sources.className='citations'
   const note=document.createElement('small')
   const actions=document.createElement('div')
   actions.className='actions'
-  node.append(head,attachments,trace,timeline,body,sources,note,actions)
+  node.append(head,attachments,trace,body,sources,note,actions)
   if(swipe && swipe.total>1){
     let downX=0,downY=0,tracking=false
     node.addEventListener('pointerdown',e=>{
@@ -247,13 +249,25 @@ export function turnView(
       turn.speed?turn.speed.toFixed(1)+' tok/s':'',
       turn.ttft!==undefined?'TTFT '+(turn.ttft/1000).toFixed(2)+'s':''
     ].filter(Boolean).join(' · ')
-    trace.hidden=!turn.thought
+    const calls=turn.steps?.length??0
+    const failed=turn.steps?.filter(s=>s.status!=='ok'&&s.status!=='running').length??0
+    const used=calls?calls+(calls>1?' tools':' tool')+(failed?', '+failed+' failed':''):''
+    trace.hidden=!turn.thought&&!calls
+    thought.hidden=peek.hidden=!turn.thought
+    // The button to pick a folder sits on the failed call, so show it.
+    if(turn.steps?.some(s=>s.error?.includes('Select a workspace directory first.'))&&!opened.has(turn)){opened.add(turn);expand()}
+    if(!turn.thought&&calls){
+      trace.classList.remove('streaming')
+      label.textContent='Used '+used
+      badge.textContent=''
+    }
+    badge.hidden=!turn.thought
     if(turn.thought){
       const tokens=turn.thoughtTokens??('~'+Math.ceil(turn.thought.length/3.5))
       const seconds=((turn.thinkingMs??0)/1000).toFixed(1)
       const thinking=live&&!turn.text
       trace.classList.toggle('streaming',thinking)
-      label.textContent=(thinking?'Thinking… ':'Thought for ')+seconds+'s'
+      label.textContent=(thinking?'Thinking… ':'Thought for ')+seconds+'s'+(used?' · '+used:'')
       badge.textContent=tokens+' tok'
       peek.textContent=turn.thought.slice(0,400)
       if(opened.has(turn)){

@@ -1284,3 +1284,15 @@ try{
 
   console.log('Passed: Milestones 1-5, 7, 8, 9a, 9b (all prior features + multi-step agent loop, live tool timeline, pause/resume/cancel, persistent workflows, destructive approvals in loop)')
 }finally{w.close()}
+{
+  const {wholePcTools,BUILTIN_SCHEMAS}=await import('./src/agent.ts')
+  const text=JSON.stringify(wholePcTools(BUILTIN_SCHEMAS.filter(s=>s.name.startsWith('fs_')).map(f=>({type:'function',function:f}))))
+  if(/workspace|Relative/i.test(text))throw Error('Whole PC tool descriptions still mention the workspace: '+text)
+}
+
+{
+  const {makeRequest}=await import('./src/protocol.ts')
+  const steps=[{id:'c1',name:'fs_read',args:{path:'a'},status:'ok',output:'x'.repeat(9000)},{id:'c2',name:'fs_read',args:{path:'b'},status:'error',error:'gone'}]
+  const sent=makeRequest({id:'t',turns:[{role:'user',text:'q'},{role:'assistant',text:'done',steps}]},'m',false,'High',{temperature:1,topP:1,topK:1}).messages
+  if(sent.map(m=>m.role).join()!=='user,assistant,tool,tool,assistant'||sent[1].tool_calls.length!==2||sent[2].content.length>2100||!sent[3].content.includes('gone'))throw Error('Earlier tool calls were not replayed: '+JSON.stringify(sent).slice(0,500))
+}
