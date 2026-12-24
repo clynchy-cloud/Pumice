@@ -190,6 +190,9 @@ export function startInlineEdit(chat:Chat,nodeId:string,turn:Turn,article:HTMLEl
 export function renderTurns(reset=true){
   silence()
   const chat=active()
+  // New messages are guessed at 160px until drawn, which threw the view to the top after a reply.
+  // When the same chat is redrawn, carry the real heights and the reader's place across.
+  const heights=reset?[]:Array.from(messages.children,n=>(n as HTMLElement).offsetHeight),top=thread.scrollTop
   messages.replaceChildren()
   thread.hidden=!chat?.turns.length&&!chat?.summary
   document.querySelector('main')!.classList.toggle('chatting',!thread.hidden)
@@ -284,5 +287,10 @@ export function renderTurns(reset=true){
   if(finder.open)finder.refresh()
   controls()
   refreshCacheNotice()
+  heights.forEach((h,i)=>{
+    const node=messages.children[i] as HTMLElement|undefined
+    if(node&&h)node.style.containIntrinsicSize='auto '+h+'px'
+  })
+  if(!reset&&!ui.follow)thread.scrollTop=top
   scroll()
 }
