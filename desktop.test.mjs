@@ -75,6 +75,7 @@ async function boot(workspace,mocks={},storage={},channel){
       case 'voice_ready':return app.voice??true
       case 'stop':app.emit('');return
       case 'set_mini':case 'set_shortcut':case 'journal_save':case 'restore_backup':case 'proxy':case 'tool_cancel':return
+      case 'agent_list':return []
       case 'list_backups':return [{name:'pumice-auto-1.json',at:1,size:2048},{name:'pumice-before-restore-1.json',at:0,size:10}]
     }
     throw Error('Unmocked '+cmd)

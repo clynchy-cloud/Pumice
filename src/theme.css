@@ -198,7 +198,7 @@ article:is(:hover,:focus-within) .actions{opacity:1}
 .fold>div{overflow:hidden;visibility:hidden;transition:visibility .22s}
 .thought.open .fold{grid-template-rows:1fr}
 .thought.open .fold>div{visibility:visible}
-.reasoning{margin:6px 0 10px 1px;padding:8px 14px 10px 16px;max-height:36vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;background:rgba(255,255,255,.018);border:1px solid rgba(255,255,255,.05);border-left:2px solid rgb(from var(--accent) r g b/.45);border-radius:0 10px 10px 0;color:#9695a0;line-height:1.62}
+.reasoning{margin:6px 0 10px 1px;padding:8px 14px 10px 16px;max-height:24vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;background:rgba(255,255,255,.018);border:1px solid rgba(255,255,255,.05);border-left:2px solid rgb(from var(--accent) r g b/.45);border-radius:0 10px 10px 0;color:#9695a0;line-height:1.62}
 .reasoning>button{position:sticky;top:0;float:right;margin-left:8px;padding:3px 8px;border-radius:6px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);opacity:0;transition:opacity .14s}
 .reasoning:hover>button,.reasoning>button:focus-visible{opacity:1}
 @media(prefers-reduced-motion:reduce){
@@ -218,7 +218,7 @@ details>div{max-height:36vh;overflow:auto;border-left:1px solid var(--edge);padd
 #send:disabled{opacity:.4}
 .controls #stop,.controls #answer,.controls #steer,.controls #agentPause{width:auto;height:32px;white-space:nowrap;font-size:12px;border-radius:10px;background:var(--hover);padding:0 11px}
 .controls #agentPause{border:1px solid var(--edge);color:var(--soft)}
-.controls #agentToggle{width:auto;height:32px;padding:0 10px;border-radius:16px;font-size:12px;border:1px solid var(--edge);color:var(--muted)}
+.controls #agentToggle{white-space:nowrap;width:auto;height:32px;padding:0 10px;border-radius:16px;font-size:12px;border:1px solid var(--edge);color:var(--muted)}
 #chooseWorkspace,.step-card .choose-workspace{gap:6px;width:auto;height:32px;padding:0 10px;border-radius:16px;font-size:12px;white-space:nowrap;color:var(--accent);border:1px solid rgb(from var(--accent) r g b/.32);background:rgb(from var(--accent) r g b/.07)}
 #chooseWorkspace:hover,.step-card .choose-workspace:hover{background:rgb(from var(--accent) r g b/.16)}
 .step-card .choose-workspace{margin-top:8px}
@@ -250,23 +250,25 @@ details>div{max-height:36vh;overflow:auto;border-left:1px solid var(--edge);padd
   #chooseWorkspace{width:32px;padding:0;justify-content:center}
   #chooseWorkspace span:last-child{display:none}
 }
+#viaPick[hidden]{display:none}
+.controls #viaPick{height:32px;white-space:nowrap;border-radius:16px;font-size:12px}
+.effort #via{height:30px;padding-left:0;margin-left:0}
+.controls #viaPick.on{border-color:var(--accent);color:var(--accent)}
 .controls #agentToggle.on{border-color:var(--accent);color:var(--accent);background:rgb(from var(--accent) r g b/.12)}
-.timeline{display:flex;flex-direction:column;gap:7px;margin:6px 0 12px}
-.step-card{background:#141418;border:1px solid var(--line);border-left:2px solid var(--edge);border-radius:10px;padding:8px 11px;font-size:12px}
+.timeline{display:flex;flex-direction:column;gap:3px;margin:4px 0 10px}
+.step-card{flex:none;border-left:2px solid var(--edge);padding:0 0 0 6px;font-size:11px}
 .step-card.running{border-left-color:var(--accent)}
 .step-card.ok{border-left-color:#6cd3a0}
 .step-card.error,.step-card.denied{border-left-color:#e06c6c}
-.step-head{display:flex;align-items:center;gap:8px}
-.step-head strong{flex:1;font:12px Consolas,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.step-badge{font:10px Consolas,monospace;text-transform:uppercase;padding:2px 6px;border-radius:5px;background:var(--surface);color:var(--muted)}
-.step-badge.running{color:var(--accent);background:rgb(from var(--accent) r g b/.14)}
-.step-badge.ok{color:#6cd3a0;background:rgba(108,211,160,.14)}
-.step-badge.error,.step-badge.denied{color:#ff9b8a;background:rgba(224,108,108,.16)}
-.step-dur{font:11px Consolas,monospace;color:var(--muted)}
-.step-err{margin-top:6px;padding:6px 8px;border-radius:7px;background:rgba(224,108,108,.12);color:#ffab9a;font:12px Consolas,monospace;overflow-wrap:anywhere}
-.step-card details{margin:5px 0 0;font-size:11px}
-.step-card summary{padding:2px 8px;font-size:11px;border-radius:6px}
-.step-card details pre{margin:5px 0 0;padding:8px;max-height:22vh;overflow:auto;background:#0b0c0f;border:1px solid var(--line);border-radius:7px;font:11px/1.45 Consolas,monospace;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
+.step-card details{margin:0;font-size:11px}
+.step-card summary.step-head{display:flex;align-items:center;gap:8px;width:auto;padding:2px 6px;border:0;border-radius:5px}
+.step-head:hover{background:var(--surface)}
+.step-head strong{flex:none;max-width:45%;font:11px Consolas,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step-hint{flex:1;min-width:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step-dur{flex:none;font:10px Consolas,monospace;color:var(--muted)}
+.step-err{margin:1px 0 2px 6px;color:#ffab9a;font:11px Consolas,monospace;max-height:4.5em;overflow:auto;overflow-wrap:anywhere}
+.step-card small{display:block;margin:4px 0 0 6px;color:var(--muted)}
+.step-card details pre{margin:2px 0 4px;padding:8px;max-height:18vh;overflow:auto;background:#0b0c0f;border:1px solid var(--line);border-radius:7px;font:11px/1.45 Consolas,monospace;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
 .controls #answer{background:var(--accent);color:var(--on-accent)}
 .controls #steer{background:rgb(from var(--accent) r g b/.16);border:1px solid var(--accent);color:var(--accent)}
 .controls #stop{color:#ffab9a}
@@ -313,4 +315,4 @@ nav .chatmenu button{margin:0}
 #kvNotice button:hover{color:var(--accent)}
 #kvNotice button:disabled{opacity:.45}
 #kvNotice>div:last-child{display:flex;flex-wrap:wrap}
-.thought .timeline{max-height:50vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.thought .timeline{max-height:24vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}

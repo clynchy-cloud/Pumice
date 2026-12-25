@@ -154,6 +154,8 @@ export class AgentController {
 // A text reply is never evidence of a write. Only retry an explicit file task
 // after a success claim with no side effects, approval attempts or failures.
 export function claimsFileChange(request:string,reply:string){
+  // "change nothing" or "don't edit" is not a request for a change.
+  request=request.replace(/\b(?:(?:don['’]?t|do not|never|without)\s+(?:edit|updat|chang|modify|modifi|writ|sav|creat|add|renam)\w*|(?:edit|update|change|modify|write|save|create|add|rename)\s+nothing)\b/gi,'')
   return /\b(?:edit|update|change|modify|write|save|create|make|replace|add|append|rename)\b/i.test(request)
     && (/\b(?:file|files|folder|document|directory)\b|\.\w{1,8}\b/i.test(request))
     && /\b(?:done|saved|updated|changed|edited|created|written|wrote|modified|replaced|appended|renamed)\b/i.test(reply)

@@ -14,7 +14,7 @@ button[aria-controls="preferences"][aria-expanded="true"]{color:var(--accent);ba
 #phase{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .status.ready i{background:var(--ok);box-shadow:0 0 8px rgba(108,211,160,.55)}
 .status.busy i{background:var(--accent)}
-#engineError{position:fixed;bottom:55px;left:50%;transform:translateX(-50%);background:#332224;border:1px solid #834948;padding:14px 20px;border-radius:12px;overflow-wrap:anywhere;max-width:560px;cursor:pointer}
+#engineError{position:fixed;z-index:50;bottom:55px;left:50%;transform:translateX(-50%);background:#332224;border:1px solid #834948;padding:14px 20px;border-radius:12px;overflow-wrap:anywhere;max-width:560px;cursor:pointer}
 main header #models{max-width:42%;min-width:115px}
 @media(max-width:1000px){main header #models{max-width:32%}main header{gap:5px}.status{margin:0}}
 

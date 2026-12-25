@@ -261,7 +261,7 @@ export function turnView(
       label.textContent='Used '+used
       badge.textContent=''
     }
-    badge.hidden=!turn.thought
+    badge.hidden=!turn.thought||!!turn.outside
     if(turn.thought){
       const tokens=turn.thoughtTokens??('~'+Math.ceil(turn.thought.length/3.5))
       const seconds=((turn.thinkingMs??0)/1000).toFixed(1)
@@ -277,26 +277,46 @@ export function turnView(
       }
     }
     note.textContent=turn.notice??''
+    // The list is rebuilt on every paint: keep following the newest call unless the user scrolled up.
+    const scrolled=timeline.scrollTop
+    const atEnd=timeline.scrollHeight-timeline.clientHeight-scrolled<30
     timeline.replaceChildren()
     timeline.hidden=!(turn.steps?.length)
     if(turn.steps?.length){
       turn.steps.forEach((step,idx)=>{
         const card=document.createElement('div')
         card.className=`step-card ${step.status}`
-        const top=document.createElement('div')
+        const more=document.createElement('details')
+        more.open=openSteps.has(step.id)
+        more.ontoggle=()=>{if(more.open)openSteps.add(step.id);else openSteps.delete(step.id)}
+        // One line per call: the status is the edge's colour, the rest opens on click.
+        const top=document.createElement('summary')
         top.className='step-head'
-        const badge=document.createElement('span')
-        badge.className=`step-badge ${step.status}`
-        badge.textContent=step.status
+        top.title=step.status
         const titleEl=document.createElement('strong')
         titleEl.textContent=`#${idx+1} ${step.server?`${step.server}/${step.name}`:step.name}`
+        const hint=document.createElement('span')
+        hint.className='step-hint'
+        hint.textContent=String(Object.values(step.args??{}).find(x=>typeof x==='string')??'').slice(0,160)
         const dur=document.createElement('span')
         dur.className='step-dur'
         dur.textContent=step.durationMs!==undefined
           ?(step.durationMs>=1000?(step.durationMs/1000).toFixed(2)+'s':Math.round(step.durationMs)+'ms')
           :(step.status==='running'?'…':'')
-        top.append(badge,titleEl,dur)
-        card.append(top)
+        top.append(titleEl,hint,dur)
+        const argsLabel=document.createElement('small')
+        argsLabel.textContent='Arguments'
+        const aPre=document.createElement('pre')
+        aPre.textContent=JSON.stringify(step.args??{},null,2)
+        more.append(top,argsLabel,aPre)
+        if(step.output){
+          const outLabel=document.createElement('small')
+          outLabel.textContent=`Output (${step.output.length.toLocaleString('en-US')} chars)`
+          const oPre=document.createElement('pre')
+          oPre.textContent=step.output
+          more.append(outLabel,oPre)
+        }
+        card.append(more)
         if(step.error){
           const err=document.createElement('div')
           err.className='step-err'
@@ -307,30 +327,9 @@ export function turnView(
             if(choose)card.append(choose)
           }
         }
-        const argsDet=document.createElement('details')
-        const aKey=step.id+':a'
-        argsDet.open=openSteps.has(aKey)
-        argsDet.ontoggle=()=>{if(argsDet.open)openSteps.add(aKey);else openSteps.delete(aKey)}
-        const aSum=document.createElement('summary')
-        aSum.textContent='Arguments'
-        const aPre=document.createElement('pre')
-        aPre.textContent=JSON.stringify(step.args??{},null,2)
-        argsDet.append(aSum,aPre)
-        card.append(argsDet)
-        if(step.output){
-          const outDet=document.createElement('details')
-          const oKey=step.id+':o'
-          outDet.open=openSteps.has(oKey)
-          outDet.ontoggle=()=>{if(outDet.open)openSteps.add(oKey);else openSteps.delete(oKey)}
-          const oSum=document.createElement('summary')
-          oSum.textContent=`Output (${step.output.length.toLocaleString('en-US')} chars)`
-          const oPre=document.createElement('pre')
-          oPre.textContent=step.output
-          outDet.append(oSum,oPre)
-          card.append(outDet)
-        }
         timeline.append(card)
       })
+      timeline.scrollTop=atEnd?timeline.scrollHeight:scrolled
     }
     if(live&&turn.text){
       if(!drawn.length){

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod adapters;
+mod agents;
 mod boundary;
 mod connection;
 mod credentials;
@@ -12,6 +13,7 @@ mod engine;
 #[path = "remote.rs"]
 mod engine;
 mod engine_installer;
+mod hermes;
 mod extensions;
 mod knowledge;
 mod uninstall;
@@ -450,6 +452,10 @@ fn main() {
             connection::pick_basalt_folder,
             connection::probe,
             adapters::models,
+            agents::agent_list,
+            agents::agent_connect,
+            agents::agent_disconnect,
+            hermes::hermes_start,
             preview::stage_preview,
             workspace,
             storage::load_chat,

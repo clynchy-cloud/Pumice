@@ -35,7 +35,8 @@ export type Turn={
   role:'assistant'|'user',text:string,files?:Attachment[],thought?:string,
   thinkingMs?:number,thoughtTokens?:number,notice?:string,model?:string,
   ttft?:number,speed?:number,total?:number,steered?:boolean,citations?:Citation[],
-  ragContext?:string,steps?:ToolStep[],pinned?:boolean
+  ragContext?:string,steps?:ToolStep[],pinned?:boolean,
+  outside?:boolean // answered by another agent app
 }
 export type TurnNode={
   id:string,parentId:string|null,turn:Turn,createdAt?:string

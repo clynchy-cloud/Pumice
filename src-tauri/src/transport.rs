@@ -272,14 +272,30 @@ async fn generate(body: Value, channel: &Channel<String>) -> Result<(), String> 
         .timeout(Duration::from_secs(7200))
         .build()
         .map_err(|e| e.to_string())?;
-    let mut body = body;
-    if let Some(kind) = engine::current_kind() {
-        kind.prepare(&mut body)
+    // Another agent app answers through its own program instead of a server.
+    if body["agent"].is_string() {
+        return crate::agents::chat(body, |event| channel.send(event).map_err(|e| e.to_string())).await;
     }
-    let mut response = client
-        .post(adapters::url("/v1/chat/completions")?)
-        .headers(crate::credentials::headers()?)
-        .json(&body)
+    let mut body = body;
+    let hermes = body["hermes"] == true;
+    let request = if hermes {
+        // Hermes runs its own model, tools and settings: it only gets the conversation.
+        let body = serde_json::json!({"model":"hermes-agent","stream":true,"messages":body["messages"]});
+        client
+            .post(crate::hermes::URL)
+            .bearer_auth(crate::hermes::key()?)
+            .json(&body)
+    } else {
+        if let Some(kind) = engine::current_kind() {
+            kind.prepare(&mut body)
+        }
+        client
+            .post(adapters::url("/v1/chat/completions")?)
+            .headers(crate::credentials::headers()?)
+            .json(&body)
+    };
+    let shape = |event: String| if hermes { crate::hermes::translate(event) } else { event };
+    let mut response = request
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -297,14 +313,14 @@ async fn generate(body: Value, channel: &Channel<String>) -> Result<(), String> 
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
         buf.extend_from_slice(&chunk);
         if drain(&mut buf, |event| {
-            channel.send(event).map_err(|e| e.to_string())
+            channel.send(shape(event)).map_err(|e| e.to_string())
         })? {
             return Ok(());
         }
     }
     if !buf.is_empty() {
         events(buf.as_slice(), |event| {
-            channel.send(event).map_err(|e| e.to_string())
+            channel.send(shape(event)).map_err(|e| e.to_string())
         })?
     }
     Ok(())

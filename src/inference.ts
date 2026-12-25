@@ -1,3 +1,5 @@
+import {outsideAgent} from './agents'
+import {state} from './state'
 import {prefillRate,kvCache} from './kvCache'
 import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report,clearReport} from './engine'
@@ -89,6 +91,9 @@ export async function generate(
 ){
   const engine=running()
   if(!engine || current)return
+  // Hermes runs its own tool loop, so Pumice's agent stays out of the way.
+  const via=hooks.quick?undefined:outsideAgent()
+  if(via)agent=undefined
   let resolveDone!:()=>void
   const donePromise=new Promise<void>(r=>{resolveDone=r})
   const controller=agent?new AgentController(()=>{
@@ -97,7 +102,7 @@ export async function generate(
   }):undefined
   const run:Run={quick:hooks.quick,id:crypto.randomUUID(),session:chat.id,stopped:false,steered:false,streaming:false,done:donePromise,resolve:resolveDone,agent:controller}
   current=run
-  const turn:Turn={role:'assistant',text:'',model:modelLabel(engine.model)}
+  const turn:Turn={role:'assistant',text:'',model:via?via.name:modelLabel(engine.model),outside:!!via}
   const trace=new Trace(turn)
   let timer=0
   let begun=false
@@ -145,7 +150,8 @@ export async function generate(
       if(document.hidden)return
       const now=performance.now()
       if(thinkStart&&!turn.text)turn.thinkingMs=now-thinkStart
-      if(!receivedUsage && first){
+      // Another agent's replies arrive in bursts between tool calls, so a tok/s figure would mislead.
+      if(!receivedUsage && first && !via){
         const seconds=(now-first)/1000
         if(seconds>0.1)speed.textContent='~'+(Math.max(0,chunks-1)/seconds).toFixed(1)+' tok/s'
         showUsage(count+chunks,'~')
@@ -171,7 +177,8 @@ export async function generate(
       const stepTurn:Turn={role:'assistant',text:''}
       const stepTrace=stepIdx===1?trace:new Trace(stepTurn)
       done=false;finished=false
-      const reqBody={
+      const said=loopMessages.filter(m=>m.role==='user'||m.role==='assistant')
+      const reqBody=via?(via.id==='hermes'?{hermes:true,messages:said}:{agent:via.id,cwd:state.workspaceDir,messages:said}):{
         ...baseBody,
         messages:loopMessages,
         ...(offeredTools.length?{tools:offeredTools,tool_choice:stepIdx===rounds?'none':'auto'}:{})
@@ -353,7 +360,7 @@ export async function generate(
       if(!receivedUsage){
         // chat holds the prompt only; the reply streams into turn.
         turn.total=count+chunks
-        if(first)turn.speed=Math.max(0,chunks-1)*1000/Math.max(1,performance.now()-first)
+        if(first&&!via)turn.speed=Math.max(0,chunks-1)*1000/Math.max(1,performance.now()-first)
       }
       metrics(turn)
       if(!receivedUsage){usage.prepend('~');speed.prepend('~')}

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "hermes",
+    "name": "Hermes Agent",
+    "find": ["hermes", "%LOCALAPPDATA%\\hermes\\hermes-agent\\venv\\Scripts\\hermes.exe"],
+    "config": ["%HERMES_HOME%\\config.yaml", "%LOCALAPPDATA%\\hermes\\config.yaml"],
+    "run": [
+      ["config", "set", "model.provider", "custom"],
+      ["config", "set", "model.base_url", "{baseUrl}"],
+      ["config", "set", "model.default", "{model}"],
+      ["config", "set", "model.api_key", "local"],
+      ["config", "set", "model.context_length", "{context}"]
+    ]
+  },
+  {
+    "id": "opencode",
+    "name": "OpenCode",
+    "find": ["opencode", "%APPDATA%\\npm\\opencode.cmd", "%USERPROFILE%\\.opencode\\bin\\opencode.exe"],
+    "config": ["%USERPROFILE%\\.config\\opencode\\opencode.jsonc", "%USERPROFILE%\\.config\\opencode\\opencode.json"],
+    "json": {
+      "providers": {
+        "pumice": {
+          "name": "Pumice",
+          "package": "@opencode/ai/providers/openai-compatible",
+          "settings": { "baseURL": "{baseUrl}", "apiKey": "local" },
+          "models": {
+            "{model}": {
+              "modelID": "{model}",
+              "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+              "limit": { "context": "{context}", "output": 32000 }
+            }
+          }
+        }
+      },
+      "model": "pumice/{model}"
+    },
+    "chat": ["run", "--standalone", "--format", "json", "--thinking", "--archived", "-m", "pumice/{model}"]
+  }
+]

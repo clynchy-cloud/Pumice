@@ -3,6 +3,7 @@ import './art'
 import './fonts'
 import {wireUpdates} from './updates'
 import {wireConnection} from './connection'
+import {renderAgents} from './agents'
 import {invoke} from './ipc'
 import {defaults, state, ui, draft, findBtn, finder, branchBtn, branchesDrawer, get, extensionsDrawer, knowledgeDrawer, dialog, promptModal, citeModal, toolApprovalModal, preview, workspaceDrawer, toolsDrawer, preferences, thread, search, error, save} from './state'
 import {defaultPrompts} from './prompts'
@@ -48,6 +49,7 @@ async function start(){
   wireDesktop()
   wireEngines()
   void wireConnection().catch(report)
+  void renderAgents()
   state.chats=state.chats.filter(c=>!c.temp)
   ui.lastPersistentActive=state.active
   configureNotifications(()=>({notifications:state.notifications,sound:state.sound}))

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.8 (unreleased)
+
+- Fixed: asking the agent to change nothing could count as asking for a change. Pumice then dropped the reply and told the model to write files.
+- **Thought box:** each tool call is now one line (click it for the arguments and output), the list follows the newest call unless you scroll up, and thinking and tool calls fit on screen together.
+- **Other agents in chat:** a dropdown next to the effort setting picks who answers: Pumice, Hermes Agent (if installed) or OpenCode (once connected). The other agent uses its own tools, and what it does shows under **Thought**. It does not follow Pumice's permission setting: it can run commands and write files without asking. Hermes refuses commands it rates as dangerous. OpenCode works in your workspace folder. You can add other command-line agents with a `chat` line in `agents.json`.
+- **Connect agents:** under **Settings > Engine > Agents**, one click points Hermes Agent or OpenCode at the model you have loaded. You see what will change first, a backup is saved, and **Disconnect** puts it back. You can add other apps yourself in `agents.json` in Pumice's data folder.
+- Fixed: **Free GPU** no longer fails with "409 Conflict" when the engine is still busy with a reply you stopped. An engine Pumice started is closed anyway.
+- Fixed: the effort label no longer shows through the engine error box.
+
 ## 0.1.7
 
 - **Between messages:** when you send a follow-up, the model can now see what its tools did earlier in the chat (shortened), not just what it said.

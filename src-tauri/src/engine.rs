@@ -270,7 +270,12 @@ impl Process {
                         return Err("Engine listener changed.".into());
                     }
                     if loaded {
-                        transport::unload(&id)?
+                        // An engine Pumice started is closed below, so a busy one must not block Free GPU.
+                        if let Err(e) = transport::unload(&id) {
+                            if external.is_some() {
+                                return Err(e);
+                            }
+                        }
                     }
                 }
                 _ if external.is_some() => return Err("Cannot revalidate attached engine.".into()),
@@ -1035,6 +1040,7 @@ pub fn holds_model() -> bool {
 #[tauri::command]
 pub async fn quit(app: tauri::AppHandle, keep: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        crate::hermes::stop();
         if !keep {
             return change(&app, None).map(|_| app.exit(0));
         }

@@ -181,7 +181,7 @@ pub fn url(path: &str) -> Result<String, String> {
     }
     Ok(format!("{base}{path}"))
 }
-fn api(path: &str, body: Option<Value>) -> Result<Value, String> {
+pub fn api(path: &str, body: Option<Value>) -> Result<Value, String> {
     let c = crate::transport::client(if body.is_some() { 300 } else { 5 })?;
     let url = url(path)?;
     let request = if let Some(body) = body {

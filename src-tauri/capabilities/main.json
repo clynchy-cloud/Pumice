@@ -5,6 +5,10 @@
     "main"
   ],
   "permissions": [
+    "allow-hermes-start",
+    "allow-agent-list",
+    "allow-agent-connect",
+    "allow-agent-disconnect",
     "allow-connection-info",
     "allow-configure",
     "allow-configure-backup",

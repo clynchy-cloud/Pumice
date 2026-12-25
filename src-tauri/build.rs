@@ -1,6 +1,10 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "hermes_start",
+            "agent_list",
+            "agent_connect",
+            "agent_disconnect",
             "connection_info",
             "configure",
             "configure_backup",

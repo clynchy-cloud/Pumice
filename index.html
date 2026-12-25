@@ -76,6 +76,7 @@
         <button id="mic" data-icon="mic" title="Dictate (click again to stop)"></button>
         <button id="promptsBtn" popovertarget="prompts" data-icon="book" title="Prompt library"></button>
         <label class="effort"><span data-icon="brain"></span><select id="effort" aria-label="Reasoning effort"><option>Off</option><option>Low</option><option>Medium</option><option>High</option><option>XHigh</option></select><span data-icon="down"></span></label>
+        <label class="effort" id="viaPick" hidden><select id="via" aria-label="Who answers" title="Who answers: Pumice, or another agent with its own tools. Other agents do not follow Pumice's permission setting."></select><span data-icon="down"></span></label>
         <button id="agentToggle" title="Toggle multi-step agent tool loop">Agent</button>
         <button id="approvalsBtn" popovertarget="approvals" aria-label="Tool approvals"><span data-icon="shield"></span><span id="approvalLabel">Auto</span><span data-icon="down"></span></button>
         <button id="chooseWorkspace" hidden aria-label="Choose workspace"><span data-icon="folder"></span><span>Choose workspace</span></button>
@@ -245,6 +246,10 @@
     <button type="button" id="detectServers">Detect local servers</button>
     <div id="detected" role="status"></div>
   </form>
+  <h2>Agents</h2>
+  <small>Point other agent apps on this PC at the model you have loaded. Keep Pumice open while you use them. Add your own in agents.json in Pumice's data folder.</small>
+  <div id="agentList"></div>
+  <small id="agentStatus" role="status"></small>
     </div>
     <div class="settingsPage" id="pageGeneration" role="tabpanel" aria-labelledby="tabGeneration" hidden>
   <h2>Sampling</h2>
