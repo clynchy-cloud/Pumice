@@ -12,7 +12,7 @@ import {extractVars,interpolatePrompt} from './src/prompts.ts'
 import {activeSkillInstructions,extensionPrompts,parseSkillMarkdown} from './src/extensions.ts'
 import {buildRagUserContext,buildStaticKnowledgeSystem,MAX_RAG_TOKENS,selectChatMemories} from './src/knowledge.ts'
 import {applyAcceptedHunks,buildSandboxRunDoc,computeHunks,extractFileChanges} from './src/workspace.ts'
-import {trimToolResults,oldToolResults,noteBatches,keepNotes,quoteDraft} from './src/protocol.ts'
+import {trimThoughts,trimToolResults,oldToolResults,noteBatches,keepNotes,quoteDraft} from './src/protocol.ts'
 if(quoteDraft('','a\nb ')!=='> a\n> b\n\n'||quoteDraft('hi ','x')!=='hi\n\n> x\n\n')throw Error('quoteDraft')
 import {DEFAULT_PERMISSIONS,evaluatePermission,isLikelyMutatingMcpTool} from './src/tools.ts'
 import {AgentController,buildOpenAiTools,extractFallbackToolCalls,parseMcpToolName,ToolCallAccumulator} from './src/agent.ts'
@@ -258,6 +258,10 @@ assert.ok(!isLikelyMutatingMcpTool('list_items'))
 {
   const long='x'.repeat(2000),msgs=Array.from({length:6},()=>({role:'tool',content:long}))
   assert.equal(trimToolResults(msgs,10),false)
+  const thoughts=Array.from({length:6},()=>({role:'assistant',tool_calls:[{}],reasoning_content:'x'.repeat(50)}))
+  assert.equal(trimThoughts(thoughts,10),0)
+  assert.equal(trimThoughts(thoughts,10**9),20)
+  assert.deepEqual(thoughts.map(m=>!!m.reasoning_content),[false,false,true,true,true,true])
   assert.equal(oldToolResults(msgs,10**9).length,2)
   const six=Array.from({length:9},(_,i)=>({role:'tool',tool_call_id:'c'+i,content:long}))
   const [first,second]=noteBatches([{role:'assistant',tool_calls:[{id:'c0',function:{name:'open_page',arguments:'{"url":"https://a.test"}'}}]},...six],oldToolResults(six,10**9),'find x')
@@ -1175,6 +1179,7 @@ try{
   assert.ok(Array.isArray(calls.at(-1).tools) && calls.at(-1).tools.length===2)
   assert.equal(el('#agentPause').hidden,false)
   // Step 1: model streams read-only fs_read tool call (auto-allowed) + pause before step 2
+  delta({reasoning_content:'My working so far.'})
   channel.onmessage(JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'tc_1',function:{name:'fs_read',arguments:'{"path":"src/app.ts"}'}}]},finish_reason:'tool_calls'}]}))
   channel.onmessage('[DONE]')
   channel.onmessage('')
@@ -1182,6 +1187,7 @@ try{
   // Step 2: model streams destructive fs_write tool call -> MUST open approval modal!
   assert.equal(calls.length,beforeAgentCalls+2)
   assert.equal(calls.at(-1).messages.at(-1).role,'tool')
+  assert.equal(calls.at(-1).messages.at(-2).reasoning_content,'My working so far.')
   // Test Pause/Resume right before step 2 tool runs
   click('#agentPause')
   assert.equal(el('#agentPause').textContent,'Resume')

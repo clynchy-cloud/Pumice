@@ -5,7 +5,7 @@ import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report,clearReport} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
-  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,oldToolResults,noteBatches,keepNotes,toolNotesPrompt,replyBudget,trimToolResults,Trace,
+  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,oldToolResults,noteBatches,keepNotes,toolNotesPrompt,replyBudget,trimThoughts,trimToolResults,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,claimsFileChange,verifiedPaths,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
@@ -190,6 +190,7 @@ export async function generate(
         if(engine.count??engine.basalt){
           try{prompt=await invoke<number>('count',{body:reqBody})+images}catch{}
         }
+        prompt-=trimThoughts(loopMessages,prompt)
         const old=oldToolResults(loopMessages,prompt)
         if(old.length){
           agent?.onStepStatus?.('Summarising older results')
@@ -277,7 +278,7 @@ export async function generate(
       if(run.stopped)break
       if(!done && !finished)throw Error('Stream disconnected before completion.')
 
-      const stepText=stepIdx===1?turn.text:stepTurn.text
+      const {text:stepText,thought:stepThought}=stepIdx===1?turn:stepTurn
       let calls=callAcc.finish()
       if(!calls.length && agent && agent.tools.length){
         calls=extractFallbackToolCalls(stepText)
@@ -308,6 +309,8 @@ export async function generate(
       loopMessages.push({
         role:'assistant',
         content:stepText||null,
+        // Without this the model forgets its own working after every tool call.
+        ...(stepThought?{reasoning_content:stepThought}:{}),
         tool_calls:calls.map(c=>({id:c.id,type:'function',function:{name:c.name,arguments:c.rawArgs}}))
       })
       turn.steps??=[]

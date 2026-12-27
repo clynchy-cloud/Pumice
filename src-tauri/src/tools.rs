@@ -3,7 +3,7 @@ use reqwest::{blocking::Client, redirect::Policy};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     net::IpAddr,
 
     path::{Component, Path, PathBuf},
@@ -17,6 +17,8 @@ use std::{
 };
 
 const MAX_READ_BYTES: usize = 512 * 1024;
+// The chat passes the model at most 12,000 characters of a tool result.
+const READ_PART_CHARS: usize = 11_000;
 const MAX_WEB_BYTES: usize = 256 * 1024;
 const MAX_PY_STDOUT: usize = 16 * 1024;
 const MAX_PY_STDERR: usize = 8 * 1024;
@@ -24,6 +26,7 @@ const PY_TIMEOUT_SECS: u64 = 15;
 const MCP_TIMEOUT_SECS: u64 = 15;
 const MAX_MCP_LINE: usize = 4 * 1024 * 1024;
 const MAX_SEARCH_HITS: usize = 50;
+const MAX_FOLDER_SEARCH_BYTES: u64 = 200 * 1024 * 1024;
 
 static TOOLS_LOCK: Mutex<()> = Mutex::new(());
 static ACTIVE_RUN: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
@@ -582,62 +585,111 @@ pub fn fs_list_in(base: &Path, raw_root: &str, rel: &str, approved: bool) -> Res
     Ok(json!({"path": rel_str, "entries": entries}))
 }
 
-pub fn fs_read_in(base: &Path, raw_root: &str, rel: &str, approved: bool) -> Result<Value, String> {
+// Reads one part of a file of any size, starting at a line or at a byte offset from an earlier part.
+pub fn fs_read_in(base: &Path, raw_root: &str, rel: &str, line: u64, offset: u64, approved: bool) -> Result<Value, String> {
     check_permission(base, "fs_read", approved)?;
     let root = canonical_root(raw_root)?;
     let (full, rel_str) = resolve_scoped(&root, rel, false)?;
-    let meta = fs::metadata(&full).map_err(|e| format!("Cannot read {rel_str}: {e}"))?;
-    if meta.len() as usize > MAX_READ_BYTES {
-        return Err(format!("{rel_str} exceeds 512 KiB limit."));
-    }
-    let bytes = fs::read(&full).map_err(|e| e.to_string())?;
-    let content = String::from_utf8(bytes).map_err(|_| "Binary or non-UTF-8 file.")?;
-    Ok(json!({"path": rel_str, "content": content}))
-}
-
-fn search_walk(root: &Path, dir: &Path, needle: &str, hits: &mut Vec<Value>) {
-    if hits.len() >= MAX_SEARCH_HITS {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        if crate::boundary::skip(&entry.path()){continue}
-        if hits.len() >= MAX_SEARCH_HITS {
+    let fail = |e: std::io::Error| format!("Cannot read {rel_str}: {e}");
+    let mut file = BufReader::new(fs::File::open(&full).map_err(fail)?);
+    let size = file.get_ref().metadata().map_err(fail)?.len();
+    let mut start = 0;
+    for _ in 1..line {
+        let skipped = file.skip_until(b'\n').map_err(fail)? as u64;
+        if skipped == 0 {
             break;
         }
-        let name = entry.file_name().to_string_lossy().into_owned();
+        start += skipped;
+    }
+    // Models sometimes send both. The later point is right for a jump and for reading on.
+    start = start.max(offset);
+    file.seek(SeekFrom::Start(start)).map_err(fail)?;
+    if start >= size && start > 0 {
+        return Err(format!("{rel_str} ends before that point."));
+    }
+    let mut bytes = Vec::new();
+    file.take(READ_PART_CHARS as u64 * 4).read_to_end(&mut bytes).map_err(fail)?;
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        // The part can end in the middle of a character.
+        Err(e) if e.error_len().is_none() && e.valid_up_to() > 0 => {
+            std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap()
+        }
+        Err(_) => return Err("Binary or non-UTF-8 file.".into()),
+    };
+    let mut room = READ_PART_CHARS;
+    let mut end = text.len();
+    for (i, c) in text.char_indices() {
+        // The model gets this as JSON, where some characters take more space.
+        let cost = match c {
+            '"' | '\\' | '\n' | '\r' | '\t' => 2,
+            c if c.is_control() => 6,
+            c => c.len_utf16(),
+        };
+        if cost > room {
+            end = text[..i].rfind('\n').map_or(i, |n| n + 1);
+            break;
+        }
+        room -= cost;
+    }
+    let mut out = json!({"path": rel_str, "content": &text[..end]});
+    let next = start + end as u64;
+    if next < size {
+        out["size"] = json!(size);
+        out["next_offset"] = json!(next);
+        out["note"] = json!("This is only part of the file. To read on, call fs_read with offset set to next_offset. To jump to a topic, use fs_search on this file and pass the line it gives.");
+    }
+    Ok(out)
+}
+
+fn search_file(path: &Path, rel: &str, needle: &str, hits: &mut Vec<Value>, cancelled: &AtomicBool) -> std::io::Result<()> {
+    let mut file = BufReader::with_capacity(64 * 1024, fs::File::open(path)?);
+    let mut buf = Vec::new();
+    let mut line = 1;
+    while hits.len() < MAX_SEARCH_HITS && !cancelled.load(Ordering::Relaxed) {
+        buf.clear();
+        // A file can be one endless line, so take it in pieces.
+        if (&mut file).take(1024 * 1024).read_until(b'\n', &mut buf)? == 0 || buf.contains(&0) {
+            break;
+        }
+        let text = String::from_utf8_lossy(&buf);
+        let text = text.trim_end_matches(['\r', '\n']);
+        if let Some(at) = text.to_ascii_lowercase().find(needle) {
+            let from = text[..at].char_indices().rev().nth(99).map_or(0, |(i, _)| i);
+            hits.push(json!({
+                "path": rel,
+                "line": line,
+                "text": text[from..].chars().take(200).collect::<String>()
+            }));
+        }
+        if buf.ends_with(b"\n") {
+            line += 1;
+        }
+    }
+    Ok(())
+}
+
+fn search_walk(root: &Path, path: &Path, needle: &str, hits: &mut Vec<Value>, cancelled: &AtomicBool) {
+    if hits.len() >= MAX_SEARCH_HITS || cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    if path.is_file() {
+        let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+        let _ = search_file(path, &rel, needle, hits, cancelled);
+        return;
+    }
+    let Ok(entries) = fs::read_dir(path) else { return };
+    for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
-            if !matches!(
-                name.to_ascii_lowercase().as_str(),
+        let skipped = path.is_dir()
+            && matches!(
+                entry.file_name().to_string_lossy().to_ascii_lowercase().as_str(),
                 ".git" | "node_modules" | "target" | "dist" | ".venv" | ".sdk"
-            ) {
-                search_walk(root, &path, needle, hits);
-            }
-        } else if path.is_file() {
-            if path.metadata().map(|m| m.len() as usize).unwrap_or(MAX_READ_BYTES + 1)
-                > MAX_READ_BYTES
-            {
-                continue;
-            }
-            let Ok(text) = fs::read_to_string(&path) else { continue };
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            for (i, line) in text.lines().enumerate() {
-                if line.to_ascii_lowercase().contains(needle) {
-                    hits.push(json!({
-                        "path": rel,
-                        "line": i + 1,
-                        "text": line.chars().take(200).collect::<String>()
-                    }));
-                    if hits.len() >= MAX_SEARCH_HITS {
-                        break;
-                    }
-                }
-            }
+            );
+        // Huge files are searched only when asked for by name.
+        let huge = entry.metadata().is_ok_and(|m| m.is_file() && m.len() > MAX_FOLDER_SEARCH_BYTES);
+        if !skipped && !huge && !crate::boundary::skip(&path) {
+            search_walk(root, &path, needle, hits, cancelled);
         }
     }
 }
@@ -648,6 +700,7 @@ pub fn fs_search_in(
     query: &str,
     rel: &str,
     approved: bool,
+    cancelled: &AtomicBool,
 ) -> Result<Value, String> {
     check_permission(base, "fs_search", approved)?;
     let q = query.trim().to_ascii_lowercase();
@@ -657,7 +710,7 @@ pub fn fs_search_in(
     let root = canonical_root(raw_root)?;
     let (start, _) = resolve_scoped(&root, rel, true)?;
     let mut hits = Vec::new();
-    search_walk(&root, &start, &q, &mut hits);
+    search_walk(&root, &start, &q, &mut hits, cancelled);
     Ok(json!({"query": query, "hits": hits}))
 }
 
@@ -1197,13 +1250,21 @@ pub async fn tool_execute(
         let flag = register_run(run_id.as_deref());
         let res = match tool.as_str() {
             "fs_list" => fs_list_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
-            "fs_read" => fs_read_in(data, &root, args["path"].as_str().unwrap_or(""), approved),
+            "fs_read" => fs_read_in(
+                data,
+                &root,
+                args["path"].as_str().unwrap_or(""),
+                args["line"].as_u64().unwrap_or(1),
+                args["offset"].as_u64().unwrap_or(0),
+                approved,
+            ),
             "fs_search" => fs_search_in(
                 data,
                 &root,
                 args["query"].as_str().unwrap_or(""),
                 args["path"].as_str().unwrap_or(""),
                 approved,
+                &flag,
             ),
             "fs_write" => args["content"].as_str()
                 .ok_or_else(|| "fs_write requires a content string. No file changed.".to_owned())
@@ -1284,7 +1345,7 @@ mod tests {
         let created = fs_write_in(&dir, root, "sub/new.txt", "second file", true).unwrap();
         assert_eq!(created["verified"], true);
         assert_eq!(fs::read_to_string(dir.join("sub/new.txt")).unwrap(), "second file");
-        assert_eq!(fs_read_in(&dir, root, "sample.txt", false).unwrap()["content"], "a\r\nnew\r\nb");
+        assert_eq!(fs_read_in(&dir, root, "sample.txt", 1, 0, false).unwrap()["content"], "a\r\nnew\r\nb");
         assert_eq!(fs::read_to_string(dir.join("sample.txt")).unwrap(), "a\r\nnew\r\nb");
         assert!(workspace::list_snapshots_in(&dir, root).unwrap().iter().any(|s| s["id"] == result["snapshotId"]));
         assert!(!fs::read_dir(&dir).unwrap().any(|f| f.unwrap().path().extension().is_some_and(|e| e == "tmp")));
@@ -1462,12 +1523,35 @@ mod tests {
         assert!(web_fetch_in(&data, "https://example.com", true).is_err());
 
         // Scoped FS: traversal blocked, read/list/search allowed, write/delete require approval
-        assert!(fs_read_in(&data, root, "../escape.txt", true).is_err());
-        assert_eq!(fs_read_in(&data, root, "notes.txt", false).unwrap()["content"], "alpha beta gamma\n");
-        assert_eq!(fs_search_in(&data, root, "beta", "", false).unwrap()["hits"].as_array().unwrap().len(), 1);
+        assert!(fs_read_in(&data, root, "../escape.txt", 1, 0, true).is_err());
+        assert_eq!(fs_read_in(&data, root, "notes.txt", 1, 0, false).unwrap()["content"], "alpha beta gamma\n");
+        assert_eq!(fs_search_in(&data, root, "beta", "", false, &AtomicBool::new(false)).unwrap()["hits"].as_array().unwrap().len(), 1);
+        // Files of any size: read in parts, or from a line that search found.
+        let big = (1..=40_000).map(|n| format!("line {n} \"é\"\n")).collect::<String>() + "needle";
+        fs::write(repo.join("big.txt"), &big).unwrap();
+        fs::write(repo.join("bin.dat"), b"\0needle").unwrap();
+        let (mut read, mut offset) = (String::new(), 0);
+        loop {
+            let part = fs_read_in(&data, root, "big.txt", 1, offset, false).unwrap();
+            assert!(part.to_string().chars().count() < 12_000);
+            read += part["content"].as_str().unwrap();
+            let Some(next) = part["next_offset"].as_u64() else { break };
+            offset = next;
+        }
+        assert_eq!(read, big);
+        let found = fs_search_in(&data, root, "needle", "", false, &AtomicBool::new(false)).unwrap();
+        assert_eq!(found["hits"].as_array().unwrap().len(), 1);
+        assert_eq!(found["hits"][0]["line"], 40_001);
+        assert_eq!(fs_read_in(&data, root, "big.txt", 40_001, 0, false).unwrap()["content"], "needle");
+        assert_eq!(fs_read_in(&data, root, "big.txt", 40_001, 40_001, false).unwrap()["content"], "needle");
+        assert!(fs_read_in(&data, root, "big.txt", 50_000, 0, false).is_err());
+        fs::write(repo.join("wide.txt"), "é".repeat(20_000)).unwrap();
+        assert_eq!(fs_read_in(&data, root, "wide.txt", 1, 0, false).unwrap()["next_offset"], 22_000);
+        fs::write(repo.join("none.txt"), "").unwrap();
+        assert_eq!(fs_read_in(&data, root, "none.txt", 1, 0, false).unwrap()["content"], "");
         assert!(fs_write_in(&data, root, "out.txt", "hi", false).is_err());
         fs_write_in(&data, root, "out.txt", "hi", true).unwrap();
-        assert_eq!(fs_read_in(&data, root, "out.txt", false).unwrap()["content"], "hi");
+        assert_eq!(fs_read_in(&data, root, "out.txt", 1, 0, false).unwrap()["content"], "hi");
         assert!(fs_delete_in(&data, root, "out.txt", false).is_err());
         fs_delete_in(&data, root, "out.txt", true).unwrap();
         assert!(!repo.join("out.txt").exists());

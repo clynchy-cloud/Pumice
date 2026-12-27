@@ -143,6 +143,16 @@ export function toolUseHint(){
   const uses=Math.max(6,Math.round(limit*.7/2000/5)*5)
   return `How many tools the AI can use in one reply. More intense tasks usually need more. Suggested for a ${Math.round(limit/1024)}K context: about ${uses}.`
 }
+// Past 70% of the context, drop the thinking from all but the newest four steps. Returns roughly how many tokens that saves.
+export function trimThoughts(messages:Record<string,unknown>[],prompt:number){
+  if(prompt<limit*.7)return 0
+  let saved=0
+  for(const m of messages.filter(m=>m.tool_calls&&m.reasoning_content).slice(0,-4)){
+    saved+=Math.floor(String(m.reasoning_content).length/5)
+    delete m.reasoning_content
+  }
+  return saved
+}
 // Put highlighted chat text in the message box as a Markdown quote, above room to type.
 export function quoteDraft(draft:string,selected:string){
   const quote=selected.trim().replace(/^/gm,'> ')

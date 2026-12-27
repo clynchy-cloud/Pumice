@@ -9,8 +9,8 @@ export type BuiltInToolSchema={
 
 export const BUILTIN_SCHEMAS:BuiltInToolSchema[]=[
   {name:'fs_list',description:'List files and folders inside the active workspace directory.',parameters:{type:'object',properties:{path:{type:'string',description:'Relative directory path (empty for root)'}}}},
-  {name:'fs_read',description:'Read a UTF-8 file inside the active workspace directory.',parameters:{type:'object',properties:{path:{type:'string'}},required:['path']}},
-  {name:'fs_search',description:'Search text across files in the active workspace directory.',parameters:{type:'object',properties:{query:{type:'string'},path:{type:'string'}},required:['query']}},
+  {name:'fs_read',description:'Read a UTF-8 file of any size inside the active workspace directory. Long files come in parts.',parameters:{type:'object',properties:{path:{type:'string'},line:{type:'integer',minimum:1,description:'Start at this line, such as one from fs_search'},offset:{type:'integer',minimum:0,description:'Start here: next_offset from the part before'}},required:['path']}},
+  {name:'fs_search',description:'Search text across files in the active workspace directory.',parameters:{type:'object',properties:{query:{type:'string'},path:{type:'string',description:'Folder or single file to search'}},required:['query']}},
   {name:'fs_write',description:'Create or overwrite a file in the active workspace (destructive, auto-snapshots).',parameters:{type:'object',properties:{path:{type:'string'},content:{type:'string'}},required:['path','content']}},
   {name:'edit_file',description:'Replace exact text in an existing workspace file. Use unique text unless replacing all matches. Requires approval.',parameters:{type:'object',properties:{path:{type:'string'},old_text:{type:'string',minLength:1},new_text:{type:'string'},all_occurrences:{type:'boolean',default:false}},required:['path','old_text','new_text']}},
   {name:'fs_delete',description:'Delete a file in the active workspace (destructive).',parameters:{type:'object',properties:{path:{type:'string'}},required:['path']}},
