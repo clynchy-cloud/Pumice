@@ -10,6 +10,7 @@
 - **Big files:** the agent can now read and search text files of any size (the limit was 512 KB). Long files come in parts, and it can jump straight to a line it found by searching. Searching a folder skips files over 200 MB unless you name the file. Before, it only saw about the first 12,000 characters of a file and wasn't told the rest was missing. Editing still has the 512 KB limit.
 - Fixed: **Free GPU** no longer fails with "409 Conflict" when the engine is still busy with a reply you stopped. An engine Pumice started is closed anyway.
 - Fixed: the effort label no longer shows through the engine error box.
+- The download sizes in the README and benchmarks are now for v0.1.8.
 
 ## 0.1.7
 

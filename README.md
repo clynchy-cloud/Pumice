@@ -128,11 +128,11 @@ It contacts GitHub to list and install engines and add-ons, and Hugging Face whe
 <details>
 <summary><strong>Download sizes and memory use</strong></summary>
 
-| Windows x64 · v0.1.7 | Size |
+| Windows x64 · v0.1.8 | Size |
 | --- | ---: |
-| Installer | 4.14 MB |
-| Portable ZIP | 3.82 MB |
-| `pumice.exe` alone | 7.81 MB |
+| Installer | 4.18 MB |
+| Portable ZIP | 3.86 MB |
+| `pumice.exe` alone | 7.90 MB |
 
 With the window open and no model loaded, Pumice used about 119 MB of RAM. That includes the WebView2 processes that draw the window. Engines and models use their own memory, and the WebView2 runtime is not part of the download. [How these were measured](docs/benchmarks.md)
 
