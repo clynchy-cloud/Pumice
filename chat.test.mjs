@@ -1177,6 +1177,8 @@ try{
   await wait(30)
   assert.equal(calls.length,beforeAgentCalls+1)
   assert.ok(Array.isArray(calls.at(-1).tools) && calls.at(-1).tools.length===2)
+  assert.equal(calls.at(-1).reasoning_budget_tokens,4096)
+  assert.equal(calls.at(-1).chat_template_kwargs?.preserve_reasoning,true)
   assert.equal(el('#agentPause').hidden,false)
   // Step 1: model streams read-only fs_read tool call (auto-allowed) + pause before step 2
   delta({reasoning_content:'My working so far.'})
@@ -1186,6 +1188,7 @@ try{
   await wait(35)
   // Step 2: model streams destructive fs_write tool call -> MUST open approval modal!
   assert.equal(calls.length,beforeAgentCalls+2)
+  assert.equal(calls.at(-1).reasoning_budget_tokens,1536)
   assert.equal(calls.at(-1).messages.at(-1).role,'tool')
   assert.equal(calls.at(-1).messages.at(-2).reasoning_content,'My working so far.')
   // Test Pause/Resume right before step 2 tool runs
@@ -1202,16 +1205,19 @@ try{
   assert.ok(el('#taArgs').textContent.includes('v=3'))
   click('#taApprove')
   await wait(35)
-  // Step 3: model returns final text answer
+  // Step 3: model returns inline <think> followed by final text answer — must NOT leak <think> into text!
   assert.equal(calls.length,beforeAgentCalls+3)
-  delta({content:'Updated src/app.ts to v=3.'})
+  delta({content:'<think>step 3 working</think>Updated src/app.ts to v=3.'})
   channel.onmessage('[DONE]')
   channel.onmessage('')
   await wait(30)
   assert.equal(w.document.querySelectorAll('.assistant:last-of-type .step-card').length,2)
   assert.ok(el('.assistant:last-of-type .timeline').textContent.includes('fs_read'))
   assert.ok(el('.assistant:last-of-type .timeline').textContent.includes('fs_write'))
-  assert.ok(saved.chats.find(c=>c.id===saved.active).turns.at(-1).text.includes('Updated src/app.ts'))
+  const finalAgentTurn=saved.chats.find(c=>c.id===saved.active).turns.at(-1)
+  assert.ok(finalAgentTurn.text.includes('Updated src/app.ts'))
+  assert.ok(!finalAgentTurn.text.includes('<think>'),'Inline think tags on step > 1 must not leak into answer text')
+  assert.ok(finalAgentTurn.thought.includes('step 3 working'))
 
   click('#wsTree button[title="src/app.ts"]')
   await wait(15)
@@ -1297,8 +1303,51 @@ try{
 }
 
 {
-  const {makeRequest}=await import('./src/protocol.ts')
+  const {makeRequest,stepThinkingBudget,ThinkLoopGuard}=await import('./src/protocol.ts')
   const steps=[{id:'c1',name:'fs_read',args:{path:'a'},status:'ok',output:'x'.repeat(9000)},{id:'c2',name:'fs_read',args:{path:'b'},status:'error',error:'gone'}]
   const sent=makeRequest({id:'t',turns:[{role:'user',text:'q'},{role:'assistant',text:'done',steps}]},'m',false,'High',{temperature:1,topP:1,topK:1}).messages
   if(sent.map(m=>m.role).join()!=='user,assistant,tool,tool,assistant'||sent[1].tool_calls.length!==2||sent[2].content.length>2100||!sent[3].content.includes('gone'))throw Error('Earlier tool calls were not replayed: '+JSON.stringify(sent).slice(0,500))
+
+  // Presence penalty 0 must be omitted so model/engine defaults are not clobbered; non-zero passes through.
+  const reqZero=makeRequest({id:'p0',turns:[{role:'user',text:'hi'}]},'Qwen4',true,'High',{temperature:1,topP:.95,topK:20,presencePenalty:0})
+  assert.ok(!('presence_penalty' in reqZero))
+  const reqCustom=makeRequest({id:'p1',turns:[{role:'user',text:'hi'}]},'Qwen4',true,'High',{temperature:1,topP:.95,topK:20,presencePenalty:1.2})
+  assert.equal(reqCustom.presence_penalty,1.2)
+
+  // Mid-thought steering includes an excerpt of what was being thought and drops stale reasoning_content.
+  const steeredThought=makeRequest({id:'st1',turns:[
+    {role:'user',text:'budget ram'},
+    {role:'assistant',text:'',thought:'The i5-4690 uses DDR3, not DDR4, so checking cheap DDR3 kits.',steered:true},
+    {role:'user',text:'no bro'}
+  ]},'Qwen4',true,'High',{temperature:1,topP:.95,topK:20}).messages
+  assert.ok(steeredThought[1].content.includes('nothing was shown to the user yet'))
+  assert.ok(steeredThought[1].content.includes('i5-4690 uses DDR3'))
+  assert.ok(!('reasoning_content' in steeredThought[1]))
+
+  // Mid-answer steering marks the partial text as interrupted.
+  const steeredText=makeRequest({id:'st2',turns:[
+    {role:'user',text:'budget ram'},
+    {role:'assistant',text:'You should buy DDR4',steered:true},
+    {role:'user',text:'no bro'}
+  ]},'Qwen4',true,'High',{temperature:1,topP:.95,topK:20}).messages
+  assert.ok(steeredText[1].content.includes('You should buy DDR4'))
+  assert.ok(steeredText[1].content.includes('[Response interrupted by user steering.]'))
+
+  // Step thinking budgets cap first and follow-up tool steps and shrink across the turn.
+  assert.equal(stepThinkingBudget('Off',1,0),undefined)
+  assert.equal(stepThinkingBudget('XHigh',1,0),undefined)
+  assert.equal(stepThinkingBudget('Low',1,0),1024)
+  assert.equal(stepThinkingBudget('Low',2,400),512)
+  assert.equal(stepThinkingBudget('High',1,0),4096)
+  assert.equal(stepThinkingBudget('High',2,1000),1536)
+  assert.equal(stepThinkingBudget('High',5,6000),256)
+
+  // ThinkLoopGuard catches repeated arithmetic/outline micro-loops without false-positiving on short text.
+  const guard=new ThinkLoopGuard(120)
+  assert.equal(guard.feed('First check: i5-4690 uses DDR3 memory on LGA1150.\n'),false)
+  assert.equal(guard.feed('Let me compute $6.81 x 32 = $217.92 total for the kit.\n'),false)
+  assert.equal(guard.feed('Wait let me check $6.81 x 32 = $217.92 total for the kit.\n'),false)
+  assert.equal(guard.feed('Let me compute $6.81 x 32 = $217.92 total for the kit.\n'),false)
+  assert.equal(guard.feed('Let me compute $6.81 x 32 = $217.92 total for the kit.\n'),true)
+  assert.equal(guard.fired,true)
 }

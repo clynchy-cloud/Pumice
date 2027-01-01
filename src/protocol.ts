@@ -174,6 +174,27 @@ function toolHistory(steps:ToolStep[]){
     ...steps.map(s=>({role:'tool',tool_call_id:s.id,content:clip(s.status==='ok'?s.output??'{"ok":true}':JSON.stringify({error:s.error||s.status}))}))
   ]
 }
+function steeredAssistantContent(turn:Turn){
+  if(turn.text){
+    return turn.steered?`${turn.text.trimEnd()}\n\n[Response interrupted by user steering.]`:turn.text
+  }
+  if(!turn.steered)return ''
+  const thought=turn.thought?.trim().replace(/\s+/g,' ')
+  if(!thought)return '[Response interrupted by user before any output was shown. Follow the user\'s next message directly.]'
+  const excerpt=thought.length>400?'…'+thought.slice(-400):thought
+  return `[Response interrupted by user while still thinking — nothing was shown to the user yet. Last thought before interrupt: "${excerpt}". Do not speculate about what was said; follow the user's next message directly.]`
+}
+const thinkBudgets:Record<string,{turn:number,first:number,followUp:number}>={
+  low:{turn:1536,first:1024,followUp:512},
+  medium:{turn:4096,first:3072,followUp:1024},
+  high:{turn:6144,first:4096,followUp:1536}
+}
+export function stepThinkingBudget(effort:string,stepIdx:number,spent:number){
+  const tier=thinkBudgets[effort.toLowerCase()]
+  if(!tier)return undefined
+  if(stepIdx<=1)return tier.first
+  return Math.min(tier.followUp,Math.max(256,tier.turn-Math.max(0,spent)))
+}
 export function makeRequest(
   chat:Chat,model:string,basalt:boolean,effort:string,sampling:Sampling,extraSystem?:string
 ){
@@ -189,8 +210,9 @@ export function makeRequest(
   for(const turn of chat.turns){
     if(turn.role==='assistant'){
       if(turn.steps?.length)messages.push(...toolHistory(turn.steps))
-      const content=turn.text||(turn.steered?'(Response interrupted by user steering.)':'')
-      if(content)messages.push({role:'assistant',content,...(turn.thought?{reasoning_content:turn.thought}:{})})
+      const content=steeredAssistantContent(turn)
+      const keepThought=!!(turn.thought&&!(turn.steered&&!turn.text))
+      if(content)messages.push({role:'assistant',content,...(keepThought?{reasoning_content:turn.thought}:{})})
       continue
     }
     const files=turn.files??[]
@@ -202,7 +224,7 @@ export function makeRequest(
   return {model,messages,...(basalt?{session_id:chat.id}:{}),
     temperature:sampling.temperature,top_p:sampling.topP,top_k:sampling.topK,
     ...advancedSampling(sampling),
-    ...(typeof sampling.presencePenalty==='number'&&Number.isFinite(sampling.presencePenalty)?{presence_penalty:sampling.presencePenalty}:{}),
+    ...(typeof sampling.presencePenalty==='number'&&Number.isFinite(sampling.presencePenalty)&&sampling.presencePenalty!==0?{presence_penalty:sampling.presencePenalty}:{}),
     reasoning_effort:effort==='Off'?'none':effort.toLowerCase(),
     ...(effort==='Off'?{chat_template_kwargs:{enable_thinking:false}}:{}),
     stream:true,stream_options:{include_usage:true}}
@@ -428,4 +450,53 @@ export class Trace {
     else this.target.text+=this.pending
     this.pending=''
   }
+}
+
+// Catches phrase- and math-level thinking micro-loops (3+ repeats after minChars) that token-level guards miss.
+export class ThinkLoopGuard {
+  private raw=''
+  private processed=0
+  private seen=new Map<string,number>()
+  private triggered=false
+  private minChars:number
+  constructor(minChars=1200){this.minChars=minChars}
+  private normalize(s:string){
+    return s.toLowerCase().replace(/\s+/g,' ').replace(/^[\s\-*•>\d.)]+/,'').trim()
+  }
+  private record(chunk:string){
+    const key=this.normalize(chunk)
+    if(key.length<28)return false
+    const words=key.split(' ').length
+    if(words<5&&!/[=×*÷/+].*\d|\d.*[=×*÷/+]/.test(key))return false
+    const n=(this.seen.get(key)??0)+1
+    this.seen.set(key,n)
+    return n>=3
+  }
+  feed(delta:string){
+    if(this.triggered||!delta)return false
+    this.raw+=delta
+    const slice=this.raw.slice(this.processed)
+    const lastBreak=Math.max(slice.lastIndexOf('\n'),slice.lastIndexOf('. '),slice.lastIndexOf('? '),slice.lastIndexOf('! '),slice.lastIndexOf('; '))
+    if(lastBreak>=0){
+      const ready=slice.slice(0,lastBreak+1)
+      this.processed+=lastBreak+1
+      for(const part of ready.split(/[\n]+|(?<=[.?!;])\s+/)){
+        if(this.record(part)&&this.raw.length>=this.minChars){
+          this.triggered=true
+          return true
+        }
+      }
+    }
+    if(this.raw.length>=this.minChars){
+      const tail=this.normalize(this.raw.slice(-1800))
+      if(tail.length>=270){
+        const probe=tail.slice(-90)
+        let count=0,pos=0
+        while((pos=tail.indexOf(probe,pos))>=0){count++;pos+=45}
+        if(count>=3){this.triggered=true;return true}
+      }
+    }
+    return false
+  }
+  get fired(){return this.triggered}
 }

@@ -5,7 +5,7 @@ import {Channel,invoke} from './ipc'
 import {gauge,lockEngine,running,report,clearReport} from './engine'
 import {
   autoCompactThreshold,compactionRequest,compactionTranscript,compactSplit,
-  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,oldToolResults,noteBatches,keepNotes,toolNotesPrompt,replyBudget,trimThoughts,trimToolResults,Trace,
+  contextLimit,estimate,imageReserve,limit,makeRequest,modelLabel,oldToolResults,noteBatches,keepNotes,toolNotesPrompt,replyBudget,stepThinkingBudget,ThinkLoopGuard,trimThoughts,trimToolResults,Trace,
   type Chat,type Compaction,type Sampling,type ToolStep,type Turn
 } from './protocol'
 import {AgentController,claimsFileChange,verifiedPaths,extractFallbackToolCalls,ToolCallAccumulator,type ToolCallSpec} from './agent'
@@ -167,6 +167,7 @@ export async function generate(
     const canWrite=fileTools.some(t=>['fs_write','edit_file'].includes((t.function as {name:string}).name))
     let recovering=false
     let rounds=agent?maxSteps+1:1
+    let turnThoughtTokens=0
     for(let stepIdx=1;stepIdx<=rounds;stepIdx++){
       if(controller && !(await controller.waitIfPaused()))break
       if(run.stopped)break
@@ -176,11 +177,22 @@ export async function generate(
       const callAcc=new ToolCallAccumulator()
       const stepTurn:Turn={role:'assistant',text:''}
       const stepTrace=stepIdx===1?trace:new Trace(stepTurn)
+      const loopGuard=new ThinkLoopGuard()
+      let autoAnswered=false
+      let stepThoughtLen=0,stepTextLen=0,stepThoughtSep=false
+      let stepReasoningTokens:number|undefined
       done=false;finished=false
       const said=loopMessages.filter(m=>m.role==='user'||m.role==='assistant')
+      const thinkCap=stepThinkingBudget(effort,stepIdx,turnThoughtTokens)
+      const baseTemplateKwargs=(baseBody.chat_template_kwargs as Record<string,unknown>|undefined)
+      const stepTemplateKwargs=agent&&offeredTools.length&&effort!=='Off'
+        ?{...baseTemplateKwargs,preserve_reasoning:true,preserve_thinking:true}
+        :baseTemplateKwargs
       const reqBody=via?(via.id==='hermes'?{hermes:true,messages:said}:{agent:via.id,cwd:state.workspaceDir,messages:said}):{
         ...baseBody,
         messages:loopMessages,
+        ...(stepTemplateKwargs?{chat_template_kwargs:stepTemplateKwargs}:{}),
+        ...(thinkCap?{reasoning_budget_tokens:thinkCap}:{}),
         ...(offeredTools.length?{tools:offeredTools,tool_choice:stepIdx===rounds?'none':'auto'}:{})
       }
       let stepBudget=maxTokens
@@ -235,12 +247,22 @@ export async function generate(
               if(!first){prefillAt=Date.now();first=now}
               chunks++
               const hadText=!!turn.text
-              if(stepIdx===1){
-                stepTrace.feed(text,reasoning)
-              }else{
-                stepTrace.feed(text,reasoning)
-                if(reasoning)turn.thought=(turn.thought??'')+reasoning
-                if(text)turn.text+=text
+              stepTrace.feed(text,reasoning)
+              const activeTurn=stepIdx===1?turn:stepTurn
+              const newThought=(activeTurn.thought??'').slice(stepThoughtLen)
+              stepThoughtLen=(activeTurn.thought??'').length
+              const newText=activeTurn.text.slice(stepTextLen)
+              stepTextLen=activeTurn.text.length
+              if(stepIdx>1){
+                if(newThought){
+                  if(turn.thought&&!stepThoughtSep){turn.thought+='\n\n';stepThoughtSep=true}
+                  turn.thought=(turn.thought??'')+newThought
+                }
+                if(newText)turn.text+=newText
+              }
+              if(engine.basalt&&!autoAnswered&&!activeTurn.text&&newThought&&loopGuard.feed(newThought)){
+                autoAnswered=true
+                void invoke('proxy',{path:'/v1/answer_now',body:{session_id:run.session}}).catch(()=>{})
               }
               if(turn.thought&&!thinkStart)thinkStart=first
               if(thinkStart&&!hadText)turn.thinkingMs=now-thinkStart
@@ -250,7 +272,11 @@ export async function generate(
             if(usageInfo){
               receivedUsage=true
               turn.total=usageInfo.total_tokens??(usageInfo.prompt_tokens+usageInfo.completion_tokens)
-              turn.thoughtTokens=usageInfo.completion_tokens_details?.reasoning_tokens
+              const reasoningTokens=usageInfo.completion_tokens_details?.reasoning_tokens
+              if(typeof reasoningTokens==='number'){
+                stepReasoningTokens=reasoningTokens
+                turn.thoughtTokens=(stepIdx===1?0:turnThoughtTokens)+reasoningTokens
+              }
               if(first && now>first)turn.speed??=Math.max(0,usageInfo.completion_tokens-1)*1000/(now-first)
             }
             rate=prefillRate(event.timings)??rate
@@ -275,10 +301,20 @@ export async function generate(
       })
       run.streaming=false
       stepTrace.finish()
+      if(stepIdx>1){
+        const tailThought=(stepTurn.thought??'').slice(stepThoughtLen)
+        const tailText=stepTurn.text.slice(stepTextLen)
+        if(tailThought){
+          if(turn.thought&&!stepThoughtSep){turn.thought+='\n\n';stepThoughtSep=true}
+          turn.thought=(turn.thought??'')+tailThought
+        }
+        if(tailText)turn.text+=tailText
+      }
       if(run.stopped)break
       if(!done && !finished)throw Error('Stream disconnected before completion.')
 
       const {text:stepText,thought:stepThought}=stepIdx===1?turn:stepTurn
+      turnThoughtTokens+=stepReasoningTokens??Math.ceil((stepThought?.length??0)/3.5)
       let calls=callAcc.finish()
       if(!calls.length && agent && agent.tools.length){
         calls=extractFallbackToolCalls(stepText)

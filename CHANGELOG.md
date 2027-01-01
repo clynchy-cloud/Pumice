@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.9
+
+- **Thinking budgets across engines:** Basalt now receives `reasoning_budget_tokens` and llama.cpp receives both `reasoning_budget` and `thinking_budget_tokens`. Follow-up tool steps use tighter budgets that shrink across the turn (`XHigh` remains uncapped).
+- **Qwen anti-loop sampling:** Leaving **Presence penalty** at `0` no longer sends `presence_penalty: 0` to overwrite engine/model defaults, and Qwen thinking runs now default to `presence_penalty: 1.5` across all backends (when non-greedy and unset/0).
+- **Real-time thinking loop guard:** Detects repeated phrase/calculation micro-loops in long thinking blocks and triggers `/v1/answer_now` automatically on Basalt.
+- **Steering context:** Interrupting a reply mid-thought now passes a short excerpt of what the model was thinking (noting nothing was shown yet), and mid-answer interrupts mark the partial reply as interrupted.
+- **Tool-loop continuity:** Passes `preserve_reasoning` / `preserve_thinking` during active tool loops, instructs the agent to build on prior tool results, and fixes inline `<think>` tags leaking into answer text on step 2+.
+
 ## 0.1.8
 
 - Fixed: asking the agent to change nothing could count as asking for a change. Pumice then dropped the reply and told the model to write files.

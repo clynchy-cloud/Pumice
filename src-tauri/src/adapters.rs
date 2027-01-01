@@ -65,6 +65,22 @@ impl EngineAdapter for Kind {
     }
     fn prepare(self, body: &mut Value) {
         if let Some(map) = body.as_object_mut() {
+            let model_lc = map
+                .get("model")
+                .and_then(Value::as_str)
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let thinking_off = map
+                .get("reasoning_effort")
+                .and_then(Value::as_str)
+                .is_some_and(|e| e == "none" || e == "off")
+                || map
+                    .get("chat_template_kwargs")
+                    .is_some_and(|v| v["enable_thinking"] == false);
+            let greedy = map
+                .get("temperature")
+                .and_then(Value::as_f64)
+                .is_some_and(|t| t == 0.0);
             if self != Basalt {
                 map.remove("session_id");
             }
@@ -74,13 +90,16 @@ impl EngineAdapter for Kind {
                     "reasoning_effort",
                     "chat_template_kwargs",
                     "cache_prompt",
+                    "reasoning_budget_tokens",
+                    "thinking_budget_tokens",
+                    "reasoning_budget",
                 ] {
                     map.remove(key);
                 }
             }
             // Only send sampler extensions supported by this chat API.
-            let ling = self == Strata && map.get("model").and_then(Value::as_str)
-                .is_some_and(|id| id.to_ascii_lowercase().contains("ling-3.2") || id.to_ascii_lowercase().contains("ling32"));
+            let ling = self == Strata
+                && (model_lc.contains("ling-3.2") || model_lc.contains("ling32"));
             if ling || !matches!(self, Basalt | Strata | Llama) {
                 map.remove("min_p");
             }
@@ -92,16 +111,67 @@ impl EngineAdapter for Kind {
                     map.insert("repetition_penalty".into(), value);
                 }
             }
+            // Qwen thinking models loop heavily without a presence penalty. Apply Qwen's recommended
+            // 1.5 default when thinking is on, sampling is non-greedy, and the user left it unset/0.
+            if model_lc.contains("qwen") && !thinking_off && !greedy {
+                let needs_penalty = match map.get("presence_penalty").and_then(Value::as_f64) {
+                    None => true,
+                    Some(v) => v == 0.0,
+                };
+                if needs_penalty {
+                    map.insert("presence_penalty".into(), json!(1.5));
+                }
+            }
+            if self == Basalt {
+                if thinking_off {
+                    map.remove("reasoning_budget_tokens");
+                    map.remove("thinking_budget_tokens");
+                    map.remove("reasoning_budget");
+                } else if !map.contains_key("reasoning_budget_tokens") {
+                    match map.get("reasoning_effort").and_then(Value::as_str) {
+                        Some("low") => { map.insert("reasoning_budget_tokens".into(), json!(1024)); }
+                        Some("medium") => { map.insert("reasoning_budget_tokens".into(), json!(3072)); }
+                        Some("high") => { map.insert("reasoning_budget_tokens".into(), json!(4096)); }
+                        _ => {}
+                    }
+                }
+            }
+            if self == Strata {
+                map.remove("reasoning_budget_tokens");
+                map.remove("thinking_budget_tokens");
+                map.remove("reasoning_budget");
+            }
             if self == Llama {
                 // Templates such as gpt-oss read reasoning_effort; Qwen-style ones only obey a thinking budget.
-                match map.get("reasoning_effort").and_then(Value::as_str) {
-                    Some("low") => { map.insert("thinking_budget_tokens".into(), json!(1024)); }
-                    Some("medium") => { map.insert("thinking_budget_tokens".into(), json!(4096)); }
-                    Some("high") => { map.insert("thinking_budget_tokens".into(), json!(8192)); }
-                    Some("none") => { map.remove("reasoning_effort"); }
-                    _ => {}
+                let explicit_budget = map.remove("reasoning_budget_tokens");
+                if let Some(budget) = explicit_budget {
+                    if !thinking_off {
+                        map.insert("thinking_budget_tokens".into(), budget.clone());
+                        map.insert("reasoning_budget".into(), budget);
+                    }
+                } else {
+                    match map.get("reasoning_effort").and_then(Value::as_str) {
+                        Some("low") => {
+                            map.insert("thinking_budget_tokens".into(), json!(1024));
+                            map.insert("reasoning_budget".into(), json!(1024));
+                        }
+                        Some("medium") => {
+                            map.insert("thinking_budget_tokens".into(), json!(4096));
+                            map.insert("reasoning_budget".into(), json!(4096));
+                        }
+                        Some("high") => {
+                            map.insert("thinking_budget_tokens".into(), json!(8192));
+                            map.insert("reasoning_budget".into(), json!(8192));
+                        }
+                        Some("none") => { map.remove("reasoning_effort"); }
+                        _ => {}
+                    }
                 }
-                if map.get("chat_template_kwargs").is_some_and(|v| v["enable_thinking"] == false) {
+                if map.get("reasoning_effort").and_then(Value::as_str) == Some("none") {
+                    map.remove("reasoning_effort");
+                }
+                if thinking_off {
+                    map.remove("thinking_budget_tokens");
                     map.insert("reasoning_budget".into(), json!(0));
                 }
             }
@@ -449,13 +519,52 @@ mod tests {
         assert_eq!(off, json!({"chat_template_kwargs":{"enable_thinking":false},"reasoning_budget":0}));
         let mut on = json!({"reasoning_effort":"high"});
         Llama.prepare(&mut on);
-        assert_eq!(on, json!({"reasoning_effort":"high","thinking_budget_tokens":8192}));
+        assert_eq!(on, json!({"reasoning_effort":"high","thinking_budget_tokens":8192,"reasoning_budget":8192}));
         let mut mid = json!({"reasoning_effort":"medium"});
         Llama.prepare(&mut mid);
-        assert_eq!(mid, json!({"reasoning_effort":"medium","thinking_budget_tokens":4096}));
+        assert_eq!(mid, json!({"reasoning_effort":"medium","thinking_budget_tokens":4096,"reasoning_budget":4096}));
+        let mut step = json!({"reasoning_effort":"high","reasoning_budget_tokens":1536});
+        Llama.prepare(&mut step);
+        assert_eq!(step, json!({"reasoning_effort":"high","thinking_budget_tokens":1536,"reasoning_budget":1536}));
         let mut most = json!({"reasoning_effort":"xhigh"});
         Llama.prepare(&mut most);
         assert_eq!(most, json!({"reasoning_effort":"xhigh"}));
+    }
+    #[test]
+    fn basalt_budgets_and_qwen_presence_penalty() {
+        let mut high = json!({"model":"Qwen4-35B-A3B","reasoning_effort":"high","temperature":1.0});
+        Basalt.prepare(&mut high);
+        assert_eq!(high["reasoning_budget_tokens"], 4096);
+        assert_eq!(high["presence_penalty"], 1.5);
+
+        let mut follow = json!({"model":"Qwen4-35B-A3B","reasoning_effort":"high","reasoning_budget_tokens":1536,"presence_penalty":0.5});
+        Basalt.prepare(&mut follow);
+        assert_eq!(follow["reasoning_budget_tokens"], 1536);
+        assert_eq!(follow["presence_penalty"], 0.5);
+
+        let mut off = json!({"model":"Qwen4-35B-A3B","reasoning_effort":"none","reasoning_budget_tokens":1024,"chat_template_kwargs":{"enable_thinking":false}});
+        Basalt.prepare(&mut off);
+        assert!(off.get("reasoning_budget_tokens").is_none());
+        assert!(off.get("presence_penalty").is_none());
+
+        let mut greedy = json!({"model":"Qwen4-35B-A3B","reasoning_effort":"high","temperature":0.0});
+        Basalt.prepare(&mut greedy);
+        assert!(greedy.get("presence_penalty").is_none());
+
+        let mut xhigh = json!({"model":"DeepSeek-R1","reasoning_effort":"xhigh"});
+        Basalt.prepare(&mut xhigh);
+        assert!(xhigh.get("reasoning_budget_tokens").is_none());
+        assert!(xhigh.get("presence_penalty").is_none());
+
+        let mut ollama_qwen = json!({"model":"qwen3.5:35b","reasoning_effort":"high","reasoning_budget_tokens":1536,"temperature":1.0});
+        Ollama.prepare(&mut ollama_qwen);
+        assert!(ollama_qwen.get("reasoning_budget_tokens").is_none());
+        assert_eq!(ollama_qwen["presence_penalty"], 1.5);
+
+        let mut strata_qwen = json!({"model":"Qwen4-35B-A3B","reasoning_effort":"high","reasoning_budget_tokens":1536});
+        Strata.prepare(&mut strata_qwen);
+        assert!(strata_qwen.get("reasoning_budget_tokens").is_none());
+        assert_eq!(strata_qwen["presence_penalty"], 1.5);
     }
     #[test]
     fn contracts() {
