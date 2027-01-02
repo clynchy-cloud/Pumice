@@ -2,11 +2,13 @@
 
 ## 0.1.9
 
-- **Thinking budgets across engines:** Basalt now receives `reasoning_budget_tokens` and llama.cpp receives both `reasoning_budget` and `thinking_budget_tokens`. Follow-up tool steps use tighter budgets that shrink across the turn (`XHigh` remains uncapped).
-- **Qwen anti-loop sampling:** Leaving **Presence penalty** at `0` no longer sends `presence_penalty: 0` to overwrite engine/model defaults, and Qwen thinking runs now default to `presence_penalty: 1.5` across all backends (when non-greedy and unset/0).
-- **Real-time thinking loop guard:** Detects repeated phrase/calculation micro-loops in long thinking blocks and triggers `/v1/answer_now` automatically on Basalt.
-- **Steering context:** Interrupting a reply mid-thought now passes a short excerpt of what the model was thinking (noting nothing was shown yet), and mid-answer interrupts mark the partial reply as interrupted.
-- **Tool-loop continuity:** Passes `preserve_reasoning` / `preserve_thinking` during active tool loops, instructs the agent to build on prior tool results, and fixes inline `<think>` tags leaking into answer text on step 2+.
+- **Shorter thinking during tool calls:** Basalt and llama.cpp now receive per-step thinking budgets when the model uses tools. Follow-up steps get tighter budgets across a turn so the model finishes faster instead of re-planning from scratch after every tool call (**XHigh** stays uncapped).
+- **Less looping on Qwen thinking models:** Leaving **Presence penalty** at `0` no longer overrides the engine's own default, and Qwen models with thinking on now use a sensible anti-loop penalty automatically unless you set a custom value or turn temperature to `0`.
+- **Stuck-thought recovery:** On Basalt, Pumice watches for repeated phrases or calculation loops during long thoughts and nudges the model to stop thinking and write its answer instead of spinning.
+- **Interrupting a reply:** Steering a reply while the model is still thinking now includes a short snippet of its thought and tells it nothing was shown to you yet, so it stops guessing what it already said. Interrupting mid-answer marks the partial reply as interrupted.
+- **Tool-loop continuity:** The model keeps its earlier thinking across active tool steps and is told to build on previous tool results instead of re-working them.
+- Fixed: raw `<think>` tags no longer leak into the visible answer on follow-up tool steps.
+- The download sizes in the README and benchmarks are now for v0.1.9.
 
 ## 0.1.8
 
